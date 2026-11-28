@@ -13,13 +13,6 @@ class FileReadHandle;
 
 class SpriteArchive {
 public:
-	enum class ProtobufSpriteLayout : uint8_t {
-		OneByOne = 0,
-		OneByTwo = 1,
-		TwoByOne = 2,
-		TwoByTwo = 3,
-	};
-
 	[[nodiscard]] static std::shared_ptr<SpriteArchive> load(const std::filesystem::path& path, bool is_extended, std::string& error, std::vector<std::string>& warnings);
 	[[nodiscard]] static std::shared_ptr<SpriteArchive> loadProtobuf(const std::filesystem::path& catalog_path, std::string& error, std::vector<std::string>& warnings);
 	// Reads the .spr header sprite count (u32 when extended, u16 otherwise)
@@ -41,6 +34,12 @@ public:
 		return backend_ == Backend::Protobuf;
 	}
 
+	// Largest width or height of any sprite in the archive: 32 for .spr, up to 384 for
+	// protobuf sheets with extended layouts.
+	[[nodiscard]] int maxSpriteDimension() const {
+		return max_sprite_dimension_;
+	}
+
 	[[nodiscard]] ImageDimensions spriteDimensions(uint32_t sprite_id) const;
 	[[nodiscard]] bool readCompressed(uint32_t sprite_id, std::unique_ptr<uint8_t[]>& target, uint16_t& size) const;
 	[[nodiscard]] bool readRGBA(uint32_t sprite_id, bool use_alpha, std::unique_ptr<uint8_t[]>& target, ImageDimensions& dimensions) const;
@@ -54,7 +53,8 @@ private:
 	struct ProtobufSheet {
 		uint32_t first_id = 0;
 		uint32_t last_id = 0;
-		ProtobufSpriteLayout layout = ProtobufSpriteLayout::OneByOne;
+		uint16_t sprite_width = 32;
+		uint16_t sprite_height = 32;
 		std::string path;
 		mutable std::shared_ptr<std::vector<uint8_t>> decoded_pixels;
 		mutable uint64_t last_access_tick = 0;
@@ -81,6 +81,7 @@ private:
 	std::string filename_;
 	bool is_extended_ = false;
 	uint32_t sprite_count_ = 0;
+	int max_sprite_dimension_ = 32;
 	std::vector<uint32_t> sprite_offsets_;
 
 	Backend backend_ = Backend::Legacy;

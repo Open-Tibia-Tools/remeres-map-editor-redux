@@ -69,6 +69,7 @@ namespace IngamePreview {
 		// Initialize cached logical dimensions (required for visibility culling)
 		view.logical_width = viewport_width * zoom;
 		view.logical_height = viewport_height * zoom;
+		view.sprite_margin_pixels = g_gui.gfx.getSpriteCullingMarginPixels();
 
 		// Proper coordinate alignment
 		// We want camera_pos to be at the center of the viewport
@@ -157,14 +158,14 @@ namespace IngamePreview {
 			const int nd_end_y = (view.end_y & ~3) + 4;
 			const int base_draw_x = -view.view_scroll_x - floor_offset;
 			const int base_draw_y = -view.view_scroll_y - floor_offset;
-			const int safe_margin_tiles = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS / TILE_SIZE;
+			const int safe_margin_tiles = view.sprite_margin_pixels / TILE_SIZE;
 
 			auto visitVisibleNodes = [&](auto&& visitor) {
 				map.visitLeaves(nd_start_x - safe_margin_tiles, nd_start_y - safe_margin_tiles, nd_end_x + safe_margin_tiles, nd_end_y + safe_margin_tiles, [&](const MapNode* node, int nd_map_x, int nd_map_y) {
 					const int node_draw_x = nd_map_x * TILE_SIZE + base_draw_x;
 					const int node_draw_y = nd_map_y * TILE_SIZE + base_draw_y;
 
-					if (!view.IsRectVisible(node_draw_x, node_draw_y, 4 * TILE_SIZE, 4 * TILE_SIZE, PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS)) {
+					if (!view.IsRectVisible(node_draw_x, node_draw_y, 4 * TILE_SIZE, 4 * TILE_SIZE)) {
 						return;
 					}
 
@@ -179,7 +180,7 @@ namespace IngamePreview {
 					for (int map_x = 0; map_x < 4; ++map_x, draw_x_base += TILE_SIZE) {
 						int draw_y = node_draw_y;
 						for (int map_y = 0; map_y < 4; ++map_y, ++location, draw_y += TILE_SIZE) {
-							if (!fully_inside && !view.IsPixelVisible(draw_x_base, draw_y, PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS)) {
+							if (!fully_inside && !view.IsPixelVisible(draw_x_base, draw_y)) {
 								continue;
 							}
 							visitor(location, draw_x_base, draw_y);

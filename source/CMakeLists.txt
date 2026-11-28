@@ -214,6 +214,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/graphics_assembler.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/image.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/normal_image.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/core/protobuf_sheet_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/sprite_archive.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/sprite_decoder.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/sprite_layout_calculator.h

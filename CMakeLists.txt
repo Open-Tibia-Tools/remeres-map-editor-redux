@@ -357,6 +357,14 @@ rme_add_catch2_test(test_blocking_overlay tests/test_blocking_overlay.cpp)
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
+# --- Unit test for protobuf sprite sheet layouts and the sprite culling margin ---
+rme_add_catch2_test(test_protobuf_sheet_layout tests/test_protobuf_sheet_layout.cpp)
+
+# --- Tests for protobuf catalog loading (sheet layouts) and RenderView culling margin ---
+rme_add_full_editor_test(test_protobuf_sprite_archive tests/test_protobuf_sprite_archive.cpp)
+target_link_libraries(test_protobuf_sprite_archive PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_protobuf_sprite_archive COMMAND test_protobuf_sprite_archive)
+
 # --- Full-map tests for Search -> Find Missing Grounds ---
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)

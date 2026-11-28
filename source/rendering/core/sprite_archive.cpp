@@ -4,6 +4,7 @@
 #include "io/filehandle.h"
 #include "rendering/core/sprite_decoder.h"
 #include "rendering/core/image.h"
+#include "rendering/core/protobuf_sheet_layout.h"
 #include "util/json.h"
 
 #include <format>
@@ -18,10 +19,11 @@
 #include <lzma.h>
 #include <future>
 #include <exception>
+#include <map>
 
 namespace {
 	constexpr uint32_t kLegacySpriteDataOffset = 3;
-	constexpr int kSheetDimension = 384;
+	constexpr int kSheetDimension = protobuf_sheet::kSheetDimension;
 	constexpr int kSheetBytes = kSheetDimension * kSheetDimension * 4;
 	constexpr int kBmpHeaderPadding = 122;
 	constexpr size_t kDecodedSheetCacheLimit = 64;
@@ -35,20 +37,6 @@ namespace {
 			}
 		}
 		return true;
-	}
-
-	std::pair<int, int> protobufSourceDimensions(SpriteArchive::ProtobufSpriteLayout layout) {
-		switch (layout) {
-			case SpriteArchive::ProtobufSpriteLayout::OneByOne:
-				return { 32, 32 };
-			case SpriteArchive::ProtobufSpriteLayout::OneByTwo:
-				return { 32, 64 };
-			case SpriteArchive::ProtobufSpriteLayout::TwoByOne:
-				return { 64, 32 };
-			case SpriteArchive::ProtobufSpriteLayout::TwoByTwo:
-				return { 64, 64 };
-		}
-		return { 32, 32 };
 	}
 }
 
@@ -66,6 +54,9 @@ SpriteArchive::SpriteArchive(std::string filename, uint32_t sprite_count, std::v
 	backend_(Backend::Protobuf),
 	protobuf_sheets_(std::move(sheets)),
 	protobuf_sheet_lookup_(std::move(sheet_lookup)) {
+	for (const auto& sheet : protobuf_sheets_) {
+		max_sprite_dimension_ = std::max({ max_sprite_dimension_, static_cast<int>(sheet.sprite_width), static_cast<int>(sheet.sprite_height) });
+	}
 }
 
 bool SpriteArchive::readSpriteCount(FileReadHandle& file, bool is_extended, uint32_t& sprite_count) {
@@ -127,16 +118,25 @@ std::shared_ptr<SpriteArchive> SpriteArchive::loadProtobuf(const std::filesystem
 	}
 
 	std::vector<ProtobufSheet> sheets;
+	std::map<int64_t, size_t> unknown_layout_sheets;
 	uint32_t sprite_count = 0;
 	for (const auto& entry : document) {
 		if (!entry.is_object() || entry.value("type", std::string {}) != "sprite") {
 			continue;
 		}
 
+		const int64_t sprite_type = entry.value("spritetype", int64_t { 0 });
+		const auto sprite_size = protobuf_sheet::SpriteSizeForType(sprite_type);
+		if (!sprite_size) {
+			++unknown_layout_sheets[sprite_type];
+			continue;
+		}
+
 		ProtobufSheet sheet;
 		sheet.first_id = entry.value("firstspriteid", 0u);
 		sheet.last_id = entry.value("lastspriteid", 0u);
-		sheet.layout = static_cast<ProtobufSpriteLayout>(entry.value("spritetype", 0));
+		sheet.sprite_width = sprite_size->width;
+		sheet.sprite_height = sprite_size->height;
 		sheet.path = (catalog_path.parent_path() / entry.value("file", std::string {})).string();
 		if (sheet.last_id < sheet.first_id || sheet.path.empty()) {
 			warnings.push_back("Skipping invalid protobuf sprite sheet entry in catalog-content.json.");
@@ -154,6 +154,14 @@ std::shared_ptr<SpriteArchive> SpriteArchive::loadProtobuf(const std::filesystem
 
 		sprite_count = std::max(sprite_count, sheet.last_id);
 		sheets.push_back(std::move(sheet));
+	}
+
+	for (const auto& [sprite_type, sheet_count] : unknown_layout_sheets) {
+		warnings.push_back(std::format(
+			"Skipped {} protobuf sprite sheet(s) with unknown spritetype {} in catalog-content.json; their sprites are not drawn.",
+			sheet_count,
+			sprite_type
+		));
 	}
 
 	if (sheets.empty()) {
@@ -181,10 +189,10 @@ ImageDimensions SpriteArchive::spriteDimensions(uint32_t sprite_id) const {
 		return {};
 	}
 
-	const auto [width, height] = protobufSourceDimensions(protobuf_sheets_[static_cast<size_t>(sheet_index)].layout);
+	const auto& sheet = protobuf_sheets_[static_cast<size_t>(sheet_index)];
 	return ImageDimensions {
-		static_cast<uint16_t>(width),
-		static_cast<uint16_t>(height),
+		sheet.sprite_width,
+		sheet.sprite_height,
 	};
 }
 
@@ -429,7 +437,7 @@ bool SpriteArchive::readProtobufRgba(uint32_t sprite_id, std::unique_ptr<uint8_t
 	// that several workers miss at once is decoded by exactly one of them.
 	std::shared_ptr<std::vector<uint8_t>> pixels;
 	uint32_t sheet_first_id = 0;
-	ProtobufSpriteLayout sheet_layout = ProtobufSpriteLayout::OneByOne;
+	protobuf_sheet::SpriteSize sprite_size;
 	std::string sheet_path;
 	bool own_decode = false;
 	std::shared_future<std::shared_ptr<std::vector<uint8_t>>> pending_decode;
@@ -440,7 +448,7 @@ bool SpriteArchive::readProtobufRgba(uint32_t sprite_id, std::unique_ptr<uint8_t
 		std::lock_guard<std::mutex> lock(protobuf_mutex_);
 		auto& sheet = protobuf_sheets_[static_cast<size_t>(sheet_index)];
 		sheet_first_id = sheet.first_id;
-		sheet_layout = sheet.layout;
+		sprite_size = protobuf_sheet::SpriteSize { sheet.sprite_width, sheet.sprite_height };
 		sheet_path = sheet.path;
 		pixels = sheet.decoded_pixels;
 		if (pixels) {
@@ -496,30 +504,22 @@ bool SpriteArchive::readProtobufRgba(uint32_t sprite_id, std::unique_ptr<uint8_t
 		return false;
 	}
 
-	const auto [source_width, source_height] = protobufSourceDimensions(sheet_layout);
-	dimensions = ImageDimensions {
-		static_cast<uint16_t>(source_width),
-		static_cast<uint16_t>(source_height),
-	};
-	target = std::make_unique<uint8_t[]>(dimensions.pixelCount() * 4);
-	std::fill(target.get(), target.get() + dimensions.pixelCount() * 4, 0);
-
-	const uint32_t sprite_offset = sprite_id - sheet_first_id;
-	const int columns = kSheetDimension / source_width;
-	const int sprite_row = static_cast<int>(sprite_offset / static_cast<uint32_t>(columns));
-	const int rows = kSheetDimension / source_height;
-	if (sprite_row >= rows) {
+	const auto cell = protobuf_sheet::CellForOffset(sprite_size, sprite_id - sheet_first_id);
+	if (!cell) {
 		spdlog::error("SpriteArchive: sprite {} is outside the bounds of sheet {}", sprite_id, sheet_path);
-		target.reset();
 		dimensions = {};
 		return false;
 	}
 
-	const int sprite_column = static_cast<int>(sprite_offset % static_cast<uint32_t>(columns));
+	const int source_width = sprite_size.width;
+	const int source_height = sprite_size.height;
+	dimensions = ImageDimensions { sprite_size.width, sprite_size.height };
+	target = std::make_unique<uint8_t[]>(dimensions.pixelCount() * 4);
+
 	const auto* pixel_data = pixels->data();
 
 	for (int row = 0; row < source_height; ++row) {
-		const size_t source_offset = (static_cast<size_t>(sprite_row * source_height + row) * kSheetDimension + static_cast<size_t>(sprite_column * source_width)) * 4;
+		const size_t source_offset = (static_cast<size_t>(cell->row * source_height + row) * kSheetDimension + static_cast<size_t>(cell->column * source_width)) * 4;
 		const size_t destination_offset = static_cast<size_t>(row) * dimensions.width * 4;
 		for (int column = 0; column < source_width; ++column) {
 			const size_t source_pixel = source_offset + static_cast<size_t>(column) * 4;

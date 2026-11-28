@@ -69,7 +69,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
 	// Optimization: Pre-calculate offset and base coordinates
 	// IsTileVisible does this for every tile, but it's constant per layer/frame.
 	// We also skip IsTileVisible because visitLeaves already bounds us to the visible area (with 4-tile alignment),
-	// which is well within IsTileVisible's 6-tile margin.
+	// which is well within IsTileVisible's margin (view.sprite_margin_pixels).
 	const int offset = (map_z <= GROUND_LAYER)
 		? (GROUND_LAYER - map_z) * TILE_SIZE
 		: TILE_SIZE * (view.floor - map_z);
@@ -78,7 +78,7 @@ void MapLayerDrawer::Draw(SpriteBatch& sprite_batch, int map_z, LiveClient* live
 	const int nd_start_y = view.start_y & ~3;
 	const int nd_end_x = (view.end_x & ~3) + 4;
 	const int nd_end_y = (view.end_y & ~3) + 4;
-	const int visibility_margin_pixels = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS;
+	const int visibility_margin_pixels = view.sprite_margin_pixels;
 
 	const int visibility_margin_tiles = std::max(1, (visibility_margin_pixels + TILE_SIZE - 1) / TILE_SIZE);
 

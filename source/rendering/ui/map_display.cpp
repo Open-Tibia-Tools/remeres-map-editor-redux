@@ -358,6 +358,7 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
 		vp.camera_pos.z = vp.floor;
 		vp.light_origin = GetLightVisibilityOrigin();
 		vp.content_scale_factor = static_cast<float>(GetContentScaleFactor());
+		vp.sprite_margin_pixels = g_gui.gfx.getSpriteCullingMarginPixels();
 
 		InteractionRenderState interaction;
 		if (options.boundbox_selection) {
