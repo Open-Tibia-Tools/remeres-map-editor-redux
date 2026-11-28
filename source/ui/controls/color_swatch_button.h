@@ -26,10 +26,16 @@ namespace rme::ui::controls {
         void RefreshTheme();
 
         wxSize DoGetBestClientSize() const override;
+        bool AcceptsFocus() const override
+        {
+            return IsShown() && IsEnabled();
+        }
 
     private:
+        void OpenColorPicker();
         void OnPaint(wxPaintEvent& event);
         void OnMouse(wxMouseEvent& event);
+        void OnKeyDown(wxKeyEvent& event);
 
         uint8_t m_r = 0;
         uint8_t m_g = 0;

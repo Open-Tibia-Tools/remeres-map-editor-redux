@@ -109,20 +109,18 @@ namespace rme::ui::controls {
         wxString startDir;
         const wxString cur = GetPath().Trim(true).Trim(false);
         if (!cur.IsEmpty()) {
-            wxFileName fn(cur);
-            if (fn.DirExists()) {
-                startDir = fn.GetFullPath();
-            } else if (fn.FileExists()) {
+            if (wxFileName::DirExists(cur)) {
+                startDir = cur;
+            } else if (const wxFileName fn(cur); fn.FileExists()) {
                 startDir = fn.GetPath();
             }
         }
         if (startDir.IsEmpty() && m_fallbackDirHint) {
             const wxString hint = m_fallbackDirHint().Trim(true).Trim(false);
             if (!hint.IsEmpty()) {
-                wxFileName fn(hint);
-                if (fn.DirExists()) {
-                    startDir = fn.GetFullPath();
-                } else if (fn.FileExists()) {
+                if (wxFileName::DirExists(hint)) {
+                    startDir = hint;
+                } else if (const wxFileName fn(hint); fn.FileExists()) {
                     startDir = fn.GetPath();
                 }
             }

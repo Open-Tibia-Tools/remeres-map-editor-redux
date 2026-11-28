@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include <wx/control.h>
@@ -17,6 +18,10 @@ namespace rme::ui::controls {
         void AddItem(const wxString& label, bool enabled = true);
         void SetCurrentIndex(int index, bool emitEvent = false);
         [[nodiscard]] int GetCurrentIndex() const noexcept
+        {
+            return m_currentIndex.value_or(0);
+        }
+        [[nodiscard]] std::optional<int> GetSelectedIndex() const noexcept
         {
             return m_currentIndex;
         }
@@ -36,12 +41,12 @@ namespace rme::ui::controls {
         void OnPaint(wxPaintEvent& event);
         void OnMouse(wxMouseEvent& event);
         void OnKeyDown(wxKeyEvent& event);
-        int HitTestSegment(int x) const;
+        std::optional<int> HitTestSegment(int x) const;
         wxRect SegmentRect(int index) const;
 
         std::vector<Segment> m_segments;
-        int m_currentIndex = -1;
-        int m_hoverIndex = -1;
+        std::optional<int> m_currentIndex;
+        std::optional<int> m_hoverIndex;
     };
 
 } // namespace rme::ui::controls

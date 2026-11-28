@@ -33,7 +33,7 @@ namespace rme::ui::controls {
     void SegmentedControl::AddItem(const wxString& label, bool enabled)
     {
         m_segments.push_back(Segment {.label = label, .enabled = enabled});
-        if (m_currentIndex < 0 && enabled) {
+        if (!m_currentIndex.has_value() && enabled) {
             m_currentIndex = static_cast<int>(m_segments.size()) - 1;
         }
         const wxSize best = DoGetBestClientSize();
@@ -59,8 +59,8 @@ namespace rme::ui::controls {
         if (emitEvent) {
             wxCommandEvent evt(EVT_SEGMENTED_CONTROL_CHANGED, GetId());
             evt.SetEventObject(this);
-            evt.SetInt(m_currentIndex);
-            evt.SetString(m_segments[m_currentIndex].label);
+            evt.SetInt(*m_currentIndex);
+            evt.SetString(m_segments[*m_currentIndex].label);
             ProcessWindowEvent(evt);
         }
     }
@@ -117,32 +117,32 @@ namespace rme::ui::controls {
         return wxRect(x, pad, w, std::max(1, sz.GetHeight() - pad * 2));
     }
 
-    int SegmentedControl::HitTestSegment(int x) const
+    std::optional<int> SegmentedControl::HitTestSegment(int x) const
     {
         for (int i = 0; i < static_cast<int>(m_segments.size()); ++i) {
             if (SegmentRect(i).Contains(x, GetClientSize().GetHeight() / 2)) {
                 return i;
             }
         }
-        return -1;
+        return std::nullopt;
     }
 
     void SegmentedControl::OnMouse(wxMouseEvent& event)
     {
         if (event.Leaving()) {
-            if (m_hoverIndex != -1) {
-                m_hoverIndex = -1;
+            if (m_hoverIndex.has_value()) {
+                m_hoverIndex.reset();
                 Refresh();
             }
             return;
         }
 
-        const int hit = HitTestSegment(event.GetX());
+        const std::optional<int> hit = HitTestSegment(event.GetX());
         if (event.Moving()) {
-            const int nextHover = (hit >= 0 && m_segments[hit].enabled) ? hit : -1;
+            const std::optional<int> nextHover = (hit.has_value() && m_segments[*hit].enabled) ? hit : std::nullopt;
             if (nextHover != m_hoverIndex) {
                 m_hoverIndex = nextHover;
-                SetCursor(wxCursor(nextHover >= 0 ? wxCURSOR_HAND : wxCURSOR_ARROW));
+                SetCursor(wxCursor(nextHover.has_value() ? wxCURSOR_HAND : wxCURSOR_ARROW));
                 Refresh();
             }
             return;
@@ -150,8 +150,8 @@ namespace rme::ui::controls {
 
         if (event.LeftDown()) {
             SetFocus();
-            if (hit >= 0 && m_segments[hit].enabled) {
-                SetCurrentIndex(hit, true);
+            if (hit.has_value() && m_segments[*hit].enabled) {
+                SetCurrentIndex(*hit, true);
             }
         }
     }
@@ -173,7 +173,7 @@ namespace rme::ui::controls {
             return;
         }
 
-        int idx = m_currentIndex;
+        int idx = m_currentIndex.value_or(0);
         for (int step = 0; step < count; ++step) {
             idx = (idx + delta + count) % count;
             if (m_segments[idx].enabled) {
@@ -213,8 +213,8 @@ namespace rme::ui::controls {
         dc.SetFont(GetFont());
         for (int i = 0; i < static_cast<int>(m_segments.size()); ++i) {
             const wxRect r = SegmentRect(i);
-            const bool isActive = (i == m_currentIndex);
-            const bool isHovered = (!isActive && i == m_hoverIndex && m_segments[i].enabled);
+            const bool isActive = (m_currentIndex.has_value() && i == *m_currentIndex);
+            const bool isHovered = (!isActive && m_hoverIndex.has_value() && i == *m_hoverIndex && m_segments[i].enabled);
 
             if (isActive) {
                 dc.SetPen(*wxTRANSPARENT_PEN);

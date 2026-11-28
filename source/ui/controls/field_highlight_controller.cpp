@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <ranges>
 
 #include "ui/controls/themed_button.h"
 
@@ -48,9 +49,11 @@ namespace rme::ui::controls {
             entry.destroyBound = true;
             wxWeakRef<FieldHighlightController> weakSelf(this);
             widget->Bind(wxEVT_DESTROY, [weakSelf, widget](wxWindowDestroyEvent& e) {
-                if (auto* self = weakSelf.get()) {
-                    self->m_entries.erase(widget);
-                    self->UpdateTimer();
+                if (e.GetWindow() == widget) {
+                    if (auto* self = weakSelf.get()) {
+                        self->m_entries.erase(widget);
+                        self->UpdateTimer();
+                    }
                 }
                 e.Skip();
             });
@@ -76,8 +79,7 @@ namespace rme::ui::controls {
     void FieldHighlightController::MarkSaved()
     {
         PruneExpired();
-        for (auto& [w, entry] : m_entries) {
-            (void)w;
+        for (auto& entry : m_entries | std::views::values) {
             if (!entry.widget) {
                 continue;
             }
@@ -96,8 +98,7 @@ namespace rme::ui::controls {
             m_timer.Stop();
         }
         PruneExpired();
-        for (auto& [w, entry] : m_entries) {
-            (void)w;
+        for (auto& entry : m_entries | std::views::values) {
             if (!entry.widget) {
                 continue;
             }
@@ -110,8 +111,7 @@ namespace rme::ui::controls {
     {
         PruneExpired();
         const double wave = 0.20 + 0.22 * (0.5 + 0.5 * std::sin(m_pulseStep * 3.14159 / 18.0));
-        for (auto& [w, entry] : m_entries) {
-            (void)w;
+        for (auto& entry : m_entries | std::views::values) {
             if (entry.widget) {
                 ApplyVisual(entry, wave);
             }
@@ -211,8 +211,7 @@ namespace rme::ui::controls {
     {
         PruneExpired();
         bool hasPulsing = false;
-        for (const auto& [w, entry] : m_entries) {
-            (void)w;
+        for (const auto& entry : m_entries | std::views::values) {
             if (entry.widget && entry.style != HighlightStyle::StaticLabelText
                 && (entry.state == rme::app::client_config::FieldVisualState::UnsavedPulsing
                     || entry.state == rme::app::client_config::FieldVisualState::GuidedPulsing)) {

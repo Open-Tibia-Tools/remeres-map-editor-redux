@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <format>
+#include <memory>
 
 #include <wx/colordlg.h>
 #include <wx/dcbuffer.h>
@@ -29,6 +30,7 @@ namespace rme::ui::controls {
         Bind(wxEVT_LEAVE_WINDOW, &ColorSwatchButton::OnMouse, this);
         Bind(wxEVT_LEFT_DOWN, &ColorSwatchButton::OnMouse, this);
         Bind(wxEVT_LEFT_UP, &ColorSwatchButton::OnMouse, this);
+        Bind(wxEVT_KEY_DOWN, &ColorSwatchButton::OnKeyDown, this);
     }
 
     void ColorSwatchButton::SetRgba(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
@@ -61,6 +63,35 @@ namespace rme::ui::controls {
         return FromDIP(wxSize(185, 28));
     }
 
+    void ColorSwatchButton::OpenColorPicker()
+    {
+        wxColourData data;
+        data.SetChooseFull(true);
+        data.SetColour(wxColour(m_r, m_g, m_b, m_a));
+        wxColourDialog dlg(this, &data);
+        if (dlg.ShowModal() == wxID_OK) {
+            const wxColour chosen = dlg.GetColourData().GetColour();
+            m_r = chosen.Red();
+            m_g = chosen.Green();
+            m_b = chosen.Blue();
+            Refresh();
+
+            wxCommandEvent evt(wxEVT_BUTTON, GetId());
+            evt.SetEventObject(this);
+            ProcessWindowEvent(evt);
+        }
+    }
+
+    void ColorSwatchButton::OnKeyDown(wxKeyEvent& event)
+    {
+        const int code = event.GetKeyCode();
+        if (code == WXK_SPACE || code == WXK_RETURN || code == WXK_NUMPAD_ENTER) {
+            OpenColorPicker();
+            return;
+        }
+        event.Skip();
+    }
+
     void ColorSwatchButton::OnMouse(wxMouseEvent& event)
     {
         if (event.Entering()) {
@@ -71,6 +102,7 @@ namespace rme::ui::controls {
             m_pressed = false;
             Refresh();
         } else if (event.LeftDown()) {
+            SetFocus();
             m_pressed = true;
             Refresh();
         } else if (event.LeftUp()) {
@@ -78,21 +110,7 @@ namespace rme::ui::controls {
             m_pressed = false;
             Refresh();
             if (wasPressed) {
-                wxColourData data;
-                data.SetChooseFull(true);
-                data.SetColour(wxColour(m_r, m_g, m_b, m_a));
-                wxColourDialog dlg(this, &data);
-                if (dlg.ShowModal() == wxID_OK) {
-                    const wxColour chosen = dlg.GetColourData().GetColour();
-                    m_r = chosen.Red();
-                    m_g = chosen.Green();
-                    m_b = chosen.Blue();
-                    Refresh();
-
-                    wxCommandEvent evt(wxEVT_BUTTON, GetId());
-                    evt.SetEventObject(this);
-                    ProcessWindowEvent(evt);
-                }
+                OpenColorPicker();
             }
         }
     }
@@ -131,11 +149,10 @@ namespace rme::ui::controls {
             }
         }
 
-        if (auto* gc = wxGraphicsContext::Create(dc)) {
+        if (std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(dc)); gc) {
             gc->SetBrush(wxBrush(wxColour(m_r, m_g, m_b, m_a)));
             gc->SetPen(*wxTRANSPARENT_PEN);
             gc->DrawRectangle(swX, swY, swW, swH);
-            delete gc;
         } else {
             dc.SetBrush(wxBrush(wxColour(m_r, m_g, m_b)));
             dc.DrawRectangle(swX, swY, swW, swH);

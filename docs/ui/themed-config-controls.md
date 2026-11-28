@@ -23,6 +23,9 @@ auto sec = std::make_unique<rme::ui::controls::SectionBox>(parent, "Identity", 1
 auto* seg = new rme::ui::controls::SegmentedControl(sec->Host());
 seg->AddItem("OTB"); seg->AddItem("SRV"); seg->AddItem("DAT"); seg->AddItem("PROTO");
 sec->AddFormRow("Item Data Source:", seg, false);
+auto* root = new wxBoxSizer(wxVERTICAL);
+root->Add(sec->Sizer(), wxSizerFlags().Expand());
+parent->SetSizer(root);
 ```
 
 ## 4. Invariants & Pitfalls

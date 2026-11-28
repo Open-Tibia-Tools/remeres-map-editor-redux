@@ -110,7 +110,10 @@ namespace rme::ui::controls {
         }
         m_currentFormGrid = nullptr;
         const int topGap = m_contentSizer->IsEmpty() ? 0 : m_box->FromDIP(3);
-        m_contentSizer->Add(control, wxSizerFlags().Expand().Border(wxTOP, topGap).Border(wxBOTTOM, m_box->FromDIP(bottomBorderDip)));
+        if (topGap > 0) {
+            m_contentSizer->AddSpacer(topGap);
+        }
+        m_contentSizer->Add(control, wxSizerFlags().Expand().Border(wxBOTTOM, m_box->FromDIP(bottomBorderDip)));
     }
 
     void SectionBox::AddFullSizerRow(wxSizer* sizer, int bottomBorderDip)
@@ -120,7 +123,10 @@ namespace rme::ui::controls {
         }
         m_currentFormGrid = nullptr;
         const int topGap = m_contentSizer->IsEmpty() ? 0 : m_box->FromDIP(3);
-        m_contentSizer->Add(sizer, wxSizerFlags().Expand().Border(wxTOP, topGap).Border(wxBOTTOM, m_box->FromDIP(bottomBorderDip)));
+        if (topGap > 0) {
+            m_contentSizer->AddSpacer(topGap);
+        }
+        m_contentSizer->Add(sizer, wxSizerFlags().Expand().Border(wxBOTTOM, m_box->FromDIP(bottomBorderDip)));
     }
 
     void SectionBox::SetRowVisible(wxWindow* control, bool visible)
