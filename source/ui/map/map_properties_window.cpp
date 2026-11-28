@@ -160,8 +160,12 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 	UpdateProtocolList();
 	UpdateSpawnControls();
 
-	const ClientVersion* current_version = ClientVersion::getByItemsVersion(map.getVersion().items_major, map.getVersion().client);
-	if (!current_version) {
+    const ClientVersion* loaded = g_version.IsVersionLoaded() ? &g_version.GetCurrentVersion() : nullptr;
+    const ClientVersion* current_version
+        = (loaded && loaded->getOtbMajor() == map.getVersion().items_major && loaded->getProtocolID() == map.getVersion().client)
+        ? loaded
+        : ClientVersion::getByItemsVersion(map.getVersion().items_major, map.getVersion().client);
+    if (!current_version) {
 		current_version = ClientVersion::getBestMatch(map.getVersion().client);
 	}
 	if (!current_version) {

@@ -63,11 +63,8 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 		wxString error;
 		std::vector<std::string> warnings;
 
-		// Switch version
-		editor.selection.clear();
-		editor.actionQueue->clear();
-
-		const bool is_downgrade = (new_ver.client < old_ver.client) || (new_ver.client == old_ver.client && new_ver.items_major < old_ver.items_major);
+        // Switch version
+        const bool is_downgrade = (new_ver.client < old_ver.client) || (new_ver.client == old_ver.client && new_ver.items_major < old_ver.items_major);
 		if (is_downgrade) {
 			int ret = DialogUtil::PopupDialog(parent, "Notice", "Converting to a previous version may have serious side-effects, are you sure you want to do this?", wxYES | wxNO);
 			if (ret != wxID_YES) {
@@ -75,7 +72,10 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			}
 			UnnamedRenderingLock();
 
-			// Remember all creatures types on the map
+            editor.selection.clear();
+            editor.actionQueue->clear();
+
+            // Remember all creatures types on the map
 			MapConversionContext conversion_context;
 			foreach_TileOnMap(map, conversion_context);
 
@@ -137,7 +137,9 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 				return false;
 			}
 			DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
-			map.convert(new_ver, true);
+            editor.selection.clear();
+            editor.actionQueue->clear();
+            map.convert(new_ver, true);
 		}
 	} else {
 		map.convert(new_ver, true);
