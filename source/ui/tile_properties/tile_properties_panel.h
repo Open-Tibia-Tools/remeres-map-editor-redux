@@ -7,14 +7,16 @@
 
 #include <wx/wx.h>
 #include <wx/panel.h>
-#include <wx/splitter.h>
 
 class Tile;
 class Map;
+class Item;
+class Editor;
 class BrowseFieldList;
 class SpawnCreaturePanel;
 class MapFlagsPanel;
 class wxCollapsibleHeaderCtrl;
+class wxScrolledWindow;
 class ItemPropertyPanel;
 class ContainerPropertyPanel;
 class DepotPropertyPanel;
@@ -23,6 +25,10 @@ class DoorPropertyPanel;
 class SpawnPropertyPanel;
 class CreaturePropertyPanel;
 
+// The Tile Properties inspector: one scrolling column with three collapsible sections.
+// - Tile: position, map flags, spawn and creature.
+// - Contents: search box and the item stack (BrowseFieldList).
+// - Properties: the form of the selected item, spawn or creature.
 class TilePropertiesPanel : public wxPanel {
 public:
 	TilePropertiesPanel(wxWindow* parent);
@@ -37,16 +43,20 @@ public:
 	void HideAllPropertyPanels();
 
 protected:
-	wxSplitterWindow* splitter;
-	wxPanel* left_panel;
-	wxBoxSizer* left_sizer;
-	wxPanel* right_panel;
-	wxBoxSizer* right_sizer;
+	// Adds a collapsible section header and body to the column. A body with a proportion takes
+	// the column's free height when the pane is taller than its content.
+	wxCollapsibleHeaderCtrl* AddSection(wxSizer* sizer, const wxString& title, wxWindow* body, int proportion = 0);
+	// Re-lays the column out after a section or a form changed size.
+	void RelayoutColumn();
 
+	wxScrolledWindow* scroll = nullptr;
+	wxPanel* tile_body = nullptr;
+	wxPanel* properties_body = nullptr;
+	wxBoxSizer* properties_sizer = nullptr;
+
+	wxStaticText* position_label = nullptr;
 	BrowseFieldList* browse_field_list;
-	wxCollapsibleHeaderCtrl* spawn_creature_header = nullptr;
 	SpawnCreaturePanel* spawn_creature_panel;
-	wxCollapsibleHeaderCtrl* map_flags_header = nullptr;
 	MapFlagsPanel* map_flags_panel;
 	ItemPropertyPanel* item_property_panel;
 	ContainerPropertyPanel* container_property_panel;

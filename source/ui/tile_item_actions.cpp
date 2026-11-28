@@ -27,7 +27,14 @@ bool TileItemActions::DeleteRow(Editor& editor, Tile* tile, int row) {
 		return false;
 	}
 
-	// Keep one row selected so the panel follows the edited tile after the change is applied.
+	// Keep exactly one row selected so the panel follows the edited tile after the change is
+	// applied. The row may have been deleted from the panel without being the selected one.
+	if (new_tile->ground) {
+		new_tile->ground->deselect();
+	}
+	for (const auto& item : new_tile->items) {
+		item->deselect();
+	}
 	const bool new_has_ground = new_tile->ground != nullptr;
 	const std::size_t remaining_rows = TileStackRows::RowCount(new_has_ground, new_tile->items.size());
 	if (const auto fallback_row = TileStackRows::FallbackRowAfterDelete(row, remaining_rows)) {

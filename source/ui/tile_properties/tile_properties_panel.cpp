@@ -1,4 +1,3 @@
-#include <wx/collheaderctrl.h>
 //////////////////////////////////////////////////////////////////////
 // This file is part of Remere's Map Editor
 //////////////////////////////////////////////////////////////////////
@@ -24,88 +23,104 @@
 #include "game/spawn.h"
 #include "game/creature.h"
 
+#include <wx/collheaderctrl.h>
+#include <wx/scrolwin.h>
+
 TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize),
 	current_tile(nullptr),
 	current_map(nullptr) {
 
-	splitter = new wxSplitterWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_LIVE_UPDATE | wxSP_3D);
+	scroll = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL);
+	scroll->SetScrollRate(0, FromDIP(10));
+	wxBoxSizer* column = new wxBoxSizer(wxVERTICAL);
 
-	left_panel = new wxPanel(splitter);
-	left_sizer = new wxBoxSizer(wxVERTICAL);
-	browse_field_list = new BrowseFieldList(left_panel);
-	browse_field_list->SetOnItemSelectedCallback([this](Item* item) {
-		OnItemSelected(item);
-	});
-	left_sizer->Add(browse_field_list, wxSizerFlags(1).Expand().Border(wxALL, 2));
-
-	spawn_creature_header = new wxCollapsibleHeaderCtrl(left_panel, wxID_ANY, "Spawn & Creature");
-	left_sizer->Add(spawn_creature_header, wxSizerFlags(0).Expand().Border(wxLEFT | wxRIGHT | wxTOP, 2));
-
-	spawn_creature_panel = new SpawnCreaturePanel(left_panel);
+	// Tile: position, map flags, spawn and creature.
+	tile_body = new wxPanel(scroll);
+	wxBoxSizer* tile_sizer = new wxBoxSizer(wxVERTICAL);
+	position_label = new wxStaticText(tile_body, wxID_ANY, "No tile selected");
+	position_label->SetFont(position_label->GetFont().Bold());
+	tile_sizer->Add(position_label, wxSizerFlags(0).Expand().Border(wxALL, FromDIP(4)));
+	map_flags_panel = new MapFlagsPanel(tile_body);
+	tile_sizer->Add(map_flags_panel, wxSizerFlags(0).Expand().Border(wxALL, FromDIP(2)));
+	spawn_creature_panel = new SpawnCreaturePanel(tile_body);
 	spawn_creature_panel->SetOnSpawnSelectedCallback([this]() {
 		OnSpawnSelected();
 	});
 	spawn_creature_panel->SetOnCreatureSelectedCallback([this]() {
 		OnCreatureSelected();
 	});
-	left_sizer->Add(spawn_creature_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	tile_sizer->Add(spawn_creature_panel, wxSizerFlags(0).Expand().Border(wxALL, FromDIP(2)));
+	tile_body->SetSizer(tile_sizer);
+	AddSection(column, "Tile", tile_body);
 
-	spawn_creature_header->Bind(wxEVT_COLLAPSIBLEHEADER_CHANGED, [this](wxCommandEvent&) {
-		spawn_creature_panel->Show(!spawn_creature_header->IsCollapsed());
-		left_panel->Layout();
+	// Contents: search box and the item stack.
+	browse_field_list = new BrowseFieldList(scroll);
+	browse_field_list->SetOnItemSelectedCallback([this](Item* item) {
+		OnItemSelected(item);
 	});
-
-	left_panel->SetSizer(left_sizer);
-
-	right_panel = new wxPanel(splitter);
-	right_sizer = new wxBoxSizer(wxVERTICAL);
-
-	map_flags_header = new wxCollapsibleHeaderCtrl(right_panel, wxID_ANY, "Map Flags");
-	right_sizer->Add(map_flags_header, wxSizerFlags(0).Expand().Border(wxLEFT | wxRIGHT | wxTOP, 2));
-
-	map_flags_panel = new MapFlagsPanel(right_panel);
-	right_sizer->Add(map_flags_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	map_flags_header->Bind(wxEVT_COLLAPSIBLEHEADER_CHANGED, [this](wxCommandEvent&) {
-		map_flags_panel->Show(!map_flags_header->IsCollapsed());
-		right_panel->Layout();
+	// Clicking the list moves focus only after the click was handled: commit typed ids first,
+	// or switching rows would reload the form and drop them.
+	browse_field_list->SetOnBeforeInputCallback([this]() {
+		const std::initializer_list<ItemPropertyPanel*> forms { item_property_panel, container_property_panel, depot_property_panel, teleport_property_panel, door_property_panel };
+		for (ItemPropertyPanel* panel : forms) {
+			if (panel && panel->IsShown()) {
+				panel->CommitPendingEdits();
+			}
+		}
 	});
+	AddSection(column, "Contents", browse_field_list, 1);
 
-	item_property_panel = new ItemPropertyPanel(right_panel);
-	right_sizer->Add(item_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	// Properties: the form of the selected entry.
+	properties_body = new wxPanel(scroll);
+	properties_sizer = new wxBoxSizer(wxVERTICAL);
+	item_property_panel = new ItemPropertyPanel(properties_body);
+	properties_sizer->Add(item_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	container_property_panel = new ContainerPropertyPanel(properties_body);
+	properties_sizer->Add(container_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	depot_property_panel = new DepotPropertyPanel(properties_body);
+	properties_sizer->Add(depot_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	teleport_property_panel = new TeleportPropertyPanel(properties_body);
+	properties_sizer->Add(teleport_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	door_property_panel = new DoorPropertyPanel(properties_body);
+	properties_sizer->Add(door_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	spawn_property_panel = new SpawnPropertyPanel(properties_body);
+	properties_sizer->Add(spawn_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	creature_property_panel = new CreaturePropertyPanel(properties_body);
+	properties_sizer->Add(creature_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
+	placeholder_text = new wxStaticText(properties_body, wxID_ANY, "Select an item to view properties");
+	properties_sizer->Add(placeholder_text, wxSizerFlags(0).Center().Border(wxALL, FromDIP(10)));
+	properties_body->SetSizer(properties_sizer);
+	AddSection(column, "Properties", properties_body);
 
-	container_property_panel = new ContainerPropertyPanel(right_panel);
-	right_sizer->Add(container_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	depot_property_panel = new DepotPropertyPanel(right_panel);
-	right_sizer->Add(depot_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	teleport_property_panel = new TeleportPropertyPanel(right_panel);
-	right_sizer->Add(teleport_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	door_property_panel = new DoorPropertyPanel(right_panel);
-	right_sizer->Add(door_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	spawn_property_panel = new SpawnPropertyPanel(right_panel);
-	right_sizer->Add(spawn_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	creature_property_panel = new CreaturePropertyPanel(right_panel);
-	right_sizer->Add(creature_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
-
-	placeholder_text = new wxStaticText(right_panel, wxID_ANY, "Select an item to view properties");
-	right_sizer->Add(placeholder_text, wxSizerFlags(1).Center().Border(wxALL, 10));
-	right_panel->SetSizer(right_sizer);
-
-	splitter->SplitVertically(left_panel, right_panel, FromDIP(250));
-	splitter->SetMinimumPaneSize(FromDIP(150));
+	scroll->SetSizer(column);
 
 	HideAllPropertyPanels();
 	placeholder_text->Show();
 
 	wxBoxSizer* main_sizer = new wxBoxSizer(wxVERTICAL);
-	main_sizer->Add(splitter, wxSizerFlags(1).Expand());
+	main_sizer->Add(scroll, wxSizerFlags(1).Expand());
 	SetSizer(main_sizer);
+	RelayoutColumn();
+}
+
+wxCollapsibleHeaderCtrl* TilePropertiesPanel::AddSection(wxSizer* sizer, const wxString& title, wxWindow* body, int proportion) {
+	auto* header = new wxCollapsibleHeaderCtrl(scroll, wxID_ANY, title);
+	sizer->Add(header, wxSizerFlags(0).Expand().Border(wxLEFT | wxRIGHT | wxTOP, FromDIP(2)));
+	sizer->Add(body, wxSizerFlags(proportion).Expand().Border(wxALL, FromDIP(2)));
+	header->Bind(wxEVT_COLLAPSIBLEHEADER_CHANGED, [this, header, body](wxCommandEvent&) {
+		body->Show(!header->IsCollapsed());
+		RelayoutColumn();
+	});
+	return header;
+}
+
+void TilePropertiesPanel::RelayoutColumn() {
+	properties_body->Layout();
+	tile_body->Layout();
+	scroll->Layout();
+	scroll->FitInside();
+	Layout();
 }
 
 TilePropertiesPanel::~TilePropertiesPanel() {
@@ -120,12 +135,13 @@ void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
 	map_flags_panel->SetTile(tile, map);
 
 	if (tile) {
-		placeholder_text->SetLabelText(wxstr(std::format("Selected Tile: {}, {}, {}", tile->getX(), tile->getY(), tile->getZ())));
+		position_label->SetLabelText(wxstr(std::format("Position: {}, {}, {}", tile->getX(), tile->getY(), tile->getZ())));
 	} else {
-		placeholder_text->SetLabelText("No tile selected");
+		position_label->SetLabelText("No tile selected");
 		HideAllPropertyPanels();
+		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	RelayoutColumn();
 }
 
 void TilePropertiesPanel::SelectItem(Item* item) {
@@ -158,7 +174,7 @@ void TilePropertiesPanel::OnItemSelected(Item* item) {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	RelayoutColumn();
 }
 
 void TilePropertiesPanel::OnSpawnSelected() {
@@ -170,7 +186,7 @@ void TilePropertiesPanel::OnSpawnSelected() {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	RelayoutColumn();
 }
 
 void TilePropertiesPanel::OnCreatureSelected() {
@@ -182,7 +198,7 @@ void TilePropertiesPanel::OnCreatureSelected() {
 	} else {
 		placeholder_text->Show();
 	}
-	right_panel->Layout();
+	RelayoutColumn();
 }
 
 void TilePropertiesPanel::HideAllPropertyPanels() {

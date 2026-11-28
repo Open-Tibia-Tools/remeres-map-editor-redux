@@ -11,19 +11,15 @@
 #include "game/item.h"
 #include "game/complexitem.h"
 #include "game/creature.h"
+#include "ui/tile_properties/tile_inspector_model.h"
 
 bool PropertyValidator::validateItemProperties(wxWindow* parent, int uid, int aid, int tier) {
-	if ((uid < 1000 || uid > 0xFFFF) && uid != 0) {
-		DialogUtil::PopupDialog(parent, "Error", "Unique ID must be between 1000 and 65535.", wxOK);
-		return false;
-	}
-	if ((aid < 100 || aid > 0xFFFF) && aid != 0) {
-		DialogUtil::PopupDialog(parent, "Error", "Action ID must be between 100 and 65535.", wxOK);
-		return false;
-	}
-	if (tier < 0 || tier > 0xFF) {
-		DialogUtil::PopupDialog(parent, "Error", "Item tier must be between 0 and 255.", wxOK);
-		return false;
+	// Same rules as the Tile Properties inspector (tile_inspector_model.h).
+	for (const std::optional<std::string>& error : { TileInspector::UniqueIdError(uid), TileInspector::ActionIdError(aid), TileInspector::TierError(tier) }) {
+		if (error) {
+			DialogUtil::PopupDialog(parent, "Error", wxstr(*error), wxOK);
+			return false;
+		}
 	}
 	return true;
 }

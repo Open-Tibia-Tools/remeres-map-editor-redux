@@ -12,6 +12,9 @@
 #include "editor/editor.h"
 #include "editor/action.h"
 #include "editor/action_queue.h"
+#include "ui/numbertextctrl.h"
+#include "ui/theme.h"
+#include "ui/tile_properties/tile_inspector_model.h"
 
 ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	CustomPropertyPanel(parent), current_item(nullptr), current_tile(nullptr), current_map(nullptr) {
@@ -28,16 +31,22 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	action_grid->AddGrowableCol(1);
 
 	action_grid->Add(new wxStaticText(action_sizer->GetStaticBox(), wxID_ANY, "Action ID:"), wxSizerFlags().CenterVertical());
-	action_id_spin = new wxSpinCtrl(action_sizer->GetStaticBox(), wxID_ANY);
-	action_id_spin->SetRange(0, 65535);
-	action_grid->Add(action_id_spin, wxSizerFlags(1).Expand());
+	// The field range is wider than the id range on purpose: the field would clamp 100000 to
+	// 65535 and -5 to 0 without a word, the inspector rules report them instead.
+	action_id_field = new NumberTextCtrl(action_sizer->GetStaticBox(), wxID_ANY, 0, -999999, 999999, wxTE_PROCESS_ENTER, "ActionID");
+	action_id_field->SetToolTip("0 or 100-65535. Enter or leaving the field applies it.");
+	action_grid->Add(action_id_field, wxSizerFlags(1).Expand());
 
 	action_grid->Add(new wxStaticText(action_sizer->GetStaticBox(), wxID_ANY, "Unique ID:"), wxSizerFlags().CenterVertical());
-	unique_id_spin = new wxSpinCtrl(action_sizer->GetStaticBox(), wxID_ANY);
-	unique_id_spin->SetRange(0, 65535);
-	action_grid->Add(unique_id_spin, wxSizerFlags(1).Expand());
+	unique_id_field = new NumberTextCtrl(action_sizer->GetStaticBox(), wxID_ANY, 0, -999999, 999999, wxTE_PROCESS_ENTER, "UniqueID");
+	unique_id_field->SetToolTip("0 or 1000-65535. Enter or leaving the field applies it.");
+	action_grid->Add(unique_id_field, wxSizerFlags(1).Expand());
 
 	action_sizer->Add(action_grid, wxSizerFlags(1).Expand().Border(wxALL, 5));
+	id_error_label = new wxStaticText(action_sizer->GetStaticBox(), wxID_ANY, "");
+	id_error_label->SetForegroundColour(Theme::Get(Theme::Role::Error));
+	id_error_label->SetMinSize(wxSize(-1, id_error_label->GetCharHeight()));
+	action_sizer->Add(id_error_label, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, 5));
 	main_sizer->Add(action_sizer, wxSizerFlags().Expand().Border(wxALL, 5));
 
 	count_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Quantity");
@@ -54,8 +63,20 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 
 	SetSizer(main_sizer);
 
-	action_id_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnActionIdChange, this);
-	unique_id_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnUniqueIdChange, this);
+	for (NumberTextCtrl* field : { action_id_field, unique_id_field }) {
+		field->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+			ids_edited = true;
+			event.Skip();
+		});
+		field->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent& event) {
+			event.Skip();
+			CommitIds();
+		});
+		field->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
+			event.Skip();
+			CommitIds();
+		});
+	}
 	count_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnCountChange, this);
 	splash_type_choice->Bind(wxEVT_CHOICE, &ItemPropertyPanel::OnSplashTypeChange, this);
 	text_ctrl->Bind(wxEVT_KILL_FOCUS, &ItemPropertyPanel::OnTextChange, this);
@@ -67,6 +88,8 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	current_item = item;
 	current_tile = tile;
 	current_map = map;
+	current_position = tile ? tile->getPosition() : Position();
+	id_error_label->SetLabelText(wxEmptyString);
 
 	if (item) {
 		if (item->getClientID() != 0 && item->getClientID() != item->getID()) {
@@ -74,10 +97,10 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 		} else {
 			item_info_label->SetLabelText(wxstr(std::format("{} - {}", item->getID(), item->getName())));
 		}
-		action_id_spin->SetValue(item->getActionID());
-		unique_id_spin->SetValue(item->getUniqueID());
-		action_id_spin->Enable(true);
-		unique_id_spin->Enable(true);
+		action_id_field->SetIntValue(item->getActionID());
+		unique_id_field->SetIntValue(item->getUniqueID());
+		action_id_field->Enable(true);
+		unique_id_field->Enable(true);
 
 		if (item->isStackable() || item->isFluidContainer() || item->isSplash() || item->isCharged()) {
 			GetSizer()->Show(count_sizer, true);
@@ -121,13 +144,12 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 				count_spin->Show(true);
 				splash_type_choice->Show(false);
 				count_spin->Enable(true);
-				int max_val = item->isStackable() ? 100 : 7;
-				if (item->isCharged()) {
-					max_val = item->isClientCharged() ? 250 : max_val;
-				}
-				if (item->isExtraCharged()) {
-					max_val = 65500;
-				}
+				const int max_val = TileInspector::MaxCount({
+					.stackable = item->isStackable(),
+					.charged = item->isCharged(),
+					.client_charged = item->isClientCharged(),
+					.extra_charged = item->isExtraCharged(),
+				});
 				count_spin->SetRange(0, max_val);
 				count_spin->SetValue(item->getCount());
 			}
@@ -149,58 +171,68 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 		}
 	} else {
 		item_info_label->SetLabelText("");
-		action_id_spin->SetValue(0);
-		unique_id_spin->SetValue(0);
-		action_id_spin->Enable(false);
-		unique_id_spin->Enable(false);
+		action_id_field->SetIntValue(0);
+		unique_id_field->SetIntValue(0);
+		action_id_field->Enable(false);
+		unique_id_field->Enable(false);
 		GetSizer()->Show(count_sizer, false);
 		count_spin->Show(false);
 		splash_type_choice->Show(false);
 		GetSizer()->Show(text_sizer, false);
 		text_ctrl->Show(false);
 	}
+	// SetIntValue sends wxEVT_TEXT; loading an item is not an edit.
+	ids_edited = false;
 	Layout();
 	GetParent()->Layout();
 }
 
-void ItemPropertyPanel::OnActionIdChange(wxSpinEvent& event) {
-	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
-		if (!editor) {
-			return;
-		}
-
-		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
-		int index = current_tile->getIndexOf(current_item);
-		if (index != -1) {
-			Item* new_item = new_tile->getItemAt(index);
-			new_item->setActionID(action_id_spin->GetValue());
-
-			std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
-			action->addChange(std::make_unique<Change>(std::move(new_tile)));
-			editor->addAction(std::move(action));
-		}
-	}
+bool ItemPropertyPanel::IsCurrentItemLive() const {
+	const Editor* editor = g_gui.GetCurrentEditor();
+	return editor && current_item && current_tile && current_map == &editor->map && editor->map.getTile(current_position) == current_tile && current_tile->getIndexOf(current_item) != -1;
 }
 
-void ItemPropertyPanel::OnUniqueIdChange(wxSpinEvent& event) {
-	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
-		if (!editor) {
-			return;
-		}
-
-		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
-		int index = current_tile->getIndexOf(current_item);
-		if (index != -1) {
-			Item* new_item = new_tile->getItemAt(index);
-			new_item->setUniqueID(unique_id_spin->GetValue());
-
-			std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
-			action->addChange(std::make_unique<Change>(std::move(new_tile)));
-			editor->addAction(std::move(action));
-		}
+void ItemPropertyPanel::CommitIds() {
+	if (!ids_edited || !IsCurrentItemLive()) {
+		return;
 	}
+
+	action_id_field->CheckRange();
+	unique_id_field->CheckRange();
+	const long action_id = action_id_field->GetIntValue();
+	const long unique_id = unique_id_field->GetIntValue();
+	// Only a changed value is checked, so an item that already carries an old out-of-range id
+	// can still get the other id changed.
+	const bool action_changed = action_id != current_item->getActionID();
+	const bool unique_changed = unique_id != current_item->getUniqueID();
+	std::optional<std::string> error = action_changed ? TileInspector::ActionIdError(action_id) : std::nullopt;
+	if (!error && unique_changed) {
+		error = TileInspector::UniqueIdError(unique_id);
+	}
+	// The error line keeps its place in the layout, so showing it never resizes the inspector.
+	// After an error the edit stays pending, so the next Enter or focus change retries it.
+	id_error_label->SetLabelText(error ? wxstr(*error) : wxString());
+	if (error) {
+		return;
+	}
+	ids_edited = false;
+	if (!action_changed && !unique_changed) {
+		return;
+	}
+
+	Editor* editor = g_gui.GetCurrentEditor();
+	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
+	const int index = current_tile->getIndexOf(current_item);
+	Item* new_item = new_tile->getItemAt(index);
+	if (!new_item) {
+		return;
+	}
+	new_item->setActionID(static_cast<uint16_t>(action_id));
+	new_item->setUniqueID(static_cast<uint16_t>(unique_id));
+
+	std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
+	action->addChange(std::make_unique<Change>(std::move(new_tile)));
+	editor->addAction(std::move(action));
 }
 
 void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
