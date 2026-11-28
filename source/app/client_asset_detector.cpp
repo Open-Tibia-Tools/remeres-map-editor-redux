@@ -557,7 +557,7 @@ void ClientAssetDetector::internalDetectProtobuf(const ClientVersion& client, Cl
 
     // unserialize catalog-content.json
     ResolvedClientFile appearances_file;
-    const bool catalog_in_assets = catalog_file.filename.starts_with("assets/");
+    const std::filesystem::path catalog_dir = std::filesystem::path(catalog_file.filename).parent_path();
     try {
         json::json root;
         catalog_stream >> root;
@@ -578,11 +578,9 @@ void ClientAssetDetector::internalDetectProtobuf(const ClientVersion& client, Cl
 
             if (entry.contains("file") && entry["file"].is_string()) {
                 const auto appearancesFileName = entry["file"].get<std::string>();
-                if (catalog_in_assets) {
-                    appearances_file = resolveClientFile(client_path, {"assets/" + appearancesFileName, appearancesFileName});
-                } else {
-                    appearances_file = resolveClientFile(client_path, {appearancesFileName, "assets/" + appearancesFileName});
-                }
+                const std::string catalogRel
+                    = catalog_dir.empty() ? appearancesFileName : (catalog_dir / appearancesFileName).generic_string();
+                appearances_file = resolveClientFile(client_path, {catalogRel, appearancesFileName, "assets/" + appearancesFileName});
             }
         };
 

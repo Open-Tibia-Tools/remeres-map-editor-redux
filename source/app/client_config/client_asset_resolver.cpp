@@ -415,10 +415,10 @@ namespace rme::app::client_config {
             const std::filesystem::path strippedRel = PathFromUtf8(StripDataPrefix(dataDirRaw));
             if (rawRel.is_relative()) {
                 wasRelativeInput = true;
-                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedRel, ec)) {
-                    resolvedDataPath = request.dataRootDir / strippedRel;
-                } else if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / rawRel, ec)) {
+                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / rawRel, ec)) {
                     resolvedDataPath = request.dataRootDir / rawRel;
+                } else if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedRel, ec)) {
+                    resolvedDataPath = request.dataRootDir / strippedRel;
                 } else if (!request.appDir.empty() && std::filesystem::exists(request.appDir / rawRel, ec)) {
                     resolvedDataPath = request.appDir / rawRel;
                 } else {
@@ -436,7 +436,9 @@ namespace rme::app::client_config {
                 resolvedDataPath = rawCandidate;
             } else {
                 wasRelativeInput = true;
-                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedCandidate, ec)) {
+                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / rawCandidate, ec)) {
+                    resolvedDataPath = request.dataRootDir / rawCandidate;
+                } else if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedCandidate, ec)) {
                     resolvedDataPath = request.dataRootDir / strippedCandidate;
                 } else if (!request.appDir.empty() && std::filesystem::exists(request.appDir / rawCandidate, ec)) {
                     resolvedDataPath = request.appDir / rawCandidate;
@@ -465,10 +467,8 @@ namespace rme::app::client_config {
             }
         }
 
-        const std::string metaFallback = isProto ? SanitizeAssetRelativePath(request.fallbackMetadataFile, {}, defaultMeta)
-                                                 : SanitizeAssetFilename(request.fallbackMetadataFile, defaultMeta);
-        const std::string sprFallback = isProto ? SanitizeAssetRelativePath(request.fallbackSpritesFile, {}, defaultSpr)
-                                                : SanitizeAssetFilename(request.fallbackSpritesFile, defaultSpr);
+        const std::string metaFallback = SanitizeAssetRelativePath(request.fallbackMetadataFile, {}, defaultMeta);
+        const std::string sprFallback = SanitizeAssetRelativePath(request.fallbackSpritesFile, {}, defaultSpr);
 
         result.valid = true;
         if (!fsClientPath.empty() && std::filesystem::exists(fsClientPath, ec)) {
@@ -478,12 +478,10 @@ namespace rme::app::client_config {
             std::string sprName = sprFallback;
             if (request.detected) {
                 if (request.detected->metadataFileName) {
-                    datName = isProto ? SanitizeAssetRelativePath(*request.detected->metadataFileName, {}, metaFallback)
-                                      : SanitizeAssetFilename(*request.detected->metadataFileName, metaFallback);
+                    datName = SanitizeAssetRelativePath(*request.detected->metadataFileName, {}, metaFallback);
                 }
                 if (request.detected->spritesFileName) {
-                    sprName = isProto ? SanitizeAssetRelativePath(*request.detected->spritesFileName, {}, sprFallback)
-                                      : SanitizeAssetFilename(*request.detected->spritesFileName, sprFallback);
+                    sprName = SanitizeAssetRelativePath(*request.detected->spritesFileName, {}, sprFallback);
                 }
             }
 

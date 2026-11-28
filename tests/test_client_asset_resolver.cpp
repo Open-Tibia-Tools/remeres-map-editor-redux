@@ -208,6 +208,48 @@ TEST_CASE("ResolveClientAssets resolves client folder, data dir, and items.otb r
         REQUIRE(withOtbRes.resolvedItemsDb == (std::filesystem::path("data") / "1098" / "items.otb").make_preferred().string());
     }
 
+    SECTION("Direct relative data path takes precedence over stripped data/ prefix")
+    {
+        const auto nestedData = dataRoot / "data" / "1098";
+        TouchFile(nestedData / "items.otb");
+
+        ClientAssetResolveRequest req;
+        req.rawDataDir = "data/1098";
+        req.dataSource = DataSourceKind::Otb;
+        req.appDir = appDir;
+        req.dataRootDir = dataRoot;
+
+        const auto res = ResolveClientAssets(req);
+        REQUIRE(res.resolvedDataDir == (std::filesystem::path("data") / "data" / "1098").make_preferred().string());
+    }
+
+    SECTION("DAT and SPR profiles preserve relative subdirectories")
+    {
+        TouchFile(clientDir / "custom" / "Custom.dat");
+        TouchFile(clientDir / "custom" / "Custom.spr");
+
+        ClientAssetResolveRequest req;
+        req.rawClientPath = clientDir.string();
+        req.fallbackMetadataFile = "custom/Custom.dat";
+        req.fallbackSpritesFile = "custom/Custom.spr";
+        req.dataSource = DataSourceKind::Dat;
+        req.appDir = appDir;
+        req.dataRootDir = dataRoot;
+
+        const auto res = ResolveClientAssets(req);
+        REQUIRE(res.valid);
+        REQUIRE(std::filesystem::path(res.resolvedMetadataFile) == std::filesystem::absolute(clientDir / "custom" / "Custom.dat"));
+        REQUIRE(std::filesystem::path(res.resolvedSpritesFile) == std::filesystem::absolute(clientDir / "custom" / "Custom.spr"));
+
+        DetectedClientAssets det;
+        det.metadataFileName = "custom/Custom.dat";
+        det.spritesFileName = "custom/Custom.spr";
+        req.detected = det;
+        const auto detRes = ResolveClientAssets(req);
+        REQUIRE(std::filesystem::path(detRes.resolvedMetadataFile) == std::filesystem::absolute(clientDir / "custom" / "Custom.dat"));
+        REQUIRE(std::filesystem::path(detRes.resolvedSpritesFile) == std::filesystem::absolute(clientDir / "custom" / "Custom.spr"));
+    }
+
     SECTION("Missing client directory or missing proto catalog reports error cleanly")
     {
         ClientAssetResolveRequest req;
