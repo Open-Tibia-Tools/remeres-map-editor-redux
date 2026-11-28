@@ -173,8 +173,8 @@ public:
 	std::optional<rme::rendering::SpriteAnimationData> animation_data;
 
 	uint16_t draw_height;
-	uint16_t drawoffset_x;
-	uint16_t drawoffset_y;
+	int16_t drawoffset_x;
+	int16_t drawoffset_y;
 
 	uint16_t minimap_color;
 

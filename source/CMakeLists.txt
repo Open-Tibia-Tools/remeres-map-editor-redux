@@ -120,10 +120,10 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definitions_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/dat/dat_catalog.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/dat/dat_item_parser.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/dat/draw_offset.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/otb/otb_item_format.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/otb/otb_item_parser.h
 	${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/protobuf/protobuf_item_parser.h
-	${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/protobuf/protobuf_shift_bounds.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/formats/xml/xml_item_parser.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/floor_visibility_calculator.h

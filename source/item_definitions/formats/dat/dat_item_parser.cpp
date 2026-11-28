@@ -1,6 +1,7 @@
 #include "item_definitions/formats/dat/dat_item_parser.h"
 
 #include "app/client_version.h"
+#include "item_definitions/formats/dat/draw_offset.h"
 #include "io/filehandle.h"
 #include "util/common.h"
 
@@ -190,13 +191,30 @@ namespace {
 				entry.light = SpriteLight { static_cast<uint8_t>(capped_intensity), static_cast<uint8_t>(capped_color) };
 				return true;
 			}
-			case DatFlagDisplacement:
-				if (format >= DAT_FORMAT_755) {
-                    return file.getU16(entry.drawoffset_x) && file.getU16(entry.drawoffset_y);
-                }
-                entry.drawoffset_x = 8;
-                entry.drawoffset_y = 8;
-                return true;
+			case DatFlagDisplacement: {
+				if (format < DAT_FORMAT_755) {
+					entry.drawoffset_x = 8;
+					entry.drawoffset_y = 8;
+					return true;
+				}
+				uint16_t raw_x = 0;
+				uint16_t raw_y = 0;
+				if (!file.getU16(raw_x) || !file.getU16(raw_y)) {
+					return false;
+				}
+				const DrawOffsetResult offset_x = ResolveDrawOffset(raw_x);
+				const DrawOffsetResult offset_y = ResolveDrawOffset(raw_y);
+				if (offset_x.out_of_range || offset_y.out_of_range) {
+					warnings.push_back(std::format(
+						"DAT catalog: displacement {},{} for client id {} is outside the renderer range; using 0.",
+						raw_x,
+						raw_y,
+						entry.client_id));
+				}
+				entry.drawoffset_x = offset_x.value;
+				entry.drawoffset_y = offset_y.value;
+				return true;
+			}
             case DatFlagElevation:
                 fragment.flags |= flagMask(ItemFlag::HasElevation);
                 return file.getU16(entry.draw_height);
