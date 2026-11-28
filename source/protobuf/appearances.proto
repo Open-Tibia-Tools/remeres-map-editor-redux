@@ -168,6 +168,9 @@ message AppearanceFlags {
 	optional bool show_off_socket = 46;
 	optional bool reportable = 47;
 	optional AppearanceFlagUpgradeClassification upgradeclassification = 48;
+	// OTClient / Assets Editor extension: hook flags as plain booleans (in addition to hook = 21).
+	optional bool hook_south = 70;
+	optional bool hook_east = 71;
 }
 
 message AppearanceFlagUpgradeClassification {

@@ -194,6 +194,10 @@ namespace {
         } else if (flags.has_bank()) {
             fragment.group = ITEM_GROUP_GROUND;
         }
+        if (flags.has_bank() && flags.bank().has_waypoints()) {
+            fragment.way_speed
+                = static_cast<uint16_t>(std::min<uint32_t>(flags.bank().waypoints(), std::numeric_limits<uint16_t>::max()));
+        }
 
         if (flags.unpass()) {
             fragment.flags |= flagMask(ItemFlag::Unpassable);
@@ -241,6 +245,18 @@ namespace {
             } else if (flags.hook().direction() == HOOK_TYPE_EAST) {
                 fragment.flags |= flagMask(ItemFlag::HookEast);
             }
+        }
+        if (flags.hook_south()) {
+            fragment.flags |= flagMask(ItemFlag::HookSouth);
+        }
+        if (flags.hook_east()) {
+            fragment.flags |= flagMask(ItemFlag::HookEast);
+        }
+        if (flags.fullbank()) {
+            fragment.flags |= flagMask(ItemFlag::FullTile);
+        }
+        if (flags.has_lenshelp()) {
+            fragment.flags |= flagMask(ItemFlag::LensHelp);
         }
         if (flags.has_clothes()) {
             fragment.slot_position
