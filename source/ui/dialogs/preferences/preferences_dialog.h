@@ -2,20 +2,23 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
-#include <wx/button.h>
-#include <wx/checkbox.h>
-#include <wx/choice.h>
 #include <wx/dialog.h>
-#include <wx/notebook.h>
-#include <wx/scrolwin.h>
-#include <wx/slider.h>
-#include <wx/spinctrl.h>
-#include <wx/stattext.h>
 
 #include "app/preferences/preferences_model.h"
+
+class wxButton;
+class wxCheckBox;
+class wxChoice;
+class wxNotebook;
+class wxScrolledWindow;
+class wxSlider;
+class wxSpinCtrl;
+class wxStaticText;
 
 namespace rme::ui::controls {
     class ColorSwatchButton;
@@ -41,6 +44,8 @@ namespace rme::ui::dialogs {
             wxStaticText* opacityLabel = nullptr;
             wxStaticText* pctLabel = nullptr;
             wxStaticText* modeLabel = nullptr;
+            uint8_t loadedAlpha = 255;
+            int loadedPercent = 100;
         };
 
         void BuildUi();
@@ -58,7 +63,7 @@ namespace rme::ui::dialogs {
         void LoadFromSettings();
         void PopulateFromDraft(const rme::app::preferences::PreferenceDraft& draft);
         rme::app::preferences::PreferenceDraft ReadDraftFromUi() const;
-        void SaveSettings();
+        bool SaveSettings();
         void OnRestoreDefaults();
 
         void UpdatePositionPreview();
@@ -141,6 +146,8 @@ namespace rme::ui::dialogs {
         wxChoice* m_paletteStyleChoice = nullptr;
         wxChoice* m_themeChoice = nullptr;
         std::array<wxCheckBox*, 8> m_iconDensityChks {};
+        mutable std::string m_initialPaletteStyle = "32x32 px";
+        mutable int m_initialPaletteSelection = 0;
 
         // Tab 5: Compatibility
         wxChoice* m_waypointStorageChoice = nullptr;

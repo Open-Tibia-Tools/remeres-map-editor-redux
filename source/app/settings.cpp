@@ -321,23 +321,22 @@ bool Settings::IO(IOMode mode)
 		}                                                                                                                        \
 	} while (false)
 
-#define IntToSave(key, dflt)                                         \
-	do {                                                             \
-		std::string k = toLower(#key);                               \
-		if (mode == DEFAULT) {                                       \
-			setInteger(key, dflt);                                   \
-		} else if (mode == SAVE) {                                   \
-			cur_sec->insert_or_assign(k, getInteger(key##_TO_SAVE)); \
-		} else if (mode == LOAD) {                                   \
-			const auto bool_val = (*cur_sec)[k].value<bool>();       \
-			const auto int_val = (*cur_sec)[k].value<int64_t>();     \
-			const int val = bool_val.has_value()                     \
-				? (*bool_val ? 1 : 0)                                \
-				: (int_val.has_value() ? static_cast<int>(*int_val) : (int)dflt); \
-			setInteger(key, val);                                    \
-			setInteger(key##_TO_SAVE, val);                          \
-		}                                                            \
-	} while (false)
+#define IntToSave(key, dflt)                                                                                                               \
+    do {                                                                                                                                   \
+        std::string k = toLower(#key);                                                                                                     \
+        if (mode == DEFAULT) {                                                                                                             \
+            setInteger(key, dflt);                                                                                                         \
+            setInteger(key##_TO_SAVE, dflt);                                                                                               \
+        } else if (mode == SAVE) {                                                                                                         \
+            cur_sec->insert_or_assign(k, getInteger(key##_TO_SAVE));                                                                       \
+        } else if (mode == LOAD) {                                                                                                         \
+            const auto bool_val = (*cur_sec)[k].value<bool>();                                                                             \
+            const auto int_val = (*cur_sec)[k].value<int64_t>();                                                                           \
+            const int val = bool_val.has_value() ? (*bool_val ? 1 : 0) : (int_val.has_value() ? static_cast<int>(*int_val) : (int)dflt);   \
+            setInteger(key, val);                                                                                                          \
+            setInteger(key##_TO_SAVE, val);                                                                                                \
+        }                                                                                                                                  \
+    } while (false)
 
 #define Float(key, dflt)                                               \
 	do {                                                               \

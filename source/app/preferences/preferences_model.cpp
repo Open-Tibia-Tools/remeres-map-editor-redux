@@ -21,8 +21,13 @@ namespace rme::app::preferences {
 
     int SpeedFloatToSlider(float speed, int minVal, int maxVal) noexcept
     {
-        const int raw = static_cast<int>(std::round(std::abs(speed) * 10.0f));
-        return std::clamp(raw, minVal, std::max(minVal, maxVal));
+        const int hi = std::max(minVal, maxVal);
+        if (!std::isfinite(speed)) {
+            return minVal;
+        }
+        const double scaled = std::round(static_cast<double>(std::abs(speed)) * 10.0);
+        const double clamped = std::clamp(scaled, static_cast<double>(minVal), static_cast<double>(hi));
+        return static_cast<int>(clamped);
     }
 
     float SliderToSpeedFloat(int sliderVal, bool inverted) noexcept
@@ -89,7 +94,7 @@ namespace rme::app::preferences {
         if (style == "32x32 px" || style == "small icons" || style == "large icons") {
             return 32;
         }
-        if (style == "listbox" || style == "textlistbox") {
+        if (style == "listbox" || style == "textlistbox" || style == "List style") {
             return (currentTileSize == 32 || currentTileSize == 64 || currentTileSize == 128) ? currentTileSize : 32;
         }
         return 32;
@@ -97,7 +102,7 @@ namespace rme::app::preferences {
 
     std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize)
     {
-        if (currentStyle == "listbox" || currentStyle == "textlistbox") {
+        if (currentStyle == "listbox" || currentStyle == "textlistbox" || currentStyle == "List style") {
             return std::string(currentStyle);
         }
         if (tileSize == 32 || tileSize == 64 || tileSize == 128) {

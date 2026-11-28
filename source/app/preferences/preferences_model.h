@@ -46,7 +46,7 @@ namespace rme::app::preferences {
 
         // Graphics
         bool hideItemsWhenZoomed = true;
-        bool antiAliasing = true;
+        bool antiAliasing = false;
         bool useGuiSelectionShadow = false;
         int iconBackground = 0;
         bool useMemcachedSprites = true;

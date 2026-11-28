@@ -2,6 +2,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
+
 #include "app/preferences/preferences_model.h"
 
 using namespace rme::app::preferences;
@@ -19,6 +21,10 @@ TEST_CASE("PreferencesModel opacity and speed conversions", "[preferences]")
     REQUIRE(SpeedFloatToSlider(-3.5f) == 35);
     REQUIRE(SpeedFloatToSlider(1.4f) == 14);
     REQUIRE(SpeedFloatToSlider(15.0f, 1, 1000) == 150);
+    REQUIRE(SpeedFloatToSlider(1000000000.0f, 1, 1000) == 1000);
+    REQUIRE(SpeedFloatToSlider(-1000000000.0f, 1, 1000) == 1000);
+    REQUIRE(SpeedFloatToSlider(std::numeric_limits<float>::infinity(), 1, 1000) == 1);
+    REQUIRE(SpeedFloatToSlider(std::numeric_limits<float>::quiet_NaN(), 1, 1000) == 1);
     REQUIRE(SliderToSpeedFloat(35, false) == Catch::Approx(3.5f));
     REQUIRE(SliderToSpeedFloat(35, true) == Catch::Approx(-3.5f));
 }
@@ -34,9 +40,13 @@ TEST_CASE("PreferencesModel preserves listbox palette style across persistence",
     REQUIRE(PaletteStyleFromSelectionIndex(3) == "listbox");
     REQUIRE(TileSizeForPaletteStyle("64x64 px", 32) == 64);
     REQUIRE(TileSizeForPaletteStyle("listbox", 64) == 64);
+    REQUIRE(TileSizeForPaletteStyle("List style", 64) == 64);
 
     REQUIRE(ResolvePaletteStyleForPersistence("listbox", 32) == "listbox");
     REQUIRE(ResolvePaletteStyleForPersistence("textlistbox", 64) == "textlistbox");
+    REQUIRE(ResolvePaletteStyleForPersistence("List style", 32) == "List style");
+    REQUIRE(ResolvePaletteStyleForPersistence("List style", 64) == "List style");
+    REQUIRE(ResolvePaletteStyleForPersistence("List style", 128) == "List style");
     REQUIRE(ResolvePaletteStyleForPersistence("32x32 px", 128) == "128x128 px");
 }
 
@@ -61,4 +71,5 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.minimapUpdateDelay == 333);
     REQUIRE(defaults.useOtbm4ForAllMaps == false);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
+    REQUIRE(defaults.antiAliasing == false);
 }

@@ -4,8 +4,16 @@
 #include <algorithm>
 #include <format>
 
-#include <wx/imaglist.h>
+#include <wx/button.h>
+#include <wx/checkbox.h>
+#include <wx/choice.h>
+#include <wx/notebook.h>
+#include <wx/scrolwin.h>
 #include <wx/sizer.h>
+#include <wx/slider.h>
+#include <wx/spinctrl.h>
+#include <wx/stattext.h>
+#include <wx/vector.h>
 
 #include "app/main.h"
 #include "app/settings.h"
@@ -185,7 +193,7 @@ namespace rme::ui::dialogs {
         m_tabs->AddPage(CreateInterfaceTab(m_tabs), "Interface", false, 3);
         m_tabs->AddPage(CreateCompatibilityTab(m_tabs), "Compatibility", false, 4);
 
-        root->Add(m_tabs, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(12)));
+        root->Add(m_tabs, wxSizerFlags(1).Expand().Border(wxALL, Theme::Grid(3)));
 
         // Footer
         const wxColour textCol = Theme::Get(Theme::Role::Text);
@@ -221,13 +229,15 @@ namespace rme::ui::dialogs {
         ApplyThemeButtonStyle(m_saveBtn, Theme::Role::PrimaryButton, Theme::Role::TextOnAccent);
         footer->Add(m_saveBtn, wxSizerFlags().CenterVertical());
 
-        root->Add(footer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12)));
+        root->Add(footer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
         SetSizer(root);
 
         m_defaultsBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnRestoreDefaults(); });
         m_applyBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SaveSettings(); });
         m_saveBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-            SaveSettings();
+            if (!SaveSettings()) {
+                return;
+            }
             if (IsModal()) {
                 EndModal(wxID_OK);
             } else {
@@ -264,14 +274,14 @@ namespace rme::ui::dialogs {
         m_welcomeDialogChk = AddCheckBoxRow(startupSec, "Show welcome dialog on startup");
         m_useUpdaterChk = AddCheckBoxRow(startupSec, "Check for updates on startup");
         m_onlyOneInstanceChk = AddCheckBoxRow(startupSec, "Open maps in the same instance");
-        layout->Add(startupSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
+        layout->Add(startupSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* safetySec = addSection("Map Safety & Verification");
         m_alwaysMakeBackupChk = AddCheckBoxRow(safetySec, "Always create timestamped map backups on save");
         m_enableTilesetEditChk = AddCheckBoxRow(safetySec, "Enable tileset editing tools");
         m_showLoadWarningsChk = AddCheckBoxRow(safetySec, "Show load warnings in a dialog (otherwise write load-warnings.log)");
         m_showMissingItemsWarnChk = AddCheckBoxRow(safetySec, "Show missing items warning on map load");
-        layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* perfSec = addSection("Action History & Performance");
         m_undoSizeSpin = MakeSpin(perfSec->Host(), 10, 50000);
@@ -286,7 +296,7 @@ namespace rme::ui::dialogs {
         perfSec->AddFormRow("Replace Count Limit:", m_replaceSizeSpin, false);
         perfSec->AddFormRow("Search Results Limit:", m_searchLimitSpin, false);
         perfSec->AddFormRow("Minimap Update Delay (ms):", m_minimapDelaySpin, false);
-        layout->Add(perfSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(perfSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* clipSec = addSection("Clipboard Coordinates");
         m_copyPosFormatChoice = MakeChoice(clipSec->Host());
@@ -296,11 +306,11 @@ namespace rme::ui::dialogs {
         clipSec->AddFormRow("Position Format:", m_copyPosFormatChoice, true);
 
         m_copyPosPreviewLbl = new wxStaticText(clipSec->Host(), wxID_ANY, "");
-        m_copyPosPreviewLbl->SetFont(wxFont(FromDIP(9), wxFONTFAMILY_TELETYPE, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD));
+        m_copyPosPreviewLbl->SetFont(Theme::GetMonospaceFont(9, true));
         m_copyPosPreviewLbl->SetForegroundColour(Theme::Get(Theme::Role::Accent));
         m_copyPosPreviewLbl->SetBackgroundColour(clipSec->Host()->GetBackgroundColour());
         clipSec->AddFormRow("Output Preview:", m_copyPosPreviewLbl, true);
-        layout->Add(clipSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(clipSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         m_copyPosFormatChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { UpdatePositionPreview(); });
 
@@ -325,12 +335,12 @@ namespace rme::ui::dialogs {
         m_doodadEraseLikeChk = AddCheckBoxRow(brushSec, "Doodad brush only erases matching doodads");
         m_houseRemoveItemsChk = AddCheckBoxRow(brushSec, "House brush clears respawnable items");
         m_autoCreateSpawnChk = AddCheckBoxRow(brushSec, "Auto-create spawn zone when placing creatures");
-        layout->Add(brushSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
+        layout->Add(brushSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* safetySec = addSection("Placement Safety");
         m_warnDuplicateIdChk = AddCheckBoxRow(safetySec, "Warn when assigning duplicate IDs");
         m_rawLikeSimoneChk = AddCheckBoxRow(safetySec, "Prevent toporder conflicts during RAW item placement");
-        layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* histSec = addSection("Selection, Borderize & History Operations");
         m_groupActionsChk = AddCheckBoxRow(histSec, "Group consecutive brush strokes into single undo step");
@@ -342,7 +352,7 @@ namespace rme::ui::dialogs {
         m_borderizePasteThreshSpin = MakeSpin(histSec->Host(), 0, 1000000);
         histSec->AddFormRow("Drag Borderize Limit:", m_borderizeDragThreshSpin, false);
         histSec->AddFormRow("Paste Borderize Limit:", m_borderizePasteThreshSpin, false);
-        layout->Add(histSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(histSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -400,8 +410,11 @@ namespace rme::ui::dialogs {
         if (row.swatch) {
             row.swatch->SetRgba(val.r, val.g, val.b, val.a);
         }
+        const int pct = AlphaToOpacityPercent(val.a);
+        row.loadedAlpha = val.a;
+        row.loadedPercent = pct;
         if (row.opacitySpin) {
-            row.opacitySpin->SetValue(AlphaToOpacityPercent(val.a));
+            row.opacitySpin->SetValue(pct);
         }
         if (row.blendChoice) {
             row.blendChoice->SetSelection(std::clamp(val.blendMode, 0, 1));
@@ -411,13 +424,16 @@ namespace rme::ui::dialogs {
     RgbaBlendDefault PreferencesDialog::ReadRgbaFromRow(const RgbaRowControls& row) const
     {
         const wxColour rgb = row.swatch ? row.swatch->GetRgb() : wxColour(0, 0, 0);
-        const int alpha = row.opacitySpin ? OpacityPercentToAlpha(row.opacitySpin->GetValue()) : 255;
+        uint8_t alpha = row.loadedAlpha;
+        if (row.opacitySpin && row.opacitySpin->GetValue() != row.loadedPercent) {
+            alpha = static_cast<uint8_t>(OpacityPercentToAlpha(row.opacitySpin->GetValue()));
+        }
         const int mode = row.blendChoice ? std::clamp(row.blendChoice->GetSelection(), 0, 1) : 0;
         return RgbaBlendDefault {
             .r = rgb.Red(),
             .g = rgb.Green(),
             .b = rgb.Blue(),
-            .a = static_cast<uint8_t>(alpha),
+            .a = alpha,
             .blendMode = mode,
         };
     }
@@ -463,7 +479,7 @@ namespace rme::ui::dialogs {
         m_hideItemsZoomedChk = AddCheckBoxRow(renderSec, "Hide loose items when zoomed out");
         m_useMemcachedSpritesChk = AddCheckBoxRow(renderSec, "Cache sprites in memory (requires restart to take effect)");
         m_showFpsChk = AddCheckBoxRow(renderSec, "Show real-time FPS counter in status bar");
-        layout->Add(renderSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
+        layout->Add(renderSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         // Hardware Profile
         auto* hwSec = addSection("Hardware Optimization Profile");
@@ -491,7 +507,7 @@ namespace rme::ui::dialogs {
         m_hardwareSpecsLbl->SetBackgroundColour(hwSec->Host()->GetBackgroundColour());
         m_hardwareSpecsLbl->Wrap(FromDIP(600));
         hwSec->AddFullRow(m_hardwareSpecsLbl, 2);
-        layout->Add(hwSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(hwSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         // Palette & Brush Preview
         auto* cursorSec = addSection("Palette & Brush Preview");
@@ -502,7 +518,7 @@ namespace rme::ui::dialogs {
         cursorSec->AddFormRow("Icon Background:", m_iconBgChoice, true);
         m_cursorOutlineChk = AddCheckBoxRow(cursorSec, "Show tile outline in brush preview");
         m_iconShadowChk = AddCheckBoxRow(cursorSec, "Use icon selection shadow in palettes");
-        layout->Add(cursorSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(cursorSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         // Zone & Overlay Appearance
         auto* zoneSec = addSection("Zone & Overlay Appearance");
@@ -520,7 +536,7 @@ namespace rme::ui::dialogs {
             }
         });
         zoneSec->AddFormRow("", m_resetOverlaysBtn, false);
-        layout->Add(zoneSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(zoneSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         // Screenshots
         auto* ssSec = addSection("Screenshots");
@@ -536,7 +552,7 @@ namespace rme::ui::dialogs {
         m_screenshotFormatChoice->Append("TGA");
         m_screenshotFormatChoice->SetToolTip("File format used when capturing viewport screenshots (F10).");
         ssSec->AddFormRow("Format:", m_screenshotFormatChoice, false);
-        layout->Add(ssSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(ssSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -584,7 +600,7 @@ namespace rme::ui::dialogs {
 
         m_scrollSpeedSlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdateSpeedLabels(); });
         m_zoomSpeedSlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdateSpeedLabels(); });
-        layout->Add(mouseSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
+        layout->Add(mouseSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* styleSec = addSection("Palettes & Appearance");
         m_paletteStyleChoice = MakeChoice(styleSec->Host());
@@ -599,13 +615,13 @@ namespace rme::ui::dialogs {
         m_themeChoice->Append("Dark Theme");
         m_themeChoice->Append("Light Theme");
         styleSec->AddFormRow("Theme:", m_themeChoice, true);
-        layout->Add(styleSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(styleSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* densitySec = addSection("Icon Density");
         for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
             m_iconDensityChks[i] = AddCheckBoxRow(densitySec, kIconDensityMappings[i].label);
         }
-        layout->Add(densitySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(densitySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -639,7 +655,7 @@ namespace rme::ui::dialogs {
         m_compatNoticeLbl->SetBackgroundColour(wpSec->Host()->GetBackgroundColour());
         m_compatNoticeLbl->Wrap(FromDIP(600));
         wpSec->AddFullRow(m_compatNoticeLbl, 2);
-        layout->Add(wpSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
+        layout->Add(wpSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* otbmSec = addSection("OTBM Serialization");
         m_useOtbm4AllChk = AddCheckBoxRow(
@@ -649,7 +665,7 @@ namespace rme::ui::dialogs {
             otbmSec, "Write explicit \"OTBM\" header magic bytes on save",
             "Writes 'OTBM' instead of zero bytes in the 4-byte file identifier when saving OTBM files."
         );
-        layout->Add(otbmSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
+        layout->Add(otbmSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -694,7 +710,7 @@ namespace rme::ui::dialogs {
         draft.vsyncMode = static_cast<int>(sanitizeVSyncMode(g_settings.getInteger(Config::VSYNC_MODE)));
         draft.antiAliasing = g_settings.getBoolean(Config::ANTI_ALIASING);
         draft.hideItemsWhenZoomed = g_settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
-        draft.useMemcachedSprites = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES);
+        draft.useMemcachedSprites = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES_TO_SAVE);
         draft.showFpsCounter = g_settings.getBoolean(Config::SHOW_FPS_COUNTER);
         draft.hardwareProfileMode = std::clamp(g_settings.getInteger(Config::HARDWARE_PROFILE_MODE), 0, 3);
         draft.useGuiSelectionShadow = g_settings.getBoolean(Config::USE_GUI_SELECTION_SHADOW);
@@ -803,7 +819,9 @@ namespace rme::ui::dialogs {
         m_zoomSpeedSlider->SetRange(1, std::max(100, draft.zoomSpeedSlider));
         m_zoomSpeedSlider->SetValue(std::max(1, draft.zoomSpeedSlider));
         UpdateSpeedLabels();
-        m_paletteStyleChoice->SetSelection(PaletteStyleSelectionIndex(draft.paletteDynamicStyle));
+        m_initialPaletteStyle = draft.paletteDynamicStyle;
+        m_initialPaletteSelection = PaletteStyleSelectionIndex(draft.paletteDynamicStyle);
+        m_paletteStyleChoice->SetSelection(m_initialPaletteSelection);
         m_themeChoice->SetSelection(std::clamp(draft.theme, 0, 2));
         for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
             if (m_iconDensityChks[i]) {
@@ -866,7 +884,8 @@ namespace rme::ui::dialogs {
             draft.overlays.*(kOverlayMappings[i].member) = ReadRgbaFromRow(m_overlayRows[i]);
         }
 
-        draft.screenshotDirectory = nstr(m_screenshotDirRow->GetPath().Trim(true).Trim(false));
+        const wxString ssDir = m_screenshotDirRow->GetPath();
+        draft.screenshotDirectory = ssDir.Strip(wxString::both).IsEmpty() ? std::string() : nstr(ssDir);
         draft.screenshotFormat = NormalizeScreenshotFormat(nstr(m_screenshotFormatChoice->GetStringSelection()));
 
         draft.switchMouseButtons = m_switchMouseButtonsChk->GetValue();
@@ -874,7 +893,9 @@ namespace rme::ui::dialogs {
         draft.invertScroll = m_invertScrollChk->GetValue();
         draft.scrollSpeedSlider = m_scrollSpeedSlider->GetValue();
         draft.zoomSpeedSlider = m_zoomSpeedSlider->GetValue();
-        draft.paletteDynamicStyle = PaletteStyleFromSelectionIndex(m_paletteStyleChoice->GetSelection());
+        const int styleSel = m_paletteStyleChoice->GetSelection();
+        draft.paletteDynamicStyle
+            = (styleSel == m_initialPaletteSelection) ? m_initialPaletteStyle : PaletteStyleFromSelectionIndex(styleSel);
         draft.paletteTileSize = TileSizeForPaletteStyle(draft.paletteDynamicStyle, g_settings.getInteger(Config::PALETTE_TILE_SIZE));
         draft.theme = std::clamp(m_themeChoice->GetSelection(), 0, 2);
         for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
@@ -889,7 +910,7 @@ namespace rme::ui::dialogs {
         return draft;
     }
 
-    void PreferencesDialog::SaveSettings()
+    bool PreferencesDialog::SaveSettings()
     {
         const PreferenceDraft draft = ReadDraftFromUi();
 
@@ -996,7 +1017,20 @@ namespace rme::ui::dialogs {
             RefreshTheme();
         }
 
-        g_settings.save();
+        if (!g_settings.save()) {
+            DialogUtil::PopupDialog(
+                this, "Save Error", "Failed to save preferences to config.toml. Check file write permissions.", wxOK | wxICON_ERROR
+            );
+            return false;
+        }
+
+        m_initialPaletteStyle = draft.paletteDynamicStyle;
+        m_initialPaletteSelection = PaletteStyleSelectionIndex(draft.paletteDynamicStyle);
+        for (size_t i = 0; i < kOverlayMappings.size(); ++i) {
+            const auto& ov = draft.overlays.*(kOverlayMappings[i].member);
+            m_overlayRows[i].loadedAlpha = ov.a;
+            m_overlayRows[i].loadedPercent = AlphaToOpacityPercent(ov.a);
+        }
 
         if (paletteRebuildNeeded) {
             g_gui.RebuildPalettes();
@@ -1032,6 +1066,7 @@ namespace rme::ui::dialogs {
                 wxOK | wxICON_INFORMATION
             );
         }
+        return true;
     }
 
     void PreferencesDialog::OnRestoreDefaults()
@@ -1078,15 +1113,14 @@ namespace rme::ui::dialogs {
         if (!m_tabs) {
             return;
         }
-        const int icoSz = FromDIP(16);
         const wxColour tint = Theme::Get(Theme::Role::Text);
-        auto* imgList = new wxImageList(icoSz, icoSz, true);
-        imgList->Add(IMAGE_MANAGER.GetBitmap(ICON_GEAR, wxSize(icoSz, icoSz), tint));
-        imgList->Add(IMAGE_MANAGER.GetBitmap(ICON_SLIDERS, wxSize(icoSz, icoSz), tint));
-        imgList->Add(IMAGE_MANAGER.GetBitmap(ICON_PALETTE, wxSize(icoSz, icoSz), tint));
-        imgList->Add(IMAGE_MANAGER.GetBitmap(ICON_COMPUTER_MOUSE, wxSize(icoSz, icoSz), tint));
-        imgList->Add(IMAGE_MANAGER.GetBitmap(ICON_SERVER, wxSize(icoSz, icoSz), tint));
-        m_tabs->AssignImageList(imgList);
+        wxVector<wxBitmapBundle> images;
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_GEAR, tint));
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_SLIDERS, tint));
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_PALETTE, tint));
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_COMPUTER_MOUSE, tint));
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_SERVER, tint));
+        m_tabs->SetImages(images);
     }
 
     void PreferencesDialog::RefreshTheme()
