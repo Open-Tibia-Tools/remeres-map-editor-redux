@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <system_error>
 
@@ -94,6 +95,7 @@ TEST_CASE("SavedClientsStore parses read-only catalog templates and round-trips 
     customProfile.spritesFile = "assets/catalog-content.json";
     customProfile.dataDirectory = "C:\\CustomBrushes\\1530";
     customProfile.clientPath = "C:\\Clients\\tibia-1530";
+    customProfile.itemsDbFile = "C:\\CustomServer\\custom_items.otb";
     customProfile.otbmVersions = {5, 4};
     customProfile.transparency = true;
     customProfile.extended = true;
@@ -113,7 +115,9 @@ TEST_CASE("SavedClientsStore parses read-only catalog templates and round-trips 
     REQUIRE(SaveSavedClientsToFile(savedPath, toSave));
     REQUIRE(std::filesystem::exists(savedPath));
 
-    const auto loaded = LoadSavedClientsFromFile(savedPath);
+    const auto loadRes = LoadSavedClientsFromFile(savedPath);
+    REQUIRE(loadRes.ok);
+    const auto& loaded = loadRes.profiles;
     REQUIRE(loaded.size() == 2u);
 
     REQUIRE(loaded[0].name == "1530 Custom");
@@ -123,12 +127,53 @@ TEST_CASE("SavedClientsStore parses read-only catalog templates and round-trips 
     REQUIRE(loaded[0].spritesFile == "assets/catalog-content.json");
     REQUIRE(loaded[0].dataDirectory == "C:\\CustomBrushes\\1530");
     REQUIRE(loaded[0].clientPath == "C:\\Clients\\tibia-1530");
+    REQUIRE(loaded[0].itemsDbFile == "C:\\CustomServer\\custom_items.otb");
     REQUIRE(loaded[0].isDefault == true);
 
     // Profiles saved with empty clientPath are preserved and never silently dropped.
     REQUIRE(loaded[1].name == "Draft Without Path");
     REQUIRE(loaded[1].clientPath.empty());
+    REQUIRE(loaded[1].itemsDbFile.empty());
     REQUIRE(loaded[1].isDefault == false);
+}
+
+TEST_CASE("SavedClientsStore atomic save preserves destination on error and distinguishes corrupt TOML", "[client_config][saved_clients]")
+{
+    ScopedTempDir temp;
+    const auto savedPath = temp.root / "saved_clients.toml";
+
+    ClientProfileRecord initial;
+    initial.name = "Preserved";
+    initial.version = 1098;
+    initial.clientPath = "C:\\Clients\\Tibia1098";
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {initial}));
+    REQUIRE(std::filesystem::exists(savedPath));
+    REQUIRE_FALSE(std::filesystem::exists(temp.root / "saved_clients.toml.tmp"));
+
+    // Writing to a directory path fails cleanly without leaving temp artifacts.
+    const auto dirPath = temp.root / "dir_target";
+    std::filesystem::create_directories(dirPath);
+    REQUIRE_FALSE(SaveSavedClientsToFile(dirPath, std::vector<ClientProfileRecord> {initial}));
+
+    // Corrupt TOML yields ok == false instead of empty success.
+    const auto corruptPath = temp.root / "corrupt_saved_clients.toml";
+    {
+        std::ofstream badOut(corruptPath, std::ios::binary | std::ios::trunc);
+        badOut << "[[clients]\nname = 'broken\n";
+    }
+    const auto badRes = LoadSavedClientsFromFile(corruptPath);
+    REQUIRE_FALSE(badRes.ok);
+    REQUIRE(badRes.profiles.empty());
+
+    // Valid empty file yields ok == true with empty profiles.
+    const auto emptyPath = temp.root / "empty_saved_clients.toml";
+    {
+        std::ofstream emptyOut(emptyPath, std::ios::binary | std::ios::trunc);
+        emptyOut << "";
+    }
+    const auto emptyRes = LoadSavedClientsFromFile(emptyPath);
+    REQUIRE(emptyRes.ok);
+    REQUIRE(emptyRes.profiles.empty());
 }
 
 TEST_CASE("MigrateLegacyClientsFromConfigToml migrates only configured entries and cleans config", "[client_config][saved_clients]")

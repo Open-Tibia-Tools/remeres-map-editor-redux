@@ -27,6 +27,7 @@ namespace rme::app::client_config {
         std::string spritesFile;
         std::string dataDirectory;
         std::string clientPath;
+        std::string itemsDbFile;
         uint32_t otbId = 0;
         uint32_t otbMajor = 0;
         std::vector<int> otbmVersions; // 1..5
@@ -39,6 +40,11 @@ namespace rme::app::client_config {
         bool isDefault = false;
     };
 
+    struct SavedClientsLoadResult {
+        bool ok = false;
+        std::vector<ClientProfileRecord> profiles;
+    };
+
     struct LegacyMigrationResult {
         std::vector<ClientProfileRecord> migratedProfiles;
         bool removedLegacyClientsKey = false;
@@ -49,7 +55,7 @@ namespace rme::app::client_config {
 
     [[nodiscard]] std::vector<ClientProfileRecord>
     ParseSavedClientsFromToml(std::istream& in, std::string_view sourceLabel = "saved_clients.toml");
-    [[nodiscard]] std::vector<ClientProfileRecord> LoadSavedClientsFromFile(const std::filesystem::path& path);
+    [[nodiscard]] SavedClientsLoadResult LoadSavedClientsFromFile(const std::filesystem::path& path);
 
     [[nodiscard]] toml::table SerializeSavedClientsToToml(std::span<const ClientProfileRecord> records);
     [[nodiscard]] bool SaveSavedClientsToFile(const std::filesystem::path& path, std::span<const ClientProfileRecord> records);

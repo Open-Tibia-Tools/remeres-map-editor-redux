@@ -138,10 +138,10 @@ bool VersionManager::CheckModularClientData(const ClientVersion& client_version,
 	}
 
 	if (mode == ItemDefinitionMode::DatOtb || mode == ItemDefinitionMode::ProtobufOtb) {
-		const FileName otb_file(modular_data_path + "items.otb");
-		if (!otb_file.FileExists()) {
-			error = "Missing items.otb in modular client data directory: " + modular_data_path;
-			return false;
+        const FileName otb_file = client_version.getItemsOtbPath(modular_data_path);
+        if (!otb_file.FileExists()) {
+            error = "Missing items.otb: " + otb_file.GetFullPath();
+            return false;
 		}
 	}
 
@@ -184,8 +184,8 @@ bool VersionManager::PrepareVersionLoad(
 	asset_request.client_version = target_version;
 	asset_request.dat_path = target_version->getMetadataPath();
 	asset_request.spr_path = target_version->getSpritesPath();
-	asset_request.otb_path = wxFileName(modular_data_path + "items.otb");
-	asset_request.xml_paths.assign(manifest_files.items.begin(), manifest_files.items.end());
+    asset_request.otb_path = target_version->getItemsOtbPath(modular_data_path);
+    asset_request.xml_paths.assign(manifest_files.items.begin(), manifest_files.items.end());
 
 	AssetBundle bundle;
 	AssetBundleLoader bundle_loader;

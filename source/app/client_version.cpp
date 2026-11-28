@@ -18,6 +18,7 @@
 #include "app/main.h"
 #include <charconv>
 #include <filesystem>
+#include <spdlog/spdlog.h>
 #include <string>
 #include <toml++/toml.h>
 
@@ -68,6 +69,7 @@ namespace {
         cv->setClientData(rec.datSignature, rec.sprSignature, ClientVersion::getDatFormatForVersion(static_cast<int>(rec.version)));
         cv->setMetadataFile(rec.metadataFile);
         cv->setSpritesFile(rec.spritesFile);
+        cv->setItemsDbFile(rec.itemsDbFile);
         cv->setTransparent(rec.transparency);
         cv->setExtended(rec.extended);
         cv->setFrameDurations(rec.frameDurations);
@@ -94,6 +96,7 @@ namespace {
         rec.definitionMode = cv.getItemDefinitionMode();
         rec.metadataFile = cv.getMetadataFile();
         rec.spritesFile = cv.getSpritesFile();
+        rec.itemsDbFile = cv.getItemsDbFile();
         rec.dataDirectory = cv.getDataDirectory();
         rec.datSignature = cv.getDatSignature();
         rec.sprSignature = cv.getSprSignature();
@@ -180,10 +183,15 @@ void ClientVersion::loadVersions()
     std::vector<rme::app::client_config::ClientProfileRecord> savedRecords;
 
     if (!savedPath.empty() && std::filesystem::exists(savedPath, ec)) {
-        savedRecords = rme::app::client_config::LoadSavedClientsFromFile(savedPath);
-        if (g_settings.getTable().contains("clients")) {
-            g_settings.getTable().erase("clients");
-            g_settings.save();
+        const auto loadRes = rme::app::client_config::LoadSavedClientsFromFile(savedPath);
+        if (loadRes.ok) {
+            savedRecords = std::move(loadRes.profiles);
+            if (g_settings.getTable().contains("clients")) {
+                g_settings.getTable().erase("clients");
+                g_settings.save();
+            }
+        } else {
+            spdlog::error("Failed to parse saved_clients.toml; preserving legacy config.toml entries.");
         }
     } else if (g_settings.getTable().contains("clients")) {
         toml::table scratch;
@@ -268,6 +276,9 @@ void ClientVersion::addVersion(std::unique_ptr<ClientVersion> version)
 
 void ClientVersion::removeVersion(const ClientVersionID& id)
 {
+    if (latest_version && latest_version->getName() == id) {
+        latest_version = nullptr;
+    }
     std::erase_if(client_versions, [&](const auto& cv) { return cv->getName() == id; });
 }
 
@@ -311,7 +322,7 @@ bool ClientVersion::saveVersions()
 
     const auto savePath = FileSystem::GetSavedClientsSavePath();
     if (!rme::app::client_config::SaveSavedClientsToFile(savePath, records)) {
-        wxLogError("Failed to write saved_clients.toml: %s", wxstr(FileSystem::PathToUtf8(savePath)));
+        spdlog::error("Failed to write saved_clients.toml: {}", FileSystem::PathToUtf8(savePath));
         return false;
     }
     return true;
@@ -494,6 +505,41 @@ FileName ClientVersion::getLocalDataPath() const
     FileName f = FileSystem::GetLocalDataDirectory() + data_path + FileName::GetPathSeparator();
     f.Mkdir(0755, wxPATH_MKDIR_FULL);
     return f;
+}
+
+FileName ClientVersion::getItemsOtbPath(const wxString& modular_data_path) const
+{
+    const std::string trimmed = items_db_file;
+    if (!trimmed.empty()) {
+        const auto u8 = std::u8string(reinterpret_cast<const char8_t*>(trimmed.data()), trimmed.size());
+        const std::filesystem::path raw(u8);
+        if (raw.is_absolute()) {
+            return FileName(wxString(raw.lexically_normal().wstring()));
+        }
+
+        std::error_code ec;
+        const std::filesystem::path execDir(FileSystem::GetExecDirectory().ToStdWstring());
+        if (!execDir.empty() && std::filesystem::exists(execDir / raw, ec)) {
+            return FileName(wxString((execDir / raw).lexically_normal().wstring()));
+        }
+
+        if (client_path.IsOk() && !client_path.GetFullPath().IsEmpty()) {
+            const std::filesystem::path clientDir((client_path.IsDir() ? client_path.GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR)
+                                                                       : client_path.GetFullPath())
+                                                      .ToStdWstring());
+            if (!clientDir.empty() && std::filesystem::exists(clientDir / raw, ec)) {
+                return FileName(wxString((clientDir / raw).lexically_normal().wstring()));
+            }
+        }
+
+        const std::filesystem::path modDir(modular_data_path.ToStdWstring());
+        if (!modDir.empty()) {
+            return FileName(wxString((modDir / raw).lexically_normal().wstring()));
+        }
+        return FileName(wxString(raw.lexically_normal().wstring()));
+    }
+
+    return FileName(modular_data_path + "items.otb");
 }
 
 bool ClientVersion::hasValidPaths()
@@ -695,6 +741,7 @@ void ClientVersion::backup()
     backup_data.item_definition_mode = item_definition_mode;
     backup_data.metadata_file = metadata_file;
     backup_data.sprites_file = sprites_file;
+    backup_data.items_db_file = items_db_file;
     backup_data.is_transparent = is_transparent;
     backup_data.is_extended = is_extended;
     backup_data.has_frame_durations = has_frame_durations;
@@ -717,6 +764,7 @@ void ClientVersion::restore()
     item_definition_mode = backup_data.item_definition_mode;
     metadata_file = backup_data.metadata_file;
     sprites_file = backup_data.sprites_file;
+    items_db_file = backup_data.items_db_file;
     is_transparent = backup_data.is_transparent;
     is_extended = backup_data.is_extended;
     has_frame_durations = backup_data.has_frame_durations;
@@ -742,6 +790,7 @@ std::unique_ptr<ClientVersion> ClientVersion::clone() const
     new_cv->has_frame_groups = has_frame_groups;
     new_cv->metadata_file = metadata_file;
     new_cv->sprites_file = sprites_file;
+    new_cv->items_db_file = items_db_file;
     new_cv->map_versions_supported = map_versions_supported;
     new_cv->preferred_map_version = preferred_map_version;
     new_cv->data_versions = data_versions;

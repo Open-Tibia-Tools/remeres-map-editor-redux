@@ -68,10 +68,12 @@ namespace rme::app::client_config {
                 rec.description = (*tbl)["description"].value_or(std::string());
                 rec.dataDirectory = (*tbl)["dataDirectory"].value_or(std::string());
                 rec.clientPath = TrimUtf8((*tbl)["clientPath"].value_or(std::string()));
+                rec.itemsDbFile = TrimUtf8((*tbl)["itemsDbFile"].value_or(std::string()));
 
                 if (!preserveEmptyClientPath) {
                     rec.baseTemplate = rec.name;
                     rec.clientPath.clear();
+                    rec.itemsDbFile.clear();
                 }
 
                 const std::string cfgType = (*tbl)["configType"].value_or(std::string("dat_otb"));
@@ -150,17 +152,31 @@ namespace rme::app::client_config {
         }
     }
 
-    std::vector<ClientProfileRecord> LoadSavedClientsFromFile(const std::filesystem::path& path)
+    SavedClientsLoadResult LoadSavedClientsFromFile(const std::filesystem::path& path)
     {
+        SavedClientsLoadResult result;
         std::error_code ec;
-        if (path.empty() || !std::filesystem::exists(path, ec)) {
-            return {};
+        if (path.empty()) {
+            return result;
+        }
+        if (!std::filesystem::exists(path, ec)) {
+            if (!ec) {
+                result.ok = true;
+            }
+            return result;
         }
         std::ifstream in(path, std::ios::binary);
         if (!in.is_open()) {
+            return result;
+        }
+        try {
+            const toml::table root = toml::parse(in, ToNativePathString(path));
+            result.profiles = ParseRecordsArray(root, true);
+            result.ok = true;
+            return result;
+        } catch (const toml::parse_error&) {
             return {};
         }
-        return ParseSavedClientsFromToml(in, ToNativePathString(path));
     }
 
     toml::table SerializeSavedClientsToToml(std::span<const ClientProfileRecord> records)
@@ -187,6 +203,9 @@ namespace rme::app::client_config {
             obj.insert_or_assign("spritesFile", rec.spritesFile);
             obj.insert_or_assign("dataDirectory", rec.dataDirectory);
             obj.insert_or_assign("clientPath", rec.clientPath);
+            if (!rec.itemsDbFile.empty()) {
+                obj.insert_or_assign("itemsDbFile", rec.itemsDbFile);
+            }
             obj.insert_or_assign("datSignature", std::format("{:X}", rec.datSignature));
             obj.insert_or_assign("sprSignature", std::format("{:X}", rec.sprSignature));
             obj.insert_or_assign("transparency", rec.transparency);
@@ -223,16 +242,36 @@ namespace rme::app::client_config {
         std::error_code ec;
         if (path.has_parent_path()) {
             std::filesystem::create_directories(path.parent_path(), ec);
+            if (ec) {
+                return false;
+            }
         }
 
         const toml::table doc = SerializeSavedClientsToToml(records);
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        if (!out.is_open()) {
+        const std::filesystem::path tmpPath = path.parent_path() / (path.filename().string() + ".tmp");
+
+        {
+            std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!out.is_open()) {
+                return false;
+            }
+            out << doc << '\n';
+            out.flush();
+            out.close();
+            if (!out.good()) {
+                std::error_code removeEc;
+                std::filesystem::remove(tmpPath, removeEc);
+                return false;
+            }
+        }
+
+        std::filesystem::rename(tmpPath, path, ec);
+        if (ec) {
+            std::error_code removeEc;
+            std::filesystem::remove(tmpPath, removeEc);
             return false;
         }
-        out << doc << '\n';
-        out.flush();
-        return !out.fail();
+        return true;
     }
 
     LegacyMigrationResult MigrateLegacyClientsFromConfigToml(toml::table& configTable, std::span<const ClientProfileRecord> catalog)
@@ -269,6 +308,7 @@ namespace rme::app::client_config {
             }
 
             rec.clientPath = clientPath;
+            rec.itemsDbFile = TrimUtf8((*tbl)["itemsDbFile"].value_or(std::string()));
             const bool requestedDefault = (*tbl)["default"].value_or(false);
             if (requestedDefault && !seenDefault) {
                 rec.isDefault = true;

@@ -337,7 +337,16 @@ public:
 		sprites_file = v;
 	}
 
-	uint32_t getVersion() const {
+    std::string getItemsDbFile() const
+    {
+        return items_db_file;
+    }
+    void setItemsDbFile(const std::string& v)
+    {
+        items_db_file = v;
+    }
+
+    uint32_t getVersion() const {
 		return version;
 	}
 	void setVersion(uint32_t v);
@@ -461,7 +470,8 @@ public:
 
 	FileName getDataPath() const;
 	FileName getLocalDataPath() const;
-	FileName getClientPath() const {
+    FileName getItemsOtbPath(const wxString& modular_data_path) const;
+    FileName getClientPath() const {
 		return client_path;
 	}
 	wxFileName getMetadataPath() const {
@@ -482,7 +492,8 @@ private:
         ItemDefinitionMode item_definition_mode;
 		std::string metadata_file;
 		std::string sprites_file;
-		bool is_transparent;
+        std::string items_db_file;
+        bool is_transparent;
 		bool is_extended;
 		bool has_frame_durations;
 		bool has_frame_groups;
@@ -508,8 +519,9 @@ private:
 
 	std::string metadata_file;
 	std::string sprites_file;
+    std::string items_db_file;
 
-	std::vector<MapVersionID> map_versions_supported;
+    std::vector<MapVersionID> map_versions_supported;
 	MapVersionID preferred_map_version;
 	std::vector<ClientData> data_versions;
 	std::vector<ClientVersion*> extension_versions;
