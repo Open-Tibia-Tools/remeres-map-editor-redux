@@ -2,7 +2,6 @@
 #include "ui/dialogs/client_config/client_detail_panel.h"
 
 #include <algorithm>
-#include <charconv>
 #include <filesystem>
 #include <format>
 #include <thread>
@@ -31,10 +30,7 @@ namespace rme::ui::dialogs {
 
         uint32_t ParseUInt(wxString raw)
         {
-            const std::string s = nstr(raw.Trim(true).Trim(false));
-            uint32_t v = 0;
-            const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-            return (ec == std::errc() && ptr == s.data() + s.size()) ? v : 0;
+            return ParseUInt32(nstr(raw)).value_or(0u);
         }
 
         std::filesystem::path WxPathToFs(const wxString& raw)
@@ -461,7 +457,7 @@ namespace rme::ui::dialogs {
             CustomVersionDialog dlg(this);
             if (dlg.ShowModal() == wxID_OK) {
                 const std::string custName = nstr(dlg.GetVersionName());
-                const uint32_t custVer = dlg.GetVersionNumber();
+                const uint32_t custVer = dlg.GetVersionNumber().value_or(0u);
 
                 m_updatingForm = true;
                 PopulateVersionCombo(kind, false);
@@ -1045,8 +1041,8 @@ namespace rme::ui::dialogs {
             m_currentDraft->datSignature = 0;
             m_currentDraft->sprSignature = 0;
         } else {
-            m_currentDraft->datSignature = ParseHex32(nstr(m_datSigEdit->GetValue()));
-            m_currentDraft->sprSignature = ParseHex32(nstr(m_sprSigEdit->GetValue()));
+            m_currentDraft->datSignature = ParseHex32(nstr(m_datSigEdit->GetValue())).value_or(0u);
+            m_currentDraft->sprSignature = ParseHex32(nstr(m_sprSigEdit->GetValue())).value_or(0u);
         }
 
         m_currentDraft->transparency = m_transparencyChk->GetValue();

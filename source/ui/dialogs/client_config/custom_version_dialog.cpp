@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 #include "ui/dialogs/client_config/custom_version_dialog.h"
 
-#include <charconv>
-
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/valnum.h>
 
+#include "app/client_config/client_asset_resolver.h"
 #include "ui/controls/themed_button.h"
 #include "ui/theme.h"
 #include "util/common.h"
@@ -70,8 +69,8 @@ namespace rme::ui::dialogs {
     void CustomVersionDialog::UpdateOkState()
     {
         const wxString name = m_nameEdit->GetValue().Trim(true).Trim(false);
-        const uint32_t ver = GetVersionNumber();
-        m_okBtn->Enable(!name.IsEmpty() && ver > 0);
+        const auto ver = GetVersionNumber();
+        m_okBtn->Enable(!name.IsEmpty() && ver.has_value() && *ver > 0);
     }
 
     wxString CustomVersionDialog::GetVersionName() const
@@ -79,15 +78,12 @@ namespace rme::ui::dialogs {
         return m_nameEdit ? m_nameEdit->GetValue().Trim(true).Trim(false) : wxString();
     }
 
-    uint32_t CustomVersionDialog::GetVersionNumber() const
+    std::optional<uint32_t> CustomVersionDialog::GetVersionNumber() const
     {
         if (!m_versionEdit) {
-            return 0;
+            return std::nullopt;
         }
-        const std::string s = nstr(m_versionEdit->GetValue().Trim(true).Trim(false));
-        uint32_t v = 0;
-        const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-        return (ec == std::errc() && ptr == s.data() + s.size()) ? v : 0;
+        return rme::app::client_config::ParseUInt32(nstr(m_versionEdit->GetValue()));
     }
 
 } // namespace rme::ui::dialogs

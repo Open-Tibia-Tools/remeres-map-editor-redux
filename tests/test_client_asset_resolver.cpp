@@ -44,22 +44,36 @@ TEST_CASE("ClientAssetResolver formatting and parser helpers", "[client_config]"
     REQUIRE(StripDataPrefix("data\\data/860") == "860");
     REQUIRE(StripDataPrefix("custom") == "custom");
 
-    REQUIRE(SanitizeAssetFilename("C:/Tibia/Tibia.dat", "fallback.dat") == "Tibia.dat");
+    ScopedTempDir pathTemp;
+    const auto root1525 = pathTemp.root / "Tibia1525";
+    const auto rootAssets1525 = root1525 / "assets";
+    const auto absAppearances = ToNativePathString(rootAssets1525 / "appearances-123.dat");
+
+    REQUIRE(SanitizeAssetFilename((root1525 / "Tibia.dat").string(), "fallback.dat") == "Tibia.dat");
     REQUIRE(SanitizeAssetFilename("", "appearances.dat") == "appearances.dat");
+    REQUIRE(SanitizeAssetRelativePath(absAppearances, ToNativePathString(root1525), "appearances.dat") == "assets/appearances-123.dat");
+    REQUIRE(SanitizeAssetRelativePath(absAppearances, ToNativePathString(rootAssets1525), "appearances.dat") == "appearances-123.dat");
+#ifdef _WIN32
     REQUIRE(
         SanitizeAssetRelativePath("C:/Tibia1525/assets/appearances-123.dat", "C:/Tibia1525", "appearances.dat")
         == "assets/appearances-123.dat"
     );
-    REQUIRE(
-        SanitizeAssetRelativePath("C:/Tibia1525/assets/appearances-123.dat", "C:/Tibia1525/assets", "appearances.dat")
-        == "appearances-123.dat"
-    );
+#endif
     REQUIRE(SanitizeAssetRelativePath("assets/catalog-content.json", "", "catalog-content.json") == "assets/catalog-content.json");
 
     REQUIRE(FormatHex8(0) == "00000000");
     REQUIRE(FormatHex8(0x4A1B2C) == "004A1B2C");
     REQUIRE(ParseHex32(" 0x57618D8D ") == 0x57618D8Du);
-    REQUIRE(ParseHex32("invalid") == 0u);
+    REQUIRE(ParseHex32("0") == 0u);
+    REQUIRE_FALSE(ParseHex32("").has_value());
+    REQUIRE_FALSE(ParseHex32("0x").has_value());
+    REQUIRE_FALSE(ParseHex32("invalid").has_value());
+
+    REQUIRE(ParseUInt32(" 1098 ") == 1098u);
+    REQUIRE(ParseUInt32("0") == 0u);
+    REQUIRE_FALSE(ParseUInt32("").has_value());
+    REQUIRE_FALSE(ParseUInt32("1098abc").has_value());
+    REQUIRE_FALSE(ParseUInt32("4294967296").has_value());
 
     REQUIRE(std::string(GetParserDisplayName(1098, false)) == "DAT Parser 10.57+");
     REQUIRE(std::string(GetParserDisplayName(860, false)) == "DAT Parser 8.60");

@@ -215,23 +215,42 @@ namespace rme::app::client_config {
         return std::format("{:08X}", value);
     }
 
-    uint32_t ParseHex32(std::string_view raw)
+    std::optional<uint32_t> ParseHex32(std::string_view raw)
     {
         std::string trimmed = TrimCopy(raw);
         if (trimmed.empty()) {
-            return 0;
+            return std::nullopt;
         }
         if (trimmed.starts_with("0x") || trimmed.starts_with("0X")) {
             trimmed.erase(0, 2);
         }
         if (trimmed.empty()) {
-            return 0;
+            return std::nullopt;
         }
         uint32_t value = 0;
         const char* begin = trimmed.data();
         const char* end = begin + trimmed.size();
         const auto [ptr, ec] = std::from_chars(begin, end, value, 16);
-        return (ec == std::errc() && ptr == end) ? value : 0;
+        if (ec == std::errc() && ptr == end) {
+            return value;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<uint32_t> ParseUInt32(std::string_view raw)
+    {
+        const std::string trimmed = TrimCopy(raw);
+        if (trimmed.empty()) {
+            return std::nullopt;
+        }
+        uint32_t value = 0;
+        const char* begin = trimmed.data();
+        const char* end = begin + trimmed.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, value, 10);
+        if (ec == std::errc() && ptr == end) {
+            return value;
+        }
+        return std::nullopt;
     }
 
     const char* GetParserDisplayName(uint32_t version, bool isProtobuf) noexcept
@@ -352,7 +371,7 @@ namespace rme::app::client_config {
         const std::string metaRaw = TrimCopy(request.rawMetadataFile);
         const std::string sprRaw = TrimCopy(request.rawSpritesFile);
 
-        const auto resolveAgainstApp = [&](const std::string& raw) -> std::filesystem::path {
+        const auto resolveAgainstApp = [&](std::string_view raw) -> std::filesystem::path {
             std::filesystem::path p = PathFromUtf8(raw);
             if (p.is_relative() && !request.appDir.empty()) {
                 p = request.appDir / p;

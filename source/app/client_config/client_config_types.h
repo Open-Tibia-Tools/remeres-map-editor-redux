@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -48,6 +49,7 @@ namespace rme::app::client_config {
         bool dirty = false;
         bool isNewWorkflow = false;
         bool dataDirUserOverwritten = false;
+        bool itemsDbUserOverwritten = false;
 
         ItemDefinitionMode definitionMode = ItemDefinitionMode::DatOtb;
         uint32_t version = 0;
@@ -59,7 +61,7 @@ namespace rme::app::client_config {
         std::string dataDirectory;
         std::string metadataFile;
         std::string spritesFile;
-        std::string itemsDbPath; // Derived/display-only path (not persisted to saved_clients.toml)
+        std::string itemsDbPath; // Custom or derived items.otb path (persisted when configured)
 
         uint32_t otbId = 0;
         uint32_t otbMajor = 0;

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include <wx/button.h>
 #include <wx/dialog.h>
@@ -15,7 +16,7 @@ namespace rme::ui::dialogs {
         explicit CustomVersionDialog(wxWindow* parent);
 
         [[nodiscard]] wxString GetVersionName() const;
-        [[nodiscard]] uint32_t GetVersionNumber() const;
+        [[nodiscard]] std::optional<uint32_t> GetVersionNumber() const;
 
     private:
         void UpdateOkState();

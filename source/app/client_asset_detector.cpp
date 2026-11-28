@@ -53,7 +53,7 @@ namespace {
         return std::filesystem::path(raw.ToStdWstring());
     }
 
-    bool isSafeRelativePath(const std::string& raw_name)
+    bool isSafeRelativePath(std::string_view raw_name)
     {
         if (raw_name.empty()) {
             return false;
@@ -71,7 +71,7 @@ namespace {
         return true;
     }
 
-    ResolvedClientFile resolveClientFile(const wxFileName& client_path, std::initializer_list<std::string> candidates)
+    ResolvedClientFile resolveClientFile(const wxFileName& client_path, std::initializer_list<std::string_view> candidates)
     {
         const std::filesystem::path base_dir = toBaseDirectoryPath(client_path);
         std::error_code ec;
@@ -79,7 +79,7 @@ namespace {
             return {};
         }
 
-        for (const auto& candidate_name : candidates) {
+        for (const std::string_view candidate_name : candidates) {
             if (!isSafeRelativePath(candidate_name)) {
                 continue;
             }
@@ -97,8 +97,7 @@ namespace {
         return {};
     }
 
-    ResolvedClientFile
-    resolveClientFile(const wxFileName& client_path, const std::string& configured_name, const std::string& fallback_name)
+    ResolvedClientFile resolveClientFile(const wxFileName& client_path, std::string_view configured_name, std::string_view fallback_name)
     {
         return resolveClientFile(client_path, {configured_name, fallback_name});
     }
@@ -386,7 +385,7 @@ namespace {
         return candidate;
     }
 
-    void assignConsensus(const std::vector<DatProbeCandidate>& candidates, ClientAssetDetectionResult& result)
+    void assignConsensus(std::span<const DatProbeCandidate> candidates, ClientAssetDetectionResult& result)
     {
         if (candidates.empty()) {
             return;

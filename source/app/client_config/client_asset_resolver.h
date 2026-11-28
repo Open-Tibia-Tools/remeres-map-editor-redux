@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -23,7 +24,8 @@ namespace rme::app::client_config {
     [[nodiscard]] std::string SanitizeAssetFilename(std::string_view raw, std::string_view fallback);
     [[nodiscard]] std::string SanitizeAssetRelativePath(std::string_view raw, std::string_view clientRootDir, std::string_view fallback);
     [[nodiscard]] std::string FormatHex8(uint32_t value);
-    [[nodiscard]] uint32_t ParseHex32(std::string_view raw);
+    [[nodiscard]] std::optional<uint32_t> ParseHex32(std::string_view raw);
+    [[nodiscard]] std::optional<uint32_t> ParseUInt32(std::string_view raw);
     [[nodiscard]] const char* GetParserDisplayName(uint32_t version, bool isProtobuf) noexcept;
 
     [[nodiscard]] std::vector<int> ParseOtbmVersions(std::string_view raw);
