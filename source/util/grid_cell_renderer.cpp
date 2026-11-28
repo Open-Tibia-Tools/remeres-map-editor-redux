@@ -1,5 +1,6 @@
 #include "app/main.h"
 #include "util/grid_cell_renderer.h"
+#include "item_definitions/core/item_definition_types.h"
 #include "util/nvg_utils.h"
 #include "ui/theme.h"
 
@@ -149,6 +150,80 @@ namespace rme::ui::grid {
 		nvgClosePath(vg);
 		nvgFillColor(vg, categoryColor);
 		nvgFill(vg);
+	}
+
+	void DrawDecayBadge(NVGcontext* vg, const wxRect& iconRect, ItemDecayState state) {
+		if (state == ItemDecayState::Permanent) {
+			return;
+		}
+		const bool severe = state == ItemDecayState::Vanishes || state == ItemDecayState::Invalid;
+		const float sizeDelta = static_cast<float>(std::max(0, iconRect.width - 32));
+		const float size = std::round(11.0f + sizeDelta * (5.0f / 96.0f));
+		const float x = static_cast<float>(iconRect.x + 1);
+		const float y = static_cast<float>(iconRect.y + 1);
+		const float cx = x + size / 2.0f;
+		const float cy = y + size / 2.0f;
+		const float r = size / 2.0f;
+
+		nvgSave(vg);
+		nvgBeginPath(vg);
+		nvgCircle(vg, cx, cy, r);
+		nvgFillColor(vg, NvgColor(severe ? Theme::Role::Error : Theme::Role::Warning));
+		nvgFill(vg);
+		nvgStrokeColor(vg, NvgColor(Theme::Role::Border, 200));
+		nvgStrokeWidth(vg, 1.0f);
+		nvgStroke(vg);
+
+		const NVGcolor glyph = NvgColor(Theme::Role::TextOnAccent);
+		const float g = r * 0.5f;
+		nvgStrokeColor(vg, glyph);
+		nvgFillColor(vg, glyph);
+		nvgStrokeWidth(vg, std::max(1.4f, size / 8.0f));
+		nvgLineCap(vg, NVG_ROUND);
+		nvgLineJoin(vg, NVG_ROUND);
+		switch (state) {
+			case ItemDecayState::Transforms:
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, cx - g, cy);
+				nvgLineTo(vg, cx + g, cy);
+				nvgMoveTo(vg, cx + g * 0.1f, cy - g * 0.8f);
+				nvgLineTo(vg, cx + g, cy);
+				nvgLineTo(vg, cx + g * 0.1f, cy + g * 0.8f);
+				nvgStroke(vg);
+				break;
+			case ItemDecayState::Vanishes:
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, cx - g * 0.8f, cy - g * 0.8f);
+				nvgLineTo(vg, cx + g * 0.8f, cy + g * 0.8f);
+				nvgMoveTo(vg, cx + g * 0.8f, cy - g * 0.8f);
+				nvgLineTo(vg, cx - g * 0.8f, cy + g * 0.8f);
+				nvgStroke(vg);
+				break;
+			case ItemDecayState::Loop: {
+				const float ar = g * 1.05f;
+				nvgBeginPath(vg);
+				nvgArc(vg, cx, cy, ar, -NVG_PI * 0.15f, NVG_PI * 1.45f, NVG_CW);
+				nvgStroke(vg);
+				// Arrow head at the start of the arc, pointing along it.
+				const float hx = cx + ar * std::cos(-NVG_PI * 0.15f);
+				const float hy = cy + ar * std::sin(-NVG_PI * 0.15f);
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, hx - g * 0.75f, hy - g * 0.15f);
+				nvgLineTo(vg, hx, hy);
+				nvgLineTo(vg, hx + g * 0.1f, hy - g * 0.8f);
+				nvgStroke(vg);
+				break;
+			}
+			case ItemDecayState::Invalid:
+				nvgFontSize(vg, size * 0.95f);
+				nvgFontFace(vg, "sans");
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgText(vg, cx, cy + 0.5f, "?", nullptr);
+				break;
+			case ItemDecayState::Permanent:
+				break;
+		}
+		nvgRestore(vg);
 	}
 
 	wxRect DrawCardChrome(

@@ -1,4 +1,5 @@
 #include "item_definitions/core/item_definitions_loader.h"
+#include "item_definitions/core/item_decay.h"
 
 #include "item_definitions/core/item_definition_parser.h"
 #include "item_definitions/core/item_definition_recipe.h"
@@ -76,6 +77,17 @@ bool ItemDefinitionsLoader::assemble(const ItemDefinitionLoadInput& input, ItemD
 
 	if (!ItemDefinitionResolver::resolve(input, fragments, rows, error, warnings, missingReport)) {
 		return false;
+	}
+
+	// Decay chains span items, so they are resolved once every row is known.
+	std::vector<ItemDecayNode> decay_nodes;
+	decay_nodes.reserve(rows.size());
+	for (const ResolvedItemDefinitionRow& row : rows) {
+		decay_nodes.push_back({ row.server_id, row.decay });
+	}
+	const std::vector<ItemDecayState> decay_states = ResolveItemDecayStates(decay_nodes);
+	for (size_t index = 0; index < rows.size(); ++index) {
+		rows[index].decay_state = decay_states[index];
 	}
 
 	return true;

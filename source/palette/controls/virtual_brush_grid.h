@@ -50,6 +50,9 @@ public:
 	bool GetIndicatorDogEar() const { return m_indicatorDogEar; }
 	int GetGridSpacing() const { return m_gridSpacing; }
 
+	// Repaints every live brush grid, e.g. after the shared decay-marker setting changed.
+	static void RefreshAllGrids();
+
 protected:
 	/**
 	 * @brief Performs NanoVG rendering of the brush grid.
@@ -79,6 +82,10 @@ protected:
 	int HitTest(int x, int y) const;
 	wxRect GetItemRect(int index) const;
 	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
+	// Read once per paint so a toggle applies to the whole frame.
+	bool m_paintDecayMarkers = false;
+	// Reused by the decay lookup of brushes that report their items through getRelatedItems.
+	std::vector<uint16_t> m_decayRelatedItems;
 
 	DisplayMode display_mode = DisplayMode::Grid;
 	int icon_size_px;

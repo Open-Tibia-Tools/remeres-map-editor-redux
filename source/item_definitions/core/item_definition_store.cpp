@@ -67,6 +67,15 @@ const ItemEditorData& ItemDefinitionView::editorData() const {
 	return isValid() ? store_->editor_.data[index_] : empty;
 }
 
+const ItemDecayInfo& ItemDefinitionView::decayInfo() const {
+	static const ItemDecayInfo none;
+	return (isValid() && index_ < store_->decay_.infos.size()) ? store_->decay_.infos[index_] : none;
+}
+
+ItemDecayState ItemDefinitionView::decayState() const {
+	return (isValid() && index_ < store_->decay_.states.size()) ? store_->decay_.states[index_] : ItemDecayState::Permanent;
+}
+
 bool ItemDefinitionView::isGroundTile() const { return group() == ITEM_GROUP_GROUND; }
 bool ItemDefinitionView::isSplash() const { return group() == ITEM_GROUP_SPLASH; }
 bool ItemDefinitionView::isFluidContainer() const { return group() == ITEM_GROUP_FLUID; }
@@ -94,6 +103,7 @@ void ItemDefinitionStore::clear() {
 	visual_ = {};
 	passive_metadata_ = {};
 	editor_ = {};
+	decay_ = {};
 	server_to_index_.clear();
 	client_to_servers_.clear();
 	empty_client_results_.clear();
@@ -130,6 +140,8 @@ void ItemDefinitionStore::reserve(size_t count) {
 	passive_metadata_.json_blobs.reserve(count);
 	visual_.client_ids.reserve(count);
 	editor_.data.reserve(count);
+	decay_.infos.reserve(count);
+	decay_.states.reserve(count);
 	server_to_index_.reserve(count + 100);
 }
 
@@ -155,6 +167,8 @@ void ItemDefinitionStore::append(ResolvedItemDefinitionRow row) {
 	attributes_.way_speeds.push_back(row.way_speed);
 	attributes_.always_on_top_orders.push_back(row.always_on_top_order);
 	attributes_.border_alignments.push_back(row.border_alignment);
+	decay_.infos.push_back(row.decay);
+	decay_.states.push_back(row.decay_state);
 	text_.names.push_back(std::move(row.name));
 	text_.editor_suffixes.push_back(std::move(row.editor_suffix));
 	text_.descriptions.push_back(std::move(row.description));

@@ -113,6 +113,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.h
@@ -602,6 +603,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store_builder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definitions_loader.cpp

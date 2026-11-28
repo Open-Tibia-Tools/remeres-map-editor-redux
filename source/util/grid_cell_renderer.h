@@ -9,8 +9,11 @@
 #include <wx/gdicmn.h>
 #include <wx/string.h>
 
+#include <cstdint>
 #include <string>
 #include <unordered_map>
+
+enum class ItemDecayState : uint8_t;
 
 /**
  * One implementation of a tileset/item grid cell.
@@ -99,6 +102,14 @@ namespace rme::ui::grid {
 	NVGcolor GetStandardCategoryColor(const Brush* brush);
 
 	void DrawDogEarBadge(NVGcontext* vg, const wxRect& iconRect, NVGcolor categoryColor);
+
+	/**
+	 * Decay marker in the icon's top-left corner: an arrow when the item turns into a lasting
+	 * one, a cross when it vanishes, a circular arrow for a loop and "?" for a broken chain.
+	 * Warning colour for transforms/loop, error colour for vanishes/invalid. Draws nothing
+	 * for Permanent.
+	 */
+	void DrawDecayBadge(NVGcontext* vg, const wxRect& iconRect, ItemDecayState state);
 
 	/**
 	 * Classic Inset 1px sunken well card chrome and selection treatment.

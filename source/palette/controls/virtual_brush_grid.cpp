@@ -11,6 +11,11 @@
 
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/find_item_window_model.h"
+#include "brushes/ground/ground_brush.h"
+#include "brushes/raw/raw_brush.h"
+#include "brushes/wall/wall_brush.h"
+#include "item_definitions/core/item_decay.h"
+#include "item_definitions/core/item_definition_store.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -19,6 +24,51 @@ namespace {
 	static constexpr int TIMER_INTERVAL = 16;
 	static constexpr float INTER_THRESHOLD = 0.01f;
 	static constexpr float INTER_FACTOR = 0.2f;
+
+	std::vector<VirtualBrushGrid*>& LiveGrids() {
+		static std::vector<VirtualBrushGrid*> grids;
+		return grids;
+	}
+
+	// The decay state to flag on a brush cell: the worst one over the brush's own items. Grounds
+	// and walls also report their border and door items through getRelatedItems; those belong to
+	// other brushes, so only the ground tiles and wall pieces count for them. `related` is a
+	// buffer reused across cells and frames, so painting does not allocate.
+	ItemDecayState BrushDecayState(Brush& brush, std::vector<uint16_t>& related) {
+		ItemDecayState state = ItemDecayState::Permanent;
+		const auto add = [&state](uint32_t item_id) {
+			if (item_id != 0) {
+				state = WorstItemDecayState(state, g_item_definitions.get(item_id).decayState());
+			}
+		};
+		if (brush.is<RAWBrush>()) {
+			add(brush.as<RAWBrush>()->getItemID());
+		} else if (brush.is<GroundBrush>()) {
+			for (const auto& block : brush.as<GroundBrush>()->getBorderItems()) {
+				add(block.id);
+			}
+		} else if (brush.is<WallBrush>()) {
+			const WallBrushItems& wall_items = brush.as<WallBrush>()->items;
+			for (int alignment = 0; alignment < WallBrushItems::WALL_ALIGNMENT_COUNT; ++alignment) {
+				for (const auto& item : wall_items.getWallNode(alignment).items) {
+					add(item.id);
+				}
+			}
+		} else {
+			related.clear();
+			brush.getRelatedItems(related);
+			for (const uint16_t item_id : related) {
+				add(item_id);
+			}
+		}
+		return state;
+	}
+}
+
+void VirtualBrushGrid::RefreshAllGrids() {
+	for (VirtualBrushGrid* grid : LiveGrids()) {
+		grid->Refresh();
+	}
 }
 
 VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinition* _tileset, int iconSizePx) :
@@ -47,9 +97,12 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 
 	RefreshBrushList();
 	UpdateLayout();
+	LiveGrids().push_back(this);
 }
 
-VirtualBrushGrid::~VirtualBrushGrid() = default;
+VirtualBrushGrid::~VirtualBrushGrid() {
+	std::erase(LiveGrids(), this);
+}
 
 void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 	if (display_mode != mode) {
@@ -248,6 +301,8 @@ void VirtualBrushGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	int startIdx = startRow * columns;
 	int endIdx = std::min(static_cast<int>(m_display_brushes.size()), endRow * columns);
 
+	m_paintDecayMarkers = g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
+
 	// Draw visible items
 	for (int i = startIdx; i < endIdx; ++i) {
 		DrawBrushItem(vg, i, GetItemRect(i));
@@ -293,6 +348,13 @@ void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) 
 		const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);
 		const NVGcolor catNVG = rme::ui::grid::GetStandardCategoryColor(brush);
 		rme::ui::grid::DrawDogEarBadge(vg, iconRect, catNVG);
+	}
+
+	if (m_paintDecayMarkers) {
+		const ItemDecayState decay = BrushDecayState(*brush, m_decayRelatedItems);
+		if (decay != ItemDecayState::Permanent) {
+			rme::ui::grid::DrawDecayBadge(vg, iconRect, decay);
+		}
 	}
 
 	if (listMode) {

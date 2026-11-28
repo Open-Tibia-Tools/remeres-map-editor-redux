@@ -213,6 +213,24 @@ enum class ItemAttributeKey : uint8_t {
 	BorderAlignment,
 };
 
+// What eventually happens to a decaying item (see item_decay.h).
+enum class ItemDecayState : uint8_t {
+	Permanent,
+	Transforms,
+	Vanishes,
+	Loop,
+	Invalid,
+};
+
+// Decay attributes from items.xml: decayTo (target_id, 0 = the item vanishes) and duration.
+struct ItemDecayInfo {
+	bool configured = false;
+	bool target_known = false;
+	ServerItemId target_id = 0;
+	bool duration_known = false;
+	uint32_t duration_seconds = 0;
+};
+
 struct ItemEditorData {
 	Brush* brush = nullptr;
 	Brush* doodad_brush = nullptr;

@@ -58,6 +58,7 @@ public:
 		TOOL_BRUSH_INDICATORS,
 		TOOL_GRID_SPACING,
 		TOOL_FILTER_ALL,
+		TOOL_DECAY_MARKERS,
 	};
 
 	/**
@@ -73,6 +74,9 @@ public:
 		Part_Search = 1u << 4,
 		Part_Indicators = 1u << 5,
 		Part_Spacing = 1u << 6,
+		// Decay markers on brush cells. A global setting, not part of Part_Standard: only the
+		// palettes that draw brushes through VirtualBrushGrid show the toggle.
+		Part_DecayMarkers = 1u << 7,
 		Part_Standard = Part_Sort | Part_Labels | Part_Size | Part_Indicators | Part_Spacing | Part_Search,
 	};
 
@@ -131,6 +135,7 @@ public:
 
 private:
 	void OnToolClick(wxCommandEvent& event);
+	void OnDecayMarkersClick();
 	void OnSortButtonClick(TilesetSortDirection dir, int toolId);
 	void OnSizeButtonClick(int toolId);
 	void OnSpacingButtonClick(int toolId);
