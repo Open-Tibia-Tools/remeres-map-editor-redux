@@ -462,6 +462,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_info_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_list_box.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_types.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_value_fit.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/map_statistics_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/live_dialogs.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar_loader.h

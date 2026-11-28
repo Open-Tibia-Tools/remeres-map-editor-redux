@@ -1,9 +1,11 @@
 #include "ui/welcome/startup_info_panel.h"
 
 #include <algorithm>
+#include <vector>
 
-#include "util/image_manager.h"
 #include "ui/theme.h"
+#include "ui/welcome/startup_value_fit.h"
+#include "util/image_manager.h"
 
 StartupInfoPanel::StartupInfoPanel(wxWindow* parent) :
     wxScrolledWindow(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxBORDER_NONE)
@@ -23,7 +25,7 @@ void StartupInfoPanel::SetFields(const std::vector<StartupInfoField>& fields) {
 	Freeze();
 	m_content_sizer->Clear(true);
     m_rows.clear();
-    m_last_wrap_width = -1;
+    m_last_wrap_width.reset();
 
     for (const auto& field : fields) {
 		auto* field_sizer = new wxBoxSizer(wxVERTICAL);
@@ -79,7 +81,7 @@ void StartupInfoPanel::UpdateWrapping(bool force)
             if (!row.value_label) {
                 continue;
             }
-            const wxString fitted = wxControl::Ellipsize(row.raw_value, dc, wxELLIPSIZE_MIDDLE, init_width);
+            const wxString fitted = wxControl::Ellipsize(row.raw_value, dc, wxELLIPSIZE_MIDDLE, init_width, wxELLIPSIZE_FLAGS_EXPAND_TABS);
             row.value_label->SetLabelText(fitted);
             row.value_label->SetToolTip(fitted != row.raw_value ? row.raw_value : wxString());
         }
@@ -88,7 +90,7 @@ void StartupInfoPanel::UpdateWrapping(bool force)
 
     const int indent = FromDIP(18);
     const int wrap_width = std::max(client_width - indent - FromDIP(6), FromDIP(100));
-    if (!force && wrap_width == m_last_wrap_width) {
+    if (!force && m_last_wrap_width == wrap_width) {
         return;
     }
     m_last_wrap_width = wrap_width;
@@ -96,19 +98,19 @@ void StartupInfoPanel::UpdateWrapping(bool force)
     wxClientDC dc(this);
     dc.SetFont(Theme::GetFont(9, true));
 
+    std::vector<int> token_widths;
     for (const auto& row : m_rows) {
         if (!row.value_label) {
             continue;
         }
 
-        bool has_oversized_token = false;
+        token_widths.clear();
         size_t start = 0;
         while (start < row.raw_value.length()) {
             const size_t sep = row.raw_value.find_first_of(" \t\r\n", start);
             const size_t len = (sep == wxString::npos) ? (row.raw_value.length() - start) : (sep - start);
-            if (len > 0 && dc.GetTextExtent(row.raw_value.Mid(start, len)).GetWidth() > wrap_width) {
-                has_oversized_token = true;
-                break;
+            if (len > 0) {
+                token_widths.push_back(dc.GetTextExtent(row.raw_value.Mid(start, len)).GetWidth());
             }
             if (sep == wxString::npos) {
                 break;
@@ -116,8 +118,8 @@ void StartupInfoPanel::UpdateWrapping(bool force)
             start = sep + 1;
         }
 
-        if (has_oversized_token) {
-            const wxString fitted = wxControl::Ellipsize(row.raw_value, dc, wxELLIPSIZE_MIDDLE, wrap_width);
+        if (rme::ui::welcome::DecideStartupValueFit(token_widths, wrap_width) == rme::ui::welcome::StartupValueFitMode::EllipsizeMiddle) {
+            const wxString fitted = wxControl::Ellipsize(row.raw_value, dc, wxELLIPSIZE_MIDDLE, wrap_width, wxELLIPSIZE_FLAGS_EXPAND_TABS);
             row.value_label->SetLabelText(fitted);
             row.value_label->SetToolTip(row.raw_value);
         } else {

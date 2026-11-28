@@ -1,6 +1,7 @@
 #ifndef RME_STARTUP_INFO_PANEL_H_
 #define RME_STARTUP_INFO_PANEL_H_
 
+#include <optional>
 #include <vector>
 
 #include <wx/scrolwin.h>
@@ -25,7 +26,7 @@ private:
 
     wxBoxSizer* m_content_sizer = nullptr;
     std::vector<FieldRow> m_rows;
-    int m_last_wrap_width = -1;
+    std::optional<int> m_last_wrap_width;
 };
 
 #endif

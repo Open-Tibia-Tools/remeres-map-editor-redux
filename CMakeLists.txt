@@ -376,3 +376,6 @@ target_link_libraries(test_saved_clients_store PRIVATE tomlplusplus::tomlplusplu
 
 # --- Unit tests for Preferences model and overlay defaults ---
 rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)
+
+# --- Unit tests for StartupInfoPanel wrapping vs ellipsizing policy ---
+rme_add_catch2_test(test_startup_value_fit tests/test_startup_value_fit.cpp)
