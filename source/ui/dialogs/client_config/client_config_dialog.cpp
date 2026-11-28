@@ -44,6 +44,8 @@ namespace rme::ui::dialogs {
             d.dataDirUserOverwritten = std::filesystem::path(d.dataDirectory).is_absolute();
             d.metadataFile = cv.getMetadataFile();
             d.spritesFile = cv.getSpritesFile();
+            d.itemsDbPath = cv.getItemsDbFile();
+            d.itemsDbUserOverwritten = !d.itemsDbPath.empty();
             d.otbId = cv.getOtbId();
             d.otbMajor = cv.getOtbMajor();
             for (const auto mv : cv.getMapVersionsSupported()) {
@@ -71,6 +73,8 @@ namespace rme::ui::dialogs {
             cv.setDataDirectory(d.dataDirectory);
             cv.setMetadataFile(d.metadataFile);
             cv.setSpritesFile(d.spritesFile);
+            const bool noOtb = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
+            cv.setItemsDbFile(noOtb ? std::string() : d.itemsDbPath);
             cv.setOtbId(d.otbId);
             cv.setOtbMajor(d.otbMajor);
 
@@ -303,8 +307,8 @@ namespace rme::ui::dialogs {
                 }
                 m_ignoreTableSelection = false;
             }
-            if (m_drafts[idx].draftId == m_currentDraftId && m_detailPanel) {
-                m_detailPanel->SyncDefaultFromTable(isDefault);
+            if (auto* cur = CurrentDraft(); cur && m_detailPanel) {
+                m_detailPanel->SyncDefaultFromTable(cur->isDefault);
             }
         });
         m_addBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { OnAddClient(); });
@@ -330,10 +334,6 @@ namespace rme::ui::dialogs {
 
     void ClientConfigDialog::RebuildTable()
     {
-        if (m_currentDraftId != 0 && m_detailPanel) {
-            m_detailPanel->CommitUiToDraft();
-        }
-
         m_visibleIndices = FilterClientDrafts(m_drafts, {});
 
         m_ignoreTableSelection = true;
@@ -404,10 +404,32 @@ namespace rme::ui::dialogs {
         return nullptr;
     }
 
+    void ClientConfigDialog::SelectTableRowForDraftId(uint64_t draftId)
+    {
+        if (!m_table) {
+            return;
+        }
+        m_ignoreTableSelection = true;
+        for (int row = 0; row < m_table->GetItemCount(); ++row) {
+            const wxDataViewItem item = m_table->RowToItem(row);
+            if (!item.IsOk()) {
+                continue;
+            }
+            const size_t idx = static_cast<size_t>(m_table->GetItemData(item));
+            if (idx < m_drafts.size() && m_drafts[idx].draftId == draftId) {
+                m_table->SelectRow(static_cast<unsigned int>(row));
+                m_table->EnsureVisible(item);
+                break;
+            }
+        }
+        m_ignoreTableSelection = false;
+    }
+
     void ClientConfigDialog::OnAddClient()
     {
-        if (m_currentDraftId != 0) {
+        if (m_currentDraftId != 0 && m_detailPanel) {
             m_detailPanel->CommitUiToDraft();
+            m_detailPanel->DetachDraft();
         }
 
         ClientConfigDraft newDraft;
@@ -437,7 +459,10 @@ namespace rme::ui::dialogs {
         if (!cur) {
             return;
         }
-        m_detailPanel->CommitUiToDraft();
+        if (m_detailPanel) {
+            m_detailPanel->CommitUiToDraft();
+            m_detailPanel->DetachDraft();
+        }
 
         ClientConfigDraft dup = *cur;
         dup.draftId = m_nextDraftId++;
@@ -475,6 +500,9 @@ namespace rme::ui::dialogs {
         }
 
         const uint64_t removeId = cur->draftId;
+        if (m_detailPanel) {
+            m_detailPanel->DetachDraft();
+        }
         std::erase_if(m_drafts, [removeId](const ClientConfigDraft& d) { return d.draftId == removeId; });
         m_currentDraftId = 0;
         RebuildTable();
@@ -551,7 +579,15 @@ namespace rme::ui::dialogs {
 
     bool ClientConfigDialog::CommitDraftsToRegistry(bool saveToDisk)
     {
-        if (m_currentDraftId != 0) {
+        m_lastCommitModifiedActiveAssets = false;
+        if (m_detailPanel && m_detailPanel->HasPendingDetection()) {
+            if (m_statusBadge) {
+                m_statusBadge->SetStatus("Wait for client asset detection to finish before applying or saving.", StatusSeverity::Warning);
+            }
+            return false;
+        }
+
+        if (m_currentDraftId != 0 && m_detailPanel) {
             m_detailPanel->CommitUiToDraft();
         }
 
@@ -559,6 +595,7 @@ namespace rme::ui::dialogs {
         if (!validation.valid) {
             if (validation.invalidIndex) {
                 SelectDraftIndex(*validation.invalidIndex);
+                SelectTableRowForDraftId(m_currentDraftId);
             }
             DialogUtil::PopupDialog(this, wxstr(validation.title), wxstr(validation.message), wxOK | wxICON_ERROR);
             if (m_statusBadge) {
@@ -617,6 +654,18 @@ namespace rme::ui::dialogs {
                 target = created.get();
                 ClientVersion::addVersion(std::move(created));
             }
+            if (const auto* loaded = g_version.getLoadedVersion(); loaded == target) {
+                const bool noOtb
+                    = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
+                const std::string nextItemsDb = noOtb ? std::string() : d.itemsDbPath;
+                if (nstr(target->getClientPath().GetFullPath()) != d.clientPath || target->getDataDirectory() != d.dataDirectory
+                    || target->getMetadataFile() != d.metadataFile || target->getSpritesFile() != d.spritesFile
+                    || target->getItemsDbFile() != nextItemsDb || target->getItemDefinitionMode() != d.definitionMode
+                    || target->isTransparent() != d.transparency || target->isExtended() != d.extended
+                    || target->hasFrameDurations() != d.frameDurations || target->hasFrameGroups() != d.frameGroups) {
+                    m_lastCommitModifiedActiveAssets = true;
+                }
+            }
             ApplyDraftToClientVersion(d, *target);
             target->clearDirty();
             target->backup();
@@ -630,10 +679,8 @@ namespace rme::ui::dialogs {
         }
 
         ClientVersion::setLatestVersion(newDefault);
-        g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
 
         if (saveToDisk) {
-            g_settings.save();
             if (!ClientVersion::saveVersions()) {
                 if (m_statusBadge) {
                     m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
@@ -643,6 +690,27 @@ namespace rme::ui::dialogs {
                 );
                 return false;
             }
+            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
+            if (!g_settings.save()) {
+                if (m_statusBadge) {
+                    m_statusBadge->SetStatus("Saved profiles, but failed to update config.toml.", StatusSeverity::Error);
+                }
+                DialogUtil::PopupDialog(
+                    this, "Settings Save Error", "Saved client profiles, but failed to update default client in config.toml.",
+                    wxOK | wxICON_ERROR
+                );
+                return false;
+            }
+            if (m_lastCommitModifiedActiveAssets) {
+                DialogUtil::PopupDialog(
+                    this, "Reload Required",
+                    "Client configuration saved. Asset changes for the currently loaded client will take effect after reloading data or "
+                    "reopening the map.",
+                    wxOK | wxICON_INFORMATION
+                );
+            }
+        } else {
+            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
         }
 
         m_detailPanel->MarkSaved();
@@ -654,7 +722,13 @@ namespace rme::ui::dialogs {
     {
         if (CommitDraftsToRegistry(false)) {
             if (m_statusBadge) {
-                m_statusBadge->SetStatus("Applied in memory (click Save to write saved_clients.toml)", StatusSeverity::Success);
+                if (m_lastCommitModifiedActiveAssets) {
+                    m_statusBadge->SetStatus(
+                        "Applied in memory; reload data or reopen map to apply active client asset changes", StatusSeverity::Warning
+                    );
+                } else {
+                    m_statusBadge->SetStatus("Applied in memory (click Save to write saved_clients.toml)", StatusSeverity::Success);
+                }
             }
         }
     }

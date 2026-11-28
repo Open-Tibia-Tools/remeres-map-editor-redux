@@ -91,10 +91,13 @@ std::optional<StartupLoadRequest> WelcomeDialog::ConsumePendingLoadRequest() {
 	return request;
 }
 
-void WelcomeDialog::RefreshConfiguredClients() {
-	const auto selected_client_id = GetSelectedClient() != nullptr ? GetSelectedClient()->getID() : ClientVersionID {};
+void WelcomeDialog::RefreshConfiguredClients(const std::optional<std::string>& preserve_client_id)
+{
+    const ClientVersionID selected_client_id = preserve_client_id.has_value()
+        ? *preserve_client_id
+        : (GetSelectedClient() != nullptr ? GetSelectedClient()->getID() : ClientVersionID {});
 
-	m_configured_clients.clear();
+    m_configured_clients.clear();
 	for (ClientVersion* client : ClientVersion::getConfiguredVisible()) {
 		m_configured_clients.push_back({
 			client,
@@ -263,9 +266,10 @@ void WelcomeDialog::OnPreferences(wxCommandEvent& WXUNUSED(event))
 
 void WelcomeDialog::OnClientConfig(wxCommandEvent& WXUNUSED(event))
 {
+    const ClientVersionID selected_client_id = GetSelectedClient() != nullptr ? GetSelectedClient()->getID() : ClientVersionID {};
     rme::ui::dialogs::ClientConfigDialog dlg(this);
     dlg.ShowModal();
-    RefreshConfiguredClients();
+    RefreshConfiguredClients(selected_client_id);
 }
 
 void WelcomeDialog::OnNewMap(wxCommandEvent& WXUNUSED(event)) {

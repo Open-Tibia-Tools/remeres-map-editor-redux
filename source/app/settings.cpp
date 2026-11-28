@@ -240,8 +240,9 @@ static void populateDefaultTechnicalItems(toml::table& table) {
 	table.insert_or_assign("technical_items", std::move(tech_sec));
 }
 
-void Settings::IO(IOMode mode) {
-	if (mode == LOAD) {
+bool Settings::IO(IOMode mode)
+{
+    if (mode == LOAD) {
 		const auto config_path = FileSystem::GetConfigFilePath();
 		try {
 			std::ifstream config_file(config_path, std::ios::binary);
@@ -669,6 +670,7 @@ void Settings::IO(IOMode mode) {
         }
     }
 
+    bool saved = true;
     if (mode == SAVE) {
         const std::string resolvedStyle
             = rme::app::preferences::ResolvePaletteStyleForPersistence(getString(PALETTE_DYNAMIC_STYLE), getInteger(PALETTE_TILE_SIZE));
@@ -679,14 +681,20 @@ void Settings::IO(IOMode mode) {
         const auto config_path = FileSystem::GetConfigSavePath();
         std::ofstream file(config_path, std::ios::binary);
         if (file.is_open()) {
-			file << g_settings_table;
-			if (file.fail()) {
-				spdlog::error("Failed to write to {}", FileSystem::PathToUtf8(config_path));
-			}
-			file.close();
-		} else {
-			spdlog::error("Failed to open {} for writing", FileSystem::PathToUtf8(config_path));
-		}
+            file << g_settings_table;
+            file.flush();
+            if (file.fail()) {
+                spdlog::error("Failed to write to {}", FileSystem::PathToUtf8(config_path));
+                saved = false;
+            }
+            file.close();
+            if (file.fail()) {
+                saved = false;
+            }
+        } else {
+            spdlog::error("Failed to open {} for writing", FileSystem::PathToUtf8(config_path));
+            saved = false;
+        }
     }
 
 #undef section
@@ -695,12 +703,14 @@ void Settings::IO(IOMode mode) {
 #undef IntToSave
 #undef Float
 #undef String
+    return saved;
 }
 
 void Settings::load() {
 	IO(LOAD);
 }
 
-void Settings::save(bool endoftheworld) {
-	IO(SAVE);
+bool Settings::save(bool endoftheworld)
+{
+    return IO(SAVE);
 }

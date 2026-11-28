@@ -42,6 +42,7 @@ namespace rme::ui::dialogs {
         void OnCloseButton();
 
         bool CommitDraftsToRegistry(bool saveToDisk);
+        void SelectTableRowForDraftId(uint64_t draftId);
         void ResizeTableColumns();
 
         std::vector<rme::app::client_config::ClientConfigDraft> m_drafts;
@@ -49,6 +50,7 @@ namespace rme::ui::dialogs {
         uint64_t m_nextDraftId = 1;
         uint64_t m_currentDraftId = 0;
         bool m_ignoreTableSelection = false;
+        bool m_lastCommitModifiedActiveAssets = false;
 
         wxStaticBox* m_clientsBox = nullptr;
         wxButton* m_addBtn = nullptr;

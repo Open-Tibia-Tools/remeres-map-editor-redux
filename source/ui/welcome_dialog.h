@@ -2,6 +2,7 @@
 #define WELCOME_DIALOG_H
 
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -23,7 +24,7 @@ public:
 	~WelcomeDialog() override = default;
 
 	std::optional<StartupLoadRequest> ConsumePendingLoadRequest();
-	void RefreshConfiguredClients();
+    void RefreshConfiguredClients(const std::optional<std::string>& preserve_client_id = std::nullopt);
 
 private:
 	void BuildInterface(const wxString& title_text, const wxString& version_text, const wxBitmap& rme_logo);

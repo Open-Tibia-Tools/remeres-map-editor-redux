@@ -46,9 +46,14 @@ namespace rme::ui::dialogs {
         void LoadFromDraft(rme::app::client_config::ClientConfigDraft* draft);
         void PrepareForNewClient(rme::app::client_config::ClientConfigDraft* draft);
         void CommitUiToDraft();
+        void DetachDraft();
         void ClearForm();
         void MarkSaved();
         void SyncDefaultFromTable(bool isDefault);
+        [[nodiscard]] bool HasPendingDetection() const noexcept
+        {
+            return m_pendingDetection;
+        }
 
         void RefreshTheme();
 
@@ -70,12 +75,15 @@ namespace rme::ui::dialogs {
         void MarkFieldEdited(wxWindow* widget, std::string_view key);
         void OnDataDirectoryCommitted();
         void RunAsyncDetection();
+        void InvalidatePendingDetection();
+        [[nodiscard]] int FindVersionSelectionForDraft(const rme::app::client_config::ClientConfigDraft& draft) const;
 
         void OnDataSourceChanged();
         void OnVersionChoiceChanged();
 
         rme::app::client_config::ClientConfigDraft* m_currentDraft = nullptr;
         bool m_updatingForm = false;
+        bool m_pendingDetection = false;
         uint64_t m_nextDetectionRequestId = 0;
         uint64_t m_activeDetectionRequestId = 0;
 
@@ -86,6 +94,7 @@ namespace rme::ui::dialogs {
 
         std::unique_ptr<rme::ui::controls::FieldHighlightController> m_highlight;
         std::vector<VersionComboEntry> m_versionEntries;
+        // Shared ownership required: detached detection worker thread and CallAfter lambda can outlive panel destruction.
         std::shared_ptr<std::atomic<bool>> m_aliveFlag = std::make_shared<std::atomic<bool>>(true);
 
         // Section 1: Identity

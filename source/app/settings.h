@@ -362,7 +362,7 @@ public:
 		IO(DEFAULT);
 	}
 	void load();
-	void save(bool endoftheworld = false);
+    bool save(bool endoftheworld = false);
 
 public:
 	class DynamicValue {
@@ -383,8 +383,8 @@ private:
 		LOAD,
 		SAVE,
 	};
-	void IO(IOMode mode);
-	std::vector<DynamicValue> store;
+    bool IO(IOMode mode);
+    std::vector<DynamicValue> store;
 
 	struct ObserverEntry {
 		ObserverId id;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <ranges>
 #include <thread>
 
 #include <wx/sizer.h>
@@ -244,12 +245,21 @@ namespace rme::ui::dialogs {
         // Bind events
         m_sourceSeg->Bind(EVT_SEGMENTED_CONTROL_CHANGED, [this](wxCommandEvent&) { OnDataSourceChanged(); });
         m_versionChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { OnVersionChoiceChanged(); });
-        m_nameEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_nameEdit, "name"); });
+        m_nameEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) {
+            if (!m_updatingForm && m_currentDraft) {
+                m_currentDraft->name = nstr(m_nameEdit->GetValue().Trim(true).Trim(false));
+                MarkFieldEdited(m_nameEdit, "name");
+            }
+        });
         m_descEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_descEdit, "description"); });
 
         m_clientPathRow->Bind(EVT_PATH_PICKER_CHANGED, [this](wxCommandEvent&) {
             if (!m_updatingForm && m_currentDraft) {
                 MarkFieldEdited(m_clientPathRow->TextCtrl(), "clientPath");
+            }
+        });
+        m_clientPathRow->Bind(EVT_PATH_PICKER_COMMITTED, [this](wxCommandEvent&) {
+            if (!m_updatingForm && m_currentDraft) {
                 RunAsyncDetection();
             }
         });
@@ -272,7 +282,13 @@ namespace rme::ui::dialogs {
                 RunAsyncDetection();
             }
         });
-        m_itemsDbRow->Bind(EVT_PATH_PICKER_CHANGED, [this](wxCommandEvent&) { MarkFieldEdited(m_itemsDbRow->TextCtrl(), "itemsDb"); });
+        m_itemsDbRow->Bind(EVT_PATH_PICKER_CHANGED, [this](wxCommandEvent&) {
+            if (!m_updatingForm && m_currentDraft) {
+                m_currentDraft->itemsDbPath = nstr(m_itemsDbRow->GetPath().Trim(true).Trim(false));
+                m_currentDraft->itemsDbUserOverwritten = !m_currentDraft->itemsDbPath.empty();
+                MarkFieldEdited(m_itemsDbRow->TextCtrl(), "itemsDb");
+            }
+        });
 
         m_otbIdEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbIdEdit, "otbId"); });
         m_otbMajorEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_otbMajorEdit, "otbMajor"); });
@@ -392,11 +408,39 @@ namespace rme::ui::dialogs {
         FitInside();
     }
 
+    void ClientDetailPanel::InvalidatePendingDetection()
+    {
+        ++m_activeDetectionRequestId;
+        m_pendingDetection = false;
+    }
+
+    int ClientDetailPanel::FindVersionSelectionForDraft(const ClientConfigDraft& draft) const
+    {
+        if (draft.isNewWorkflow && draft.version == 0) {
+            return m_versionEntries.empty() ? wxNOT_FOUND : 0;
+        }
+        if (!draft.baseTemplate.empty()) {
+            for (size_t i = 0; i < m_versionEntries.size(); ++i) {
+                if (!m_versionEntries[i].isCustomAction && !m_versionEntries[i].isPlaceholder
+                    && m_versionEntries[i].templateName == draft.baseTemplate) {
+                    return static_cast<int>(i);
+                }
+            }
+        }
+        for (size_t i = 0; i < m_versionEntries.size(); ++i) {
+            if (!m_versionEntries[i].isCustomAction && !m_versionEntries[i].isPlaceholder && m_versionEntries[i].version == draft.version) {
+                return static_cast<int>(i);
+            }
+        }
+        return m_versionEntries.empty() ? wxNOT_FOUND : 0;
+    }
+
     void ClientDetailPanel::OnDataSourceChanged()
     {
         if (!m_currentDraft || m_updatingForm) {
             return;
         }
+        InvalidatePendingDetection();
         const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
         const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
         m_currentDraft->definitionMode = ToItemDefinitionMode(kind, preserveProtoOtb);
@@ -425,6 +469,11 @@ namespace rme::ui::dialogs {
         }
         if (matchIdx != wxNOT_FOUND) {
             m_versionChoice->SetSelection(matchIdx);
+        } else if (!m_currentDraft->isNewWorkflow && oldVer > 0) {
+            const int insertPos = std::max(0, static_cast<int>(m_versionEntries.size()) - 1);
+            m_versionChoice->Insert(wxstr(std::to_string(oldVer)), insertPos);
+            m_versionEntries.insert(m_versionEntries.begin() + insertPos, VersionComboEntry {.version = oldVer});
+            m_versionChoice->SetSelection(insertPos);
         } else if (!m_versionEntries.empty()) {
             m_versionChoice->SetSelection(0);
         }
@@ -446,6 +495,7 @@ namespace rme::ui::dialogs {
         if (!m_currentDraft || m_updatingForm) {
             return;
         }
+        InvalidatePendingDetection();
         const int sel = m_versionChoice->GetSelection();
         if (sel < 0 || sel >= static_cast<int>(m_versionEntries.size())) {
             return;
@@ -499,9 +549,12 @@ namespace rme::ui::dialogs {
                 if (m_onDraftMutated) {
                     m_onDraftMutated();
                 }
-            } else if (m_currentDraft->isNewWorkflow) {
+            } else {
                 m_updatingForm = true;
-                m_versionChoice->SetSelection(0);
+                const int restoreIdx = FindVersionSelectionForDraft(*m_currentDraft);
+                if (restoreIdx != wxNOT_FOUND) {
+                    m_versionChoice->SetSelection(restoreIdx);
+                }
                 m_updatingForm = false;
             }
             return;
@@ -651,6 +704,7 @@ namespace rme::ui::dialogs {
         if (m_updatingForm || !m_currentDraft) {
             return;
         }
+        InvalidatePendingDetection();
 
         const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
         const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
@@ -661,7 +715,7 @@ namespace rme::ui::dialogs {
             dataDirText, WxPathToFs(FileSystem::GetDataDirectory()), WxPathToFs(FileSystem::GetExecDirectory())
         );
 
-        if (!noOtb) {
+        if (!noOtb && !m_currentDraft->itemsDbUserOverwritten) {
             const std::filesystem::path clientPath = WxPathToFs(m_clientPathRow->GetPath().Trim(true).Trim(false));
             std::error_code ec;
             const bool hasClientItemsOtb = !clientPath.empty() && std::filesystem::exists(clientPath / "items.otb", ec);
@@ -742,6 +796,7 @@ namespace rme::ui::dialogs {
             m_onStatus("Detecting client assets...", StatusSeverity::Warning);
         }
 
+        m_pendingDetection = true;
         std::shared_ptr<std::atomic<bool>> alive = m_aliveFlag;
         std::thread([this, alive, draftId, requestId, baseReq, probe = std::move(probe)]() mutable {
             const auto rawDet = ClientAssetDetector::detect(*probe);
@@ -767,6 +822,7 @@ namespace rme::ui::dialogs {
                 if (self.m_activeDetectionRequestId != requestId || !self.m_currentDraft || self.m_currentDraft->draftId != draftId) {
                     return;
                 }
+                self.m_pendingDetection = false;
 
                 baseReq.detected = std::move(det);
                 const auto res = ResolveClientAssets(baseReq);
@@ -795,7 +851,7 @@ namespace rme::ui::dialogs {
                         = SanitizeAssetRelativePath(res.resolvedSpritesFile, res.resolvedClientPath, fallbackSpr);
                     self.m_currentDraft->fieldStates["spritesFile"] = FieldVisualState::UnsavedPulsing;
                 }
-                if (!res.resolvedItemsDb.empty()) {
+                if (!self.m_currentDraft->itemsDbUserOverwritten && !res.resolvedItemsDb.empty()) {
                     self.m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
                     self.m_currentDraft->itemsDbPath = res.resolvedItemsDb;
                     self.m_currentDraft->fieldStates["itemsDb"] = FieldVisualState::UnsavedPulsing;
@@ -852,8 +908,15 @@ namespace rme::ui::dialogs {
         }).detach();
     }
 
+    void ClientDetailPanel::DetachDraft()
+    {
+        InvalidatePendingDetection();
+        m_currentDraft = nullptr;
+    }
+
     void ClientDetailPanel::LoadFromDraft(ClientConfigDraft* draft)
     {
+        InvalidatePendingDetection();
         if (!draft) {
             ClearForm();
             return;
@@ -954,6 +1017,7 @@ namespace rme::ui::dialogs {
 
     void ClientDetailPanel::PrepareForNewClient(ClientConfigDraft* draft)
     {
+        InvalidatePendingDetection();
         if (!draft) {
             ClearForm();
             return;
@@ -964,38 +1028,41 @@ namespace rme::ui::dialogs {
         m_highlight->ClearAll();
         Enable(true);
 
-        m_sourceSeg->SetCurrentIndex(0, false);
-        UpdateDataSourceControls(DataSourceKind::Otb);
-        PopulateVersionCombo(DataSourceKind::Otb, true);
-        m_versionChoice->SetSelection(0);
+        const DataSourceKind kind = ToDataSourceKind(draft->definitionMode);
+        m_sourceSeg->SetCurrentIndex(static_cast<int>(kind), false);
+        UpdateDataSourceControls(kind);
+        PopulateVersionCombo(kind, true);
+        m_versionChoice->SetSelection(FindVersionSelectionForDraft(*draft));
 
-        UpdateParserBadge(0, false);
+        UpdateParserBadge(draft->version, draft->isProtobuf());
         m_nameEdit->ChangeValue(Utf8ToWx(draft->name));
-        m_descEdit->ChangeValue(wxEmptyString);
+        m_descEdit->ChangeValue(Utf8ToWx(draft->description));
 
-        m_clientPathRow->Clear();
-        m_dataDirRow->Clear();
-        m_metadataFileRow->Clear();
-        m_spritesFileRow->Clear();
-        m_itemsDbRow->Clear();
-        m_otbIdEdit->ChangeValue(wxEmptyString);
-        m_otbMajorEdit->ChangeValue(wxEmptyString);
-        m_otbmEdit->ChangeValue(wxEmptyString);
-        m_datSigEdit->ChangeValue(wxEmptyString);
-        m_sprSigEdit->ChangeValue(wxEmptyString);
+        m_clientPathRow->SetPath(Utf8ToWx(draft->clientPath));
+        m_dataDirRow->SetPath(Utf8ToWx(draft->dataDirectory));
+        m_metadataFileRow->SetPath(Utf8ToWx(draft->metadataFile));
+        m_spritesFileRow->SetPath(Utf8ToWx(draft->spritesFile));
+        m_itemsDbRow->SetPath(Utf8ToWx(draft->itemsDbPath));
+        m_otbIdEdit->ChangeValue(draft->otbId > 0 ? wxstr(std::to_string(draft->otbId)) : wxString());
+        m_otbMajorEdit->ChangeValue(draft->otbMajor > 0 ? wxstr(std::to_string(draft->otbMajor)) : wxString());
+        m_otbmEdit->ChangeValue(Utf8ToWx(FormatOtbmVersions(draft->otbmVersions)));
+        m_datSigEdit->ChangeValue(draft->datSignature > 0 ? Utf8ToWx(FormatHex8(draft->datSignature)) : wxString());
+        m_sprSigEdit->ChangeValue(draft->sprSignature > 0 ? Utf8ToWx(FormatHex8(draft->sprSignature)) : wxString());
 
-        m_transparencyChk->SetValue(false);
-        m_extendedChk->SetValue(false);
-        m_frameDurationsChk->SetValue(false);
-        m_frameGroupsChk->SetValue(false);
-        m_setDefaultChk->SetValue(false);
+        m_transparencyChk->SetValue(draft->transparency);
+        m_extendedChk->SetValue(draft->extended);
+        m_frameDurationsChk->SetValue(draft->frameDurations);
+        m_frameGroupsChk->SetValue(draft->frameGroups);
+        m_setDefaultChk->SetValue(draft->isDefault);
 
-        SetExtendedSectionsVisible(false);
-        draft->fieldStates["version"] = FieldVisualState::GuidedPulsing;
+        SetExtendedSectionsVisible(draft->version > 0);
+        if (draft->version == 0) {
+            draft->fieldStates["version"] = FieldVisualState::GuidedPulsing;
+        }
         m_updatingForm = false;
 
-        m_highlight->SetState(m_versionHighlightFrame, FieldVisualState::GuidedPulsing);
-        if (m_onStatus) {
+        SyncHighlightsFromDraft();
+        if (draft->version == 0 && m_onStatus) {
             m_onStatus("Step 1: Select Client Version to continue", StatusSeverity::Warning);
         }
     }
@@ -1054,6 +1121,7 @@ namespace rme::ui::dialogs {
 
     void ClientDetailPanel::ClearForm()
     {
+        InvalidatePendingDetection();
         m_updatingForm = true;
         m_currentDraft = nullptr;
         m_highlight->ClearAll();
@@ -1092,8 +1160,7 @@ namespace rme::ui::dialogs {
     {
         m_highlight->MarkSaved();
         if (m_currentDraft) {
-            for (auto& [k, st] : m_currentDraft->fieldStates) {
-                (void)k;
+            for (auto& st : m_currentDraft->fieldStates | std::views::values) {
                 if (st == FieldVisualState::UnsavedPulsing || st == FieldVisualState::GuidedPulsing) {
                     st = FieldVisualState::SavedGreen;
                 }
