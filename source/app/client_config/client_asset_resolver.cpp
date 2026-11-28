@@ -508,6 +508,7 @@ namespace rme::app::client_config {
                 const std::filesystem::path clientOtb = fsClientPath / "items.otb";
                 if (std::filesystem::exists(clientOtb, ec)) {
                     result.resolvedItemsDb = ToNativePathString(clientOtb);
+                    result.itemsDbFromClientPath = true;
                 } else if (!resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
                     result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
                 }

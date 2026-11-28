@@ -121,6 +121,7 @@ TEST_CASE("ResolveClientAssets resolves client folder, data dir, and items.otb r
         REQUIRE(std::filesystem::path(res.resolvedSpritesFile) == std::filesystem::absolute(clientDir / "Tibia.spr"));
         REQUIRE(res.resolvedDataDir == (std::filesystem::path("data") / "1098").make_preferred().string());
         REQUIRE(res.resolvedItemsDb == (std::filesystem::path("data") / "1098" / "items.otb").make_preferred().string());
+        REQUIRE_FALSE(res.itemsDbFromClientPath);
         REQUIRE(res.datSignature == 0x12345678u);
         REQUIRE(res.transparency == true);
     }
@@ -140,6 +141,7 @@ TEST_CASE("ResolveClientAssets resolves client folder, data dir, and items.otb r
         const auto res = ResolveClientAssets(req);
         REQUIRE(res.valid);
         REQUIRE(std::filesystem::path(res.resolvedItemsDb) == std::filesystem::absolute(clientDir / "items.otb"));
+        REQUIRE(res.itemsDbFromClientPath);
     }
 
     SECTION("DAT-only and PROTO-only omit items.otb and infers client path from metadata file")

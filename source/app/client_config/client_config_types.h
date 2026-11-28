@@ -115,6 +115,7 @@ namespace rme::app::client_config {
         std::string resolvedMetadataFile;
         std::string resolvedSpritesFile;
         std::string resolvedItemsDb;
+        bool itemsDbFromClientPath = false;
 
         std::optional<uint32_t> datSignature;
         std::optional<uint32_t> sprSignature;

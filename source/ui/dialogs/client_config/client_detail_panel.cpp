@@ -681,8 +681,10 @@ namespace rme::ui::dialogs {
         if (!res.resolvedSpritesFile.empty()) {
             m_spritesFileRow->SetPath(Utf8ToWx(res.resolvedSpritesFile));
         }
-        if (!res.resolvedItemsDb.empty()) {
+        if (!m_currentDraft->itemsDbUserOverwritten) {
             m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
+            m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
+            m_currentDraft->itemsDbPath = res.itemsDbFromClientPath ? res.resolvedItemsDb : std::string();
         }
 
         m_otbIdEdit->ChangeValue(wxstr(std::to_string(m_currentDraft->otbId)));
@@ -731,7 +733,8 @@ namespace rme::ui::dialogs {
                     m_updatingForm = true;
                     m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
                     m_updatingForm = false;
-                    m_currentDraft->itemsDbPath = res.resolvedItemsDb;
+                    m_autoItemsDbFromClientPath = false;
+                    m_currentDraft->itemsDbPath.clear();
                     MarkFieldEdited(m_itemsDbRow->TextCtrl(), "itemsDb");
                 }
             }
@@ -851,10 +854,13 @@ namespace rme::ui::dialogs {
                         = SanitizeAssetRelativePath(res.resolvedSpritesFile, res.resolvedClientPath, fallbackSpr);
                     self.m_currentDraft->fieldStates["spritesFile"] = FieldVisualState::UnsavedPulsing;
                 }
-                if (!self.m_currentDraft->itemsDbUserOverwritten && !res.resolvedItemsDb.empty()) {
+                if (!self.m_currentDraft->itemsDbUserOverwritten) {
                     self.m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
-                    self.m_currentDraft->itemsDbPath = res.resolvedItemsDb;
-                    self.m_currentDraft->fieldStates["itemsDb"] = FieldVisualState::UnsavedPulsing;
+                    self.m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
+                    self.m_currentDraft->itemsDbPath = res.itemsDbFromClientPath ? res.resolvedItemsDb : std::string();
+                    if (!res.resolvedItemsDb.empty()) {
+                        self.m_currentDraft->fieldStates["itemsDb"] = FieldVisualState::UnsavedPulsing;
+                    }
                 }
 
                 if (res.datSignature) {
@@ -911,12 +917,14 @@ namespace rme::ui::dialogs {
     void ClientDetailPanel::DetachDraft()
     {
         InvalidatePendingDetection();
+        m_autoItemsDbFromClientPath = false;
         m_currentDraft = nullptr;
     }
 
     void ClientDetailPanel::LoadFromDraft(ClientConfigDraft* draft)
     {
         InvalidatePendingDetection();
+        m_autoItemsDbFromClientPath = false;
         if (!draft) {
             ClearForm();
             return;
@@ -987,8 +995,10 @@ namespace rme::ui::dialogs {
         m_spritesFileRow->SetPath(Utf8ToWx(!res.resolvedSpritesFile.empty() ? res.resolvedSpritesFile : draft->spritesFile));
         if (!draft->itemsDbPath.empty()) {
             m_itemsDbRow->SetPath(Utf8ToWx(draft->itemsDbPath));
+            m_autoItemsDbFromClientPath = false;
         } else {
             m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
+            m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;
         }
 
         m_otbIdEdit->ChangeValue(wxstr(std::to_string(draft->otbId)));
@@ -1018,6 +1028,7 @@ namespace rme::ui::dialogs {
     void ClientDetailPanel::PrepareForNewClient(ClientConfigDraft* draft)
     {
         InvalidatePendingDetection();
+        m_autoItemsDbFromClientPath = false;
         if (!draft) {
             ClearForm();
             return;
@@ -1098,7 +1109,9 @@ namespace rme::ui::dialogs {
         m_currentDraft->metadataFile
             = SanitizeAssetRelativePath(nstr(m_metadataFileRow->GetPath()), m_currentDraft->clientPath, defaultMeta);
         m_currentDraft->spritesFile = SanitizeAssetRelativePath(nstr(m_spritesFileRow->GetPath()), m_currentDraft->clientPath, defaultSpr);
-        m_currentDraft->itemsDbPath = nstr(m_itemsDbRow->GetPath().Trim(true).Trim(false));
+        m_currentDraft->itemsDbPath = (m_currentDraft->itemsDbUserOverwritten || m_autoItemsDbFromClientPath)
+            ? nstr(m_itemsDbRow->GetPath().Trim(true).Trim(false))
+            : std::string();
 
         m_currentDraft->otbId = ParseUInt(m_otbIdEdit->GetValue());
         m_currentDraft->otbMajor = ParseUInt(m_otbMajorEdit->GetValue());
@@ -1122,6 +1135,7 @@ namespace rme::ui::dialogs {
     void ClientDetailPanel::ClearForm()
     {
         InvalidatePendingDetection();
+        m_autoItemsDbFromClientPath = false;
         m_updatingForm = true;
         m_currentDraft = nullptr;
         m_highlight->ClearAll();

@@ -84,6 +84,7 @@ namespace rme::ui::dialogs {
         rme::app::client_config::ClientConfigDraft* m_currentDraft = nullptr;
         bool m_updatingForm = false;
         bool m_pendingDetection = false;
+        bool m_autoItemsDbFromClientPath = false;
         uint64_t m_nextDetectionRequestId = 0;
         uint64_t m_activeDetectionRequestId = 0;
 
