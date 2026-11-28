@@ -5,6 +5,9 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_cell_renderer.h"
 #include "palette/panels/brush_panel.h"
+#include "palette/controls/palette_tooltip_model.h"
+
+class HoverTipPopup;
 
 /**
  * @class VirtualBrushGrid
@@ -64,6 +67,8 @@ protected:
 	// Event Handlers
 	void OnMouseDown(wxMouseEvent& event);
 	void OnMotion(wxMouseEvent& event);
+	void OnLeave(wxMouseEvent& event);
+	void OnWheel(wxMouseEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnShow(wxShowEvent& event);
 
@@ -106,6 +111,29 @@ protected:
 	wxTimer m_animTimer;
 	float hover_anim = 0.0f;
 	void OnTimer(wxTimerEvent& event);
+
+	// Delayed tooltip (see PaletteTooltip): resting 1 s on a cell shows its name, type, item ids
+	// and flags. Its own timer calls back directly, so the animation timer's handler never sees
+	// its ticks: one-shot while waiting, then a periodic check while the tip is shown.
+	class TooltipTimer : public wxTimer {
+	public:
+		explicit TooltipTimer(VirtualBrushGrid& grid) :
+			grid_(grid) { }
+		void Notify() override {
+			grid_.OnTooltipTimer();
+		}
+
+	private:
+		VirtualBrushGrid& grid_;
+	};
+	PaletteTooltip::HoverDelay m_tooltipDelay;
+	TooltipTimer m_tooltipTimer { *this };
+	// Child window: destroyed together with the grid.
+	HoverTipPopup* m_tooltipPopup = nullptr;
+	void OnTooltipTimer();
+	void ShowDueTooltip();
+	void HideTooltip();
+	bool IsPointerOverGrid(const wxPoint& pointer) const;
 };
 
 #endif
