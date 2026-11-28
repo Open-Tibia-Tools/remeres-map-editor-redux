@@ -85,6 +85,7 @@
 		<item name="New View" hotkey="Ctrl+Shift+N" action="NEW_VIEW" help="Creates a new view of the current map."/>
 		<item name="Enter Fullscreen" hotkey="F11" action="TOGGLE_FULLSCREEN" help="Changes between fullscreen mode and windowed mode."/>
 		<item name="Take Screenshot" hotkey="F10" action="TAKE_SCREENSHOT" help="Saves the current view to the disk."/>
+		<item name="Ruler" hotkey="Ctrl+R" action="RULER" help="Measure tiles: drag on the map from one tile to another. Esc or Ctrl+R turns it off."/>
 		<separator/>
 		<menu name="Zoom">
 			<item name="Zoom In" hotkey="Ctrl++" action="ZOOM_IN" help="Increase the zoom."/>

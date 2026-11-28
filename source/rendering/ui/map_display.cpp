@@ -85,6 +85,10 @@
 #include "brushes/raw/raw_brush.h"
 #include "brushes/carpet/carpet_brush.h"
 #include "brushes/table/table_brush.h"
+#include "map/tile_distance.h"
+#include "rendering/drawers/overlays/ruler_overlay_drawer.h"
+
+#include <array>
 
 MapCanvas::MapCanvas(wxWindow* parent, Editor& editor, int* attriblist) :
 	wxGLCanvas(parent, GLContextManager::CanvasAttributes(), wxID_ANY, wxDefaultPosition, wxDefaultSize, wxWANTS_CHARS),
@@ -254,7 +258,8 @@ void MapCanvas::EnsureNanoVG() {
 
 void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 	const LassoGesture* lasso = selection_controller && selection_controller->GetLasso().IsActive() ? &selection_controller->GetLasso() : nullptr;
-	if (!vg || (drawer && !drawer->hasOverlays() && !lasso)) {
+	const std::optional<RulerGesture::Measurement> ruler_measurement = options.ingame ? std::nullopt : ruler.Current();
+	if (!vg || (drawer && !drawer->hasOverlays() && !lasso && !ruler_measurement)) {
 		return;
 	}
 
@@ -298,6 +303,41 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 			.handle_radius = static_cast<float>(FromDIP(3)),
 		};
 		drawer->DrawLassoOverlay(vg, lasso->Points(), lasso->HandleVertices(), lasso->Cursor(), style);
+	}
+
+	if (ruler_measurement) {
+		MainMapViewport vp;
+		GetViewBox(&vp.view_scroll_x, &vp.view_scroll_y, &vp.pixel_width, &vp.pixel_height);
+		vp.zoom = GetZoom();
+		vp.floor = GetFloor();
+		vp.scale_factor = GetContentScaleFactor();
+		const double scale = vp.zoom * vp.scale_factor;
+		const float tile_size = static_cast<float>(TILE_SIZE / scale);
+		// Each end is drawn where the renderer shows its floor: above ground the fixed offset
+		// toward floor 7, underground relative to the viewed floor (see ChunkCacheManager).
+		const auto to_screen = [&vp, scale, tile_size](const Position& position) {
+			const int floor_offset = position.z <= GROUND_LAYER ? (GROUND_LAYER - position.z) * TILE_SIZE : TILE_SIZE * (vp.floor - position.z);
+			const double raw_x = static_cast<double>(position.x) * TILE_SIZE - floor_offset - vp.view_scroll_x;
+			const double raw_y = static_cast<double>(position.y) * TILE_SIZE - floor_offset - vp.view_scroll_y;
+			return RulerScreenTile { static_cast<float>(raw_x / scale), static_cast<float>(raw_y / scale), tile_size };
+		};
+		std::array<char, 96> label {};
+		const RulerOverlayDrawer ruler_drawer;
+		ruler_drawer.draw(
+			vg,
+			to_screen(ruler_measurement->from),
+			to_screen(ruler_measurement->to),
+			FormatRulerLabel(MeasureTiles(ruler_measurement->from, ruler_measurement->to), label),
+			static_cast<float>(GetSize().x),
+			static_cast<float>(GetSize().y),
+			RulerOverlayStyle {
+				.line_width = static_cast<float>(FromDIP(2)),
+				.font_size = static_cast<float>(FromDIP(13)),
+				.padding = static_cast<float>(FromDIP(4)),
+				.corner_radius = static_cast<float>(FromDIP(3)),
+				.label_gap = static_cast<float>(FromDIP(6)),
+			}
+		);
 	}
 
 	TextRenderer::EndFrame(vg);
@@ -597,11 +637,68 @@ void MapCanvas::OnKillFocus(wxFocusEvent& event) {
 	// Same for the Tab key-up that disarms the magic wand.
 	CancelLasso();
 	SetWandHeld(false);
+	// The release of a ruler drag never arrives without focus; keep what was measured so far.
+	EndRulerDrag();
 	event.Skip();
+}
+
+void MapCanvas::ToggleRuler() {
+	if (ruler.IsEnabled()) {
+		TurnRulerOff();
+		return;
+	}
+	// The ruler takes over the action button: drop any half-done lasso, selection or brush drag
+	// first, or its release would never arrive and the next plain mouse move would continue it.
+	CancelLasso();
+	if (selection_controller) {
+		selection_controller->Reset();
+	}
+	if (drawing_controller) {
+		drawing_controller->Reset();
+	}
+	if (HasCapture()) {
+		ReleaseMouse();
+	}
+	ruler.SetEnabled(true);
+	g_gui.SetStatusText("Ruler on: drag on the map to measure. Esc or Ctrl+R turns it off.");
+	RequestLocalRefresh();
+}
+
+bool MapCanvas::CancelRuler() {
+	if (!ruler.IsEnabled()) {
+		return false;
+	}
+	TurnRulerOff();
+	return true;
+}
+
+void MapCanvas::TurnRulerOff() {
+	swallow_action_release = ruler.IsMeasuring();
+	ruler.SetEnabled(false);
+	if (HasCapture()) {
+		ReleaseMouse();
+	}
+	g_gui.SetStatusText("Ruler off.");
+	RequestLocalRefresh();
+}
+
+void MapCanvas::EndRulerDrag() {
+	ruler.OnFocusLost();
+	if (HasCapture()) {
+		ReleaseMouse();
+	}
+}
+
+void MapCanvas::ReportRulerMeasurement() {
+	if (const auto measurement = ruler.Current()) {
+		std::array<char, 96> label {};
+		g_gui.SetStatusText(wxstr(FormatRulerLabel(MeasureTiles(measurement->from, measurement->to), label)));
+	}
 }
 
 void MapCanvas::OnMouseCaptureLost(wxMouseCaptureLostEvent& event) {
 	CancelLasso();
+	ruler.OnFocusLost();
 }
 
 void MapCanvas::OnSize(wxSizeEvent& event) {
@@ -645,6 +742,18 @@ void MapCanvas::OnMouseMove(wxMouseEvent& event) {
 		RequestLocalRefresh();
 	}
 
+	if (ruler.IsEnabled()) {
+		// The ruler owns the action button: no selection or brush drag may run. A drag whose
+		// release was swallowed elsewhere (a popup menu, another window) ends at the next move.
+		if (ruler.IsMeasuring() && !event.LeftIsDown()) {
+			EndRulerDrag();
+		} else if (ruler.OnMotion(Position(mouse_map_x, mouse_map_y, floor))) {
+			ReportRulerMeasurement();
+			RequestLocalRefresh();
+		}
+		return;
+	}
+
 	if (IsWandHeld()) {
 		// The left button is owned by the wand press, so no selection or brush drag may run.
 		return;
@@ -669,6 +778,17 @@ void MapCanvas::OnMouseLeftDoubleClick(wxMouseEvent& event) {
 	// A quick second click arrives as a double click; for the lasso it is just another vertex.
 	// Focus the canvas like a single click does, so the Alt key-up reaches it.
 	SetFocus();
+	if (ruler.IsEnabled()) {
+		// A quick second press starts a new measurement instead of opening properties.
+		const MainMapPixelPosition click = ScreenToMapPixel(event.GetX(), event.GetY());
+		ruler.OnButtonDown(Position(click.map_x, click.map_y, floor));
+		if (!HasCapture()) {
+			CaptureMouse();
+		}
+		ReportRulerMeasurement();
+		RequestLocalRefresh();
+		return;
+	}
 	if (selection_controller && selection_controller->HandleLassoButtonDown(LassoButton::Left, ToLassoPoint(event), ToLassoModifiers(event))) {
 		return;
 	}
@@ -737,6 +857,20 @@ void MapCanvas::OnMouseActionClick(wxMouseEvent& event) {
 		map_window->ResumeMinimapTrackingToCurrentView();
 	}
 
+	if (ruler.IsEnabled()) {
+		// The ruler owns the action button in every mode: it measures, never selects or draws.
+		const MainMapPixelPosition press = ScreenToMapPixel(event.GetX(), event.GetY());
+		ruler.OnButtonDown(Position(press.map_x, press.map_y, floor));
+		// Keep receiving the drag and its release even when the cursor passes over a tooltip,
+		// a panel or another window.
+		if (!HasCapture()) {
+			CaptureMouse();
+		}
+		ReportRulerMeasurement();
+		RequestLocalRefresh();
+		return;
+	}
+
 	// Alt+Left (without Ctrl) starts the lasso; Ctrl+Alt+Left below stays smart pick.
 	if (selection_controller && selection_controller->HandleLassoButtonDown(LassoButton::Left, ToLassoPoint(event), ToLassoModifiers(event))) {
 		return;
@@ -789,6 +923,21 @@ void MapCanvas::OnMouseActionClick(wxMouseEvent& event) {
 }
 
 void MapCanvas::OnMouseActionRelease(wxMouseEvent& event) {
+	if (swallow_action_release) {
+		swallow_action_release = false;
+		return;
+	}
+	if (ruler.IsEnabled()) {
+		const MainMapPixelPosition release = ScreenToMapPixel(event.GetX(), event.GetY());
+		if (HasCapture()) {
+			ReleaseMouse();
+		}
+		if (ruler.OnButtonUp(Position(release.map_x, release.map_y, floor))) {
+			ReportRulerMeasurement();
+			RequestLocalRefresh();
+			return;
+		}
+	}
 	if (selection_controller && selection_controller->HandleLassoButtonUp(LassoButton::Left, ToLassoPoint(event), ToLassoModifiers(event))) {
 		return;
 	}

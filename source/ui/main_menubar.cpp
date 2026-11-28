@@ -21,6 +21,8 @@
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "ui/main_menubar.h"
+#include "ui/map_tab.h"
+#include "rendering/ui/map_display.h"
 #include "ui/managers/search_manager.h"
 #include "ui/numbertextctrl.h"
 #include "ui/tile_properties/tile_properties_panel.h"
@@ -546,6 +548,16 @@ void MainMenuBar::OnTakeScreenshot(wxCommandEvent& WXUNUSED(event)) {
 	g_gui.GetCurrentMapTab()->GetView()->GetCanvas()->TakeScreenshot(
 		path, wxstr(g_settings.getString(Config::SCREENSHOT_FORMAT))
 	);
+}
+
+void MainMenuBar::OnToggleRuler(wxCommandEvent& WXUNUSED(event)) {
+	MapTab* tab = g_gui.GetCurrentMapTab();
+	if (!tab) {
+		return;
+	}
+	if (MapCanvas* canvas = tab->GetCanvas()) {
+		canvas->ToggleRuler();
+	}
 }
 
 void MainMenuBar::OnZoomIn(wxCommandEvent& event) {

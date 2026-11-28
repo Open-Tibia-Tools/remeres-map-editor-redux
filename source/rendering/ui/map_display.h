@@ -31,6 +31,7 @@
 #include <optional>
 
 #include "rendering/ui/lasso_gesture.h"
+#include "rendering/ui/ruler_gesture.h"
 
 struct NVGcontext;
 struct DrawingOptions;
@@ -120,6 +121,15 @@ public:
 		return wand_held;
 	}
 
+	// Ctrl+R / Editor > Ruler: while on, the action button measures tiles instead of selecting or
+	// drawing. Each canvas has its own ruler; Esc or toggling again turns it off.
+	void ToggleRuler();
+	[[nodiscard]] bool IsRulerEnabled() const {
+		return ruler.IsEnabled();
+	}
+	// Turns the ruler off; returns true when it was on (Esc is then consumed).
+	bool CancelRuler();
+
 	virtual void ChangeFloor(int new_floor);
 	int GetFloor() const {
 		return floor;
@@ -199,6 +209,14 @@ private:
 	bool renderer_initialized = false;
 	bool hover_preview_active_ = false;
 	bool wand_held = false;
+	RulerGesture ruler;
+	// Set when the ruler turns off while its press is still down: that release must not reach the
+	// selection or drawing controllers, which never saw the press.
+	bool swallow_action_release = false;
+
+	void ReportRulerMeasurement();
+	void TurnRulerOff();
+	void EndRulerDrag();
 };
 
 #endif
