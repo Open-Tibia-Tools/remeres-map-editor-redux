@@ -1,0 +1,590 @@
+// SPDX-License-Identifier: MIT
+#include "app/client_config/client_asset_resolver.h"
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <format>
+#include <set>
+#include <system_error>
+#include <unordered_set>
+
+namespace rme::app::client_config {
+
+    namespace {
+
+        std::string TrimCopy(std::string_view raw)
+        {
+            while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.front()))) {
+                raw.remove_prefix(1);
+            }
+            while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back()))) {
+                raw.remove_suffix(1);
+            }
+            return std::string(raw);
+        }
+
+        std::string LowercaseCopy(std::string_view raw)
+        {
+            std::string out(raw);
+            for (char& ch : out) {
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            }
+            return out;
+        }
+
+        std::filesystem::path PathFromUtf8(std::string_view raw)
+        {
+            const std::u8string u8(reinterpret_cast<const char8_t*>(raw.data()), raw.size());
+            return std::filesystem::path(u8);
+        }
+
+        std::string PathToUtf8(const std::filesystem::path& p)
+        {
+            const auto u8 = p.u8string();
+            return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+        }
+
+        std::string PathToGenericUtf8(const std::filesystem::path& p)
+        {
+            const auto u8 = p.generic_u8string();
+            return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+        }
+
+        std::filesystem::path NormalizeAbsolute(const std::filesystem::path& p)
+        {
+            std::error_code ec;
+            auto abs = std::filesystem::absolute(p, ec);
+            if (ec) {
+                return p.lexically_normal();
+            }
+            return abs.lexically_normal();
+        }
+
+    } // namespace
+
+    DataSourceKind ToDataSourceKind(ItemDefinitionMode mode) noexcept
+    {
+        switch (mode) {
+            case ItemDefinitionMode::DatSrv:
+                return DataSourceKind::Srv;
+            case ItemDefinitionMode::DatOnly:
+                return DataSourceKind::Dat;
+            case ItemDefinitionMode::ProtobufOtb:
+            case ItemDefinitionMode::ProtobufOnly:
+                return DataSourceKind::Proto;
+            case ItemDefinitionMode::DatOtb:
+            default:
+                return DataSourceKind::Otb;
+        }
+    }
+
+    ItemDefinitionMode ToItemDefinitionMode(DataSourceKind kind, bool preserveProtobufOtb) noexcept
+    {
+        switch (kind) {
+            case DataSourceKind::Srv:
+                return ItemDefinitionMode::DatSrv;
+            case DataSourceKind::Dat:
+                return ItemDefinitionMode::DatOnly;
+            case DataSourceKind::Proto:
+                return preserveProtobufOtb ? ItemDefinitionMode::ProtobufOtb : ItemDefinitionMode::ProtobufOnly;
+            case DataSourceKind::Otb:
+            default:
+                return ItemDefinitionMode::DatOtb;
+        }
+    }
+
+    const char* GetDataSourceBadge(ItemDefinitionMode mode) noexcept
+    {
+        switch (mode) {
+            case ItemDefinitionMode::DatSrv:
+                return "SRV";
+            case ItemDefinitionMode::DatOnly:
+                return "DAT";
+            case ItemDefinitionMode::ProtobufOtb:
+            case ItemDefinitionMode::ProtobufOnly:
+                return "PROTO";
+            case ItemDefinitionMode::DatOtb:
+            default:
+                return "OTB";
+        }
+    }
+
+    std::string StripDataPrefix(std::string_view raw)
+    {
+        while (raw.starts_with("data/") || raw.starts_with("data\\")) {
+            raw.remove_prefix(5);
+        }
+        return std::string(raw);
+    }
+
+    std::string
+    NormalizeDataDirForStorage(std::string_view raw, const std::filesystem::path& dataRootDir, const std::filesystem::path& appDir)
+    {
+        const std::string trimmed = TrimCopy(raw);
+        if (trimmed.empty()) {
+            return {};
+        }
+
+        const std::filesystem::path chosen = PathFromUtf8(trimmed);
+        std::error_code ec;
+
+        if (chosen.is_absolute()) {
+            if (!dataRootDir.empty()) {
+                const auto rel = std::filesystem::relative(chosen, dataRootDir, ec).lexically_normal();
+                std::string relStr = PathToGenericUtf8(rel);
+                while (relStr.size() > 1 && relStr.back() == '/') {
+                    relStr.pop_back();
+                }
+                if (!ec && !relStr.empty() && relStr != "." && !relStr.starts_with("..")) {
+                    return relStr;
+                }
+            }
+            return ToNativePathString(chosen);
+        }
+
+        if (!appDir.empty() && !dataRootDir.empty()) {
+            const auto candidateFromApp = (appDir / chosen).lexically_normal();
+            if (std::filesystem::exists(candidateFromApp, ec)) {
+                const auto rel = std::filesystem::relative(candidateFromApp, dataRootDir, ec).lexically_normal();
+                std::string relStr = PathToGenericUtf8(rel);
+                while (relStr.size() > 1 && relStr.back() == '/') {
+                    relStr.pop_back();
+                }
+                if (!ec && !relStr.empty() && relStr != "." && !relStr.starts_with("..")) {
+                    return relStr;
+                }
+            }
+        }
+
+        const std::string stripped = StripDataPrefix(trimmed);
+        if (stripped != trimmed) {
+            if (dataRootDir.empty() || std::filesystem::exists(dataRootDir / PathFromUtf8(stripped), ec) || appDir.empty()
+                || !std::filesystem::exists(appDir / chosen, ec)) {
+                return PathToGenericUtf8(PathFromUtf8(stripped));
+            }
+        }
+        return PathToGenericUtf8(chosen);
+    }
+
+    std::string SanitizeAssetFilename(std::string_view raw, std::string_view fallback)
+    {
+        if (raw.empty()) {
+            return std::string(fallback);
+        }
+        const std::filesystem::path p = PathFromUtf8(raw);
+        const std::string fn = PathToUtf8(p.filename());
+        return (fn.empty() || fn == ".") ? std::string(fallback) : fn;
+    }
+
+    std::string SanitizeAssetRelativePath(std::string_view raw, std::string_view clientRootDir, std::string_view fallback)
+    {
+        const std::string trimmed = TrimCopy(raw);
+        if (trimmed.empty()) {
+            return std::string(fallback);
+        }
+
+        const std::filesystem::path rawPath = PathFromUtf8(trimmed);
+        if (!clientRootDir.empty()) {
+            std::error_code ec;
+            const std::filesystem::path rootAbs = NormalizeAbsolute(PathFromUtf8(TrimCopy(clientRootDir)));
+            const std::filesystem::path fileAbs = rawPath.is_absolute() ? NormalizeAbsolute(rawPath) : NormalizeAbsolute(rootAbs / rawPath);
+            auto rel = std::filesystem::relative(fileAbs, rootAbs, ec);
+            const std::string relStr = PathToGenericUtf8(rel);
+            if (!ec && !rel.empty() && relStr != "." && !relStr.starts_with("..")) {
+                return relStr;
+            }
+        }
+
+        if (!rawPath.is_absolute()) {
+            const std::filesystem::path norm = rawPath.lexically_normal();
+            const std::string normStr = norm.generic_string();
+            if (!normStr.empty() && normStr != "." && !normStr.starts_with("..")) {
+                return normStr;
+            }
+        }
+
+        return SanitizeAssetFilename(trimmed, fallback);
+    }
+
+    std::string FormatHex8(uint32_t value)
+    {
+        if (value == 0) {
+            return "00000000";
+        }
+        return std::format("{:08X}", value);
+    }
+
+    uint32_t ParseHex32(std::string_view raw)
+    {
+        std::string trimmed = TrimCopy(raw);
+        if (trimmed.empty()) {
+            return 0;
+        }
+        if (trimmed.starts_with("0x") || trimmed.starts_with("0X")) {
+            trimmed.erase(0, 2);
+        }
+        if (trimmed.empty()) {
+            return 0;
+        }
+        uint32_t value = 0;
+        const char* begin = trimmed.data();
+        const char* end = begin + trimmed.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, value, 16);
+        return (ec == std::errc() && ptr == end) ? value : 0;
+    }
+
+    const char* GetParserDisplayName(uint32_t version, bool isProtobuf) noexcept
+    {
+        if (isProtobuf) {
+            return "Protobuf (Appearances)";
+        }
+        if (version >= 1057) {
+            return "DAT Parser 10.57+";
+        }
+        if (version >= 1050) {
+            return "DAT Parser 10.50+";
+        }
+        if (version >= 1010) {
+            return "DAT Parser 10.10+";
+        }
+        if (version >= 960) {
+            return "DAT Parser 9.60+";
+        }
+        if (version >= 860) {
+            return "DAT Parser 8.60";
+        }
+        if (version >= 780) {
+            return "DAT Parser 7.80";
+        }
+        if (version >= 755) {
+            return "DAT Parser 7.55";
+        }
+        if (version >= 740) {
+            return "DAT Parser 7.40";
+        }
+        if (version >= 710) {
+            return "DAT Parser 7.10";
+        }
+        return "Unknown Parser";
+    }
+
+    std::vector<int> ParseOtbmVersions(std::string_view raw)
+    {
+        std::vector<int> versions;
+        std::set<int> seen;
+        size_t i = 0;
+        while (i < raw.size()) {
+            while (i < raw.size() && (raw[i] == ',' || std::isspace(static_cast<unsigned char>(raw[i])))) {
+                ++i;
+            }
+            if (i >= raw.size()) {
+                break;
+            }
+            size_t start = i;
+            while (i < raw.size() && raw[i] != ',' && !std::isspace(static_cast<unsigned char>(raw[i]))) {
+                ++i;
+            }
+            int v = 0;
+            const auto token = raw.substr(start, i - start);
+            const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), v);
+            if (ec == std::errc() && ptr == token.data() + token.size() && v >= 1 && v <= 5) {
+                if (seen.insert(v).second) {
+                    versions.push_back(v);
+                }
+            }
+        }
+        return versions;
+    }
+
+    std::string FormatOtbmVersions(std::span<const int> versions)
+    {
+        std::string out;
+        for (int v : versions) {
+            if (v < 1 || v > 5) {
+                continue;
+            }
+            if (!out.empty()) {
+                out += ", ";
+            }
+            out += std::to_string(v);
+        }
+        return out;
+    }
+
+    std::string ToNativePathString(const std::filesystem::path& p)
+    {
+        if (p.empty()) {
+            return {};
+        }
+        std::filesystem::path native = NormalizeAbsolute(p);
+        native.make_preferred();
+        return PathToUtf8(native);
+    }
+
+    std::string MakeRelativeIfInsideDir(const std::filesystem::path& p, const std::filesystem::path& baseDir)
+    {
+        if (p.empty()) {
+            return {};
+        }
+        if (!baseDir.empty()) {
+            std::error_code ec;
+            auto rel = std::filesystem::relative(p, baseDir, ec);
+            const std::string relStr = PathToUtf8(rel);
+            if (!ec && !rel.empty() && relStr != "." && !relStr.starts_with("..")) {
+                rel.make_preferred();
+                return PathToUtf8(rel);
+            }
+        }
+        return ToNativePathString(p);
+    }
+
+    ClientAssetResolveResult ResolveClientAssets(const ClientAssetResolveRequest& request)
+    {
+        ClientAssetResolveResult result;
+        const bool isProto = (request.dataSource == DataSourceKind::Proto);
+        const bool noOtb = (request.dataSource == DataSourceKind::Dat) || (isProto && !request.preserveProtobufOtb);
+
+        const std::string defaultMeta = isProto ? "appearances.dat" : "Tibia.dat";
+        const std::string defaultSpr = isProto ? "catalog-content.json" : "Tibia.spr";
+
+        std::string pathStr = TrimCopy(request.rawClientPath);
+        const std::string metaRaw = TrimCopy(request.rawMetadataFile);
+        const std::string sprRaw = TrimCopy(request.rawSpritesFile);
+
+        const auto resolveAgainstApp = [&](const std::string& raw) -> std::filesystem::path {
+            std::filesystem::path p = PathFromUtf8(raw);
+            if (p.is_relative() && !request.appDir.empty()) {
+                p = request.appDir / p;
+            }
+            return p;
+        };
+
+        std::error_code ec;
+        // 1. Infer Client Path from Metadata File or Sprites File if empty
+        if (pathStr.empty()) {
+            if (!metaRaw.empty()) {
+                const auto mp = resolveAgainstApp(metaRaw);
+                if (std::filesystem::exists(mp, ec)) {
+                    pathStr = ToNativePathString(mp.parent_path());
+                }
+            } else if (!sprRaw.empty()) {
+                const auto sp = resolveAgainstApp(sprRaw);
+                if (std::filesystem::exists(sp, ec)) {
+                    pathStr = ToNativePathString(sp.parent_path());
+                }
+            }
+        }
+
+        std::filesystem::path fsClientPath;
+        if (!pathStr.empty()) {
+            fsClientPath = resolveAgainstApp(pathStr);
+            if (!std::filesystem::exists(fsClientPath, ec)) {
+                result.valid = false;
+                result.isError = true;
+                result.statusMessage = std::format("Directory does not exist: {}", pathStr);
+                return result;
+            }
+        }
+
+        // 2. Resolve Data Directory
+        const std::string dataDirRaw = TrimCopy(request.rawDataDir);
+        std::filesystem::path resolvedDataPath;
+        bool wasRelativeInput = false;
+        if (!dataDirRaw.empty()) {
+            const std::filesystem::path rawRel = PathFromUtf8(dataDirRaw);
+            const std::filesystem::path strippedRel = PathFromUtf8(StripDataPrefix(dataDirRaw));
+            if (rawRel.is_relative()) {
+                wasRelativeInput = true;
+                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedRel, ec)) {
+                    resolvedDataPath = request.dataRootDir / strippedRel;
+                } else if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / rawRel, ec)) {
+                    resolvedDataPath = request.dataRootDir / rawRel;
+                } else if (!request.appDir.empty() && std::filesystem::exists(request.appDir / rawRel, ec)) {
+                    resolvedDataPath = request.appDir / rawRel;
+                } else {
+                    resolvedDataPath = rawRel;
+                }
+            } else if (std::filesystem::exists(rawRel, ec)) {
+                resolvedDataPath = rawRel;
+            }
+        }
+        if (resolvedDataPath.empty() && !request.fallbackDataDir.empty()) {
+            const std::string fallbackTrimmed = TrimCopy(request.fallbackDataDir);
+            const std::filesystem::path rawCandidate = PathFromUtf8(fallbackTrimmed);
+            const std::filesystem::path strippedCandidate = PathFromUtf8(StripDataPrefix(fallbackTrimmed));
+            if (rawCandidate.is_absolute()) {
+                resolvedDataPath = rawCandidate;
+            } else {
+                wasRelativeInput = true;
+                if (!request.dataRootDir.empty() && std::filesystem::exists(request.dataRootDir / strippedCandidate, ec)) {
+                    resolvedDataPath = request.dataRootDir / strippedCandidate;
+                } else if (!request.appDir.empty() && std::filesystem::exists(request.appDir / rawCandidate, ec)) {
+                    resolvedDataPath = request.appDir / rawCandidate;
+                } else if (!request.dataRootDir.empty()) {
+                    resolvedDataPath = request.dataRootDir / strippedCandidate;
+                } else {
+                    resolvedDataPath = rawCandidate;
+                }
+            }
+        }
+        if (!resolvedDataPath.empty()) {
+            if (resolvedDataPath.is_absolute() && !request.dataRootDir.empty()) {
+                std::error_code relEc;
+                auto relToData = std::filesystem::relative(resolvedDataPath, request.dataRootDir, relEc);
+                const std::string relStr = PathToUtf8(relToData);
+                if (!relEc && !relStr.starts_with("..")) {
+                    result.resolvedDataDir = MakeRelativeIfInsideDir(resolvedDataPath, request.appDir);
+                } else if (wasRelativeInput && !request.appDir.empty()) {
+                    result.resolvedDataDir = MakeRelativeIfInsideDir(resolvedDataPath, request.appDir);
+                } else {
+                    // Custom absolute data dir outside dataRootDir stays absolute.
+                    result.resolvedDataDir = ToNativePathString(resolvedDataPath);
+                }
+            } else {
+                result.resolvedDataDir = MakeRelativeIfInsideDir(resolvedDataPath, request.appDir);
+            }
+        }
+
+        const std::string metaFallback = isProto ? SanitizeAssetRelativePath(request.fallbackMetadataFile, {}, defaultMeta)
+                                                 : SanitizeAssetFilename(request.fallbackMetadataFile, defaultMeta);
+        const std::string sprFallback = isProto ? SanitizeAssetRelativePath(request.fallbackSpritesFile, {}, defaultSpr)
+                                                : SanitizeAssetFilename(request.fallbackSpritesFile, defaultSpr);
+
+        result.valid = true;
+        if (!fsClientPath.empty() && std::filesystem::exists(fsClientPath, ec)) {
+            result.resolvedClientPath = ToNativePathString(fsClientPath);
+
+            std::string datName = metaFallback;
+            std::string sprName = sprFallback;
+            if (request.detected) {
+                if (request.detected->metadataFileName) {
+                    datName = isProto ? SanitizeAssetRelativePath(*request.detected->metadataFileName, {}, metaFallback)
+                                      : SanitizeAssetFilename(*request.detected->metadataFileName, metaFallback);
+                }
+                if (request.detected->spritesFileName) {
+                    sprName = isProto ? SanitizeAssetRelativePath(*request.detected->spritesFileName, {}, sprFallback)
+                                      : SanitizeAssetFilename(*request.detected->spritesFileName, sprFallback);
+                }
+            }
+
+            if (isProto && request.detected && (!request.detected->metadataFileName || !request.detected->spritesFileName)) {
+                result.isError = true;
+            } else {
+                // Check if protobuf files live inside assets/
+                std::filesystem::path metaCandidate = fsClientPath / PathFromUtf8(datName);
+                if (isProto && !std::filesystem::exists(metaCandidate, ec)
+                    && std::filesystem::exists(fsClientPath / "assets" / PathFromUtf8(datName), ec)) {
+                    metaCandidate = fsClientPath / "assets" / PathFromUtf8(datName);
+                }
+                std::filesystem::path sprCandidate = fsClientPath / PathFromUtf8(sprName);
+                if (isProto && !std::filesystem::exists(sprCandidate, ec)
+                    && std::filesystem::exists(fsClientPath / "assets" / PathFromUtf8(sprName), ec)) {
+                    sprCandidate = fsClientPath / "assets" / PathFromUtf8(sprName);
+                }
+
+                result.resolvedMetadataFile = ToNativePathString(metaCandidate);
+                result.resolvedSpritesFile = ToNativePathString(sprCandidate);
+            }
+
+            if (!noOtb) {
+                const std::filesystem::path clientOtb = fsClientPath / "items.otb";
+                if (std::filesystem::exists(clientOtb, ec)) {
+                    result.resolvedItemsDb = ToNativePathString(clientOtb);
+                } else if (!resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
+                    result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
+                }
+            }
+        } else {
+            if (!metaRaw.empty()) {
+                const auto mp = resolveAgainstApp(metaRaw);
+                if (std::filesystem::exists(mp, ec)) {
+                    result.resolvedMetadataFile = ToNativePathString(mp);
+                }
+            }
+
+            if (!sprRaw.empty()) {
+                const auto sp = resolveAgainstApp(sprRaw);
+                if (std::filesystem::exists(sp, ec)) {
+                    result.resolvedSpritesFile = ToNativePathString(sp);
+                }
+            }
+
+            if (!noOtb && !resolvedDataPath.empty() && std::filesystem::exists(resolvedDataPath / "items.otb", ec)) {
+                result.resolvedItemsDb = MakeRelativeIfInsideDir(resolvedDataPath / "items.otb", request.appDir);
+            }
+        }
+
+        if (request.detected) {
+            result.datSignature = request.detected->datSignature;
+            result.sprSignature = request.detected->sprSignature;
+            result.transparency = request.detected->transparency;
+            result.extended = request.detected->extended;
+            result.frameDurations = request.detected->frameDurations;
+            result.frameGroups = request.detected->frameGroups;
+        }
+
+        if (isProto) {
+            result.datSignature = 0;
+            result.sprSignature = 0;
+        }
+
+        if (request.detected && !request.detected->warnings.empty()) {
+            result.statusMessage = std::format("Status: {} | {}", request.clientVersion, request.detected->warnings.front());
+        } else {
+            result.statusMessage = std::format("Status: {} | Auto-detected", request.clientVersion);
+        }
+        return result;
+    }
+
+    std::vector<size_t> FilterClientDrafts(std::span<const ClientConfigDraft> drafts, std::string_view searchFilter)
+    {
+        const std::string needle = LowercaseCopy(TrimCopy(searchFilter));
+        std::vector<size_t> indices;
+        indices.reserve(drafts.size());
+
+        for (size_t i = 0; i < drafts.size(); ++i) {
+            const auto& d = drafts[i];
+            if (!needle.empty()) {
+                const std::string nameLower = LowercaseCopy(d.name);
+                const std::string verStr = std::to_string(d.version);
+                const std::string otbStr = std::to_string(d.otbId);
+                if (nameLower.find(needle) == std::string::npos && verStr.find(needle) == std::string::npos
+                    && otbStr.find(needle) == std::string::npos) {
+                    continue;
+                }
+            }
+            indices.push_back(i);
+        }
+        return indices;
+    }
+
+    ClientValidationResult ValidateClientDrafts(std::span<const ClientConfigDraft> drafts)
+    {
+        std::unordered_set<std::string> seenNames;
+        seenNames.reserve(drafts.size());
+
+        for (size_t i = 0; i < drafts.size(); ++i) {
+            const auto& d = drafts[i];
+            const std::string trimmedName = TrimCopy(d.name);
+            if (trimmedName.empty()) {
+                return ClientValidationResult {
+                    .valid = false,
+                    .invalidIndex = i,
+                    .title = "Invalid Client Data",
+                    .message = "Client name cannot be empty.",
+                };
+            }
+            if (!seenNames.insert(trimmedName).second) {
+                return ClientValidationResult {
+                    .valid = false,
+                    .invalidIndex = i,
+                    .title = "Duplicate Client Name",
+                    .message = std::format("Client '{}' has a duplicate name. Rename one of them before saving.", trimmedName),
+                };
+            }
+        }
+        return {};
+    }
+
+} // namespace rme::app::client_config

@@ -108,7 +108,7 @@ const ClientVersion& VersionManager::GetCurrentVersion() const {
 }
 
 wxString VersionManager::GetModularDataPath(const ClientVersion& client_version) const {
-	return FileSystem::GetDataDirectory() + wxstr(client_version.getDataDirectory()) + FileName::GetPathSeparator();
+    return client_version.getDataPath().GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
 }
 
 wxString VersionManager::GetModularDataPath() const {

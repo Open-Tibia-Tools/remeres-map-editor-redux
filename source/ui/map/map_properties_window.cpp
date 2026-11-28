@@ -279,7 +279,8 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 	MapVersion new_ver;
 
 	ClientVersion* selected_client = ClientVersion::get(nstr(protocol_choice->GetStringSelection()));
-	if (selected_client) {
+    const ClientVersionID selected_client_id = selected_client ? selected_client->getID() : ClientVersionID {};
+    if (selected_client) {
 		new_ver.client = selected_client->getProtocolID();
 		new_ver.items_major = selected_client->getOTBVersion().format_version;
 	} else {
@@ -291,11 +292,11 @@ void MapPropertiesWindow::OnClickOK(wxCommandEvent& WXUNUSED(event)) {
 		new_ver.otbm = MAP_OTBM_1;
 	}
 
-	if (!MapVersionChanger::changeMapVersion(this, editor, new_ver)) {
-		return;
-	}
+    if (!MapVersionChanger::changeMapVersion(this, editor, new_ver, selected_client_id)) {
+        return;
+    }
 
-	wxFileName fn = wxstr(map.getFilename().empty() ? map.getName() : map.getFilename());
+    wxFileName fn = wxstr(map.getFilename().empty() ? map.getName() : map.getFilename());
 	std::string base_name = nstr(fn.GetName());
 	if (base_name.empty()) {
 		base_name = "untitled";

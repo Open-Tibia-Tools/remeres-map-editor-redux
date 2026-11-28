@@ -29,9 +29,10 @@ private:
 	void BuildInterface(const wxString& title_text, const wxString& version_text, const wxBitmap& rme_logo);
 
 	void OnPreferences(wxCommandEvent& event);
-	void OnNewMap(wxCommandEvent& event);
-	void OnBrowseMap(wxCommandEvent& event);
-	void OnExit(wxCommandEvent& event);
+    void OnClientConfig(wxCommandEvent& event);
+    void OnNewMap(wxCommandEvent& event);
+    void OnBrowseMap(wxCommandEvent& event);
+    void OnExit(wxCommandEvent& event);
 	void OnLoadRequested(wxCommandEvent& event);
 	void OnRecentMapSelected(wxCommandEvent& event);
 	void OnRecentMapActivated(wxCommandEvent& event);

@@ -420,8 +420,14 @@ void LiveClient::parseChangeClientVersion(NetworkMessage& message) {
 	OtbVersionID protocolId = message.read<uint32_t>();
 	ClientVersion* target = ClientVersion::getBestMatch(protocolId);
 	if (!target) {
-		logMessage("Received unsupported client version from server.");
-		close();
+        if (const ClientVersion* catalogMatch = ClientVersion::getBestMatchOrCatalog(protocolId)) {
+            logMessage(wxstr(std::format(
+                "Client version '{}' is not configured. Add it in Client Configuration before connecting.", catalogMatch->getName()
+            )));
+        } else {
+            logMessage("Received unsupported client version from server.");
+        }
+        close();
 		return;
 	}
 	ClientVersionID clientVersion = target->getID();

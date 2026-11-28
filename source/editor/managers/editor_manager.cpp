@@ -255,11 +255,9 @@ bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
     if (!target.hasConfiguredClientPath()) {
         g_status.SetStatusText("Target client is not configured.");
         DialogUtil::PopupDialog(
-            g_gui.root,
-            "Client Not Configured",
+            g_gui.root, "Client Not Configured",
             wxstr(std::format(
-                "Client {} folder is not configured.\n\nPlease configure it in File -> Preferences -> Client Version and try again.",
-                target.getName()
+                "Client {} folder is not configured.\n\nPlease configure it in Client Configuration and try again.", target.getName()
             )),
             wxOK | wxICON_WARNING
         );
@@ -269,10 +267,10 @@ bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
     if (!target.hasValidPaths()) {
         g_status.SetStatusText("Target client files are invalid.");
         DialogUtil::PopupDialog(
-            g_gui.root,
-            "Invalid Client Files",
+            g_gui.root, "Invalid Client Files",
             wxstr(std::format(
-                "Client {} files could not be validated at the configured folder.\n\nPlease check the path in File -> Preferences -> Client Version and try again.",
+                "Client {} files could not be validated at the configured folder.\n\nPlease check the path in Client Configuration and try "
+                "again.",
                 target.getName()
             )),
             wxOK | wxICON_WARNING
@@ -504,9 +502,9 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 		if (load_options.hasSelectedClient()) {
             target = ClientVersion::get(load_options.selected_client_id);
         } else {
-            target = ClientVersion::getByItemsVersion(ver.items_major, ver.client);
-			if (!target) {
-				target = ClientVersion::getBestMatch(ver.client);
+            target = ClientVersion::getByItemsVersionOrCatalog(ver.items_major, ver.client);
+            if (!target) {
+                target = ClientVersion::getBestMatchOrCatalog(ver.client);
             }
         }
 

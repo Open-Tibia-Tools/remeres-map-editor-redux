@@ -3,22 +3,29 @@
 
 #include <vector>
 
+#include <wx/scrolwin.h>
 #include <wx/wx.h>
 
 #include "ui/welcome/startup_types.h"
 
-class StartupInfoPanel : public wxPanel {
+class StartupInfoPanel : public wxScrolledWindow {
 public:
 	explicit StartupInfoPanel(wxWindow* parent);
 
 	void SetFields(const std::vector<StartupInfoField>& fields);
 
 private:
-	void OnSize(wxSizeEvent& event);
-	void UpdateWrapping();
+    struct FieldRow {
+        wxStaticText* value_label = nullptr;
+        wxString raw_value;
+    };
 
-	wxBoxSizer* m_content_sizer = nullptr;
-	std::vector<wxStaticText*> m_value_labels;
+    void OnSize(wxSizeEvent& event);
+    void UpdateWrapping(bool force = false);
+
+    wxBoxSizer* m_content_sizer = nullptr;
+    std::vector<FieldRow> m_rows;
+    int m_last_wrap_width = -1;
 };
 
 #endif

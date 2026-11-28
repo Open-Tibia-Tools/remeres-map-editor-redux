@@ -13,7 +13,6 @@
 #include "util/file_system.h"
 #include "editor/hotkey_manager.h"
 
-#include "app/preferences.h"
 #include "app/updater.h"
 #include "editor/editor.h"
 #include "editor/managers/editor_manager.h"

@@ -3,10 +3,11 @@
 #include "ui/theme.h"
 
 StartupCardPanel::StartupCardPanel(wxWindow* parent, const wxString& title, bool compact) :
-	wxPanel(parent, wxID_ANY),
-	m_title(title),
-	m_compact(compact) {
-	SetBackgroundStyle(wxBG_STYLE_PAINT);
+    wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxCLIP_CHILDREN | wxFULL_REPAINT_ON_RESIZE),
+    m_title(title),
+    m_compact(compact)
+{
+    SetBackgroundStyle(wxBG_STYLE_PAINT);
 	SetBackgroundColour(Theme::Get(Theme::Role::RaisedSurface));
 	SetForegroundColour(Theme::Get(Theme::Role::Text));
 
@@ -36,8 +37,9 @@ StartupCardPanel::StartupCardPanel(wxWindow* parent, const wxString& title, bool
 
 void StartupCardPanel::OnPaint(wxPaintEvent& WXUNUSED(event)) {
 	wxAutoBufferedPaintDC dc(this);
-	dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
-	dc.Clear();
+    const wxColour parent_bg = GetParent() ? GetParent()->GetBackgroundColour() : Theme::Get(Theme::Role::PanelBackground);
+    dc.SetBackground(wxBrush(parent_bg));
+    dc.Clear();
 
 	const wxRect rect = GetClientRect().Deflate(1);
 	dc.SetPen(wxPen(Theme::Get(Theme::Role::Border)));

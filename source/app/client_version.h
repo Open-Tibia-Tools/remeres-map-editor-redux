@@ -239,8 +239,10 @@ public:
 	static ClientVersion* get(const ClientVersionID& id);
 	static ClientVersion* getBestMatch(OtbVersionID id);
 	static ClientVersion* getByItemsVersion(uint32_t major, uint32_t minor);
-	static ClientVersionList getVisible(std::string from, std::string to);
-	static ClientVersionList getAll();
+    static ClientVersion* getBestMatchOrCatalog(OtbVersionID id);
+    static ClientVersion* getByItemsVersionOrCatalog(uint32_t major, uint32_t minor);
+    static ClientVersionList getTemplates();
+    static ClientVersionList getAll();
 	static ClientVersionList getAllVisible();
 	static ClientVersionList getConfiguredVisible();
 	static ClientVersionList getAllForOTBMVersion(MapVersionID map_version);
@@ -262,11 +264,15 @@ public:
 	bool hasConfiguredClientPath() const;
 
 	bool isVisible() const;
-	std::string getName() const;
+    void setVisible(bool v)
+    {
+        visible = v;
+    }
+    std::string getName() const;
 
-	ClientVersionID getID() const;
-	OtbVersionID getProtocolID() const;
-	MapVersionID getPrefferedMapVersionID() const;
+    ClientVersionID getID() const;
+    OtbVersionID getProtocolID() const;
+    MapVersionID getPrefferedMapVersionID() const;
 	OtbVersion getOTBVersion() const;
 	DatFormat getDatFormatForSignature(uint32_t signature) const;
 	static DatFormat getDatFormatForVersion(int version);
@@ -340,10 +346,20 @@ public:
 		name = v;
 	}
 
-	uint32_t getOtbId() const {
-		return otb.id;
-	}
-	void setOtbId(uint32_t v) {
+    std::string getBaseTemplate() const
+    {
+        return base_template;
+    }
+    void setBaseTemplate(const std::string& v)
+    {
+        base_template = v;
+    }
+
+    uint32_t getOtbId() const
+    {
+        return otb.id;
+    }
+    void setOtbId(uint32_t v) {
 		otb.id = static_cast<OtbVersionID>(v);
 	}
 
@@ -461,8 +477,9 @@ private:
 	struct BackupData {
 		uint32_t version;
 		std::string name;
-		std::string description;
-		ItemDefinitionMode item_definition_mode;
+        std::string base_template;
+        std::string description;
+        ItemDefinitionMode item_definition_mode;
 		std::string metadata_file;
 		std::string sprites_file;
 		bool is_transparent;
@@ -482,8 +499,9 @@ private:
 
 	uint32_t version;
 	std::string name;
-	bool visible;
-	bool is_transparent;
+    std::string base_template;
+    bool visible;
+    bool is_transparent;
 	bool is_extended;
 	bool has_frame_durations;
 	bool has_frame_groups;
@@ -506,11 +524,11 @@ private:
 private:
 	static void loadVersionsFromTOML(const std::string& configPath);
 
-	// All versions
-	using VersionList = std::vector<std::unique_ptr<ClientVersion>>;
-	static VersionList client_versions;
-	static ClientVersion* latest_version;
-	static std::string loaded_file_path;
+    // Saved user profiles (saved_clients.toml) and immutable catalog templates (data/clients.toml)
+    using VersionList = std::vector<std::unique_ptr<ClientVersion>>;
+    static VersionList client_versions;
+    static VersionList template_versions;
+    static ClientVersion* latest_version;
 };
 
 inline bool VersionComparisonPredicate(ClientVersion* a, ClientVersion* b) {

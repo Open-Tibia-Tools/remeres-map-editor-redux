@@ -12,7 +12,8 @@
 #include "app/client_version.h"
 #include "app/definitions.h"
 #include "app/main.h"
-#include "app/preferences.h"
+#include "ui/dialogs/client_config/client_config_dialog.h"
+#include "ui/dialogs/preferences/preferences_dialog.h"
 #include "ui/theme.h"
 #include "ui/welcome/startup_button.h"
 #include "ui/welcome/startup_card.h"
@@ -151,7 +152,12 @@ void WelcomeDialog::BuildInterface(const wxString& title_text, const wxString& v
 
 	header_sizer->Add(title_sizer, wxSizerFlags(1).CenterVertical().Border(wxTOP | wxBOTTOM, FromDIP(16)));
 
-	auto* preferences_button = new StartupButton(header_panel, wxID_PREFERENCES, "Preferences", StartupButtonVariant::Secondary);
+    auto* client_cfg_button = new StartupButton(header_panel, wxID_ANY, "Client Config", StartupButtonVariant::Secondary);
+    client_cfg_button->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_SERVER));
+    client_cfg_button->Bind(wxEVT_BUTTON, &WelcomeDialog::OnClientConfig, this);
+    header_sizer->Add(client_cfg_button, wxSizerFlags().CenterVertical().Border(wxTOP | wxBOTTOM | wxRIGHT, FromDIP(14)));
+
+    auto* preferences_button = new StartupButton(header_panel, wxID_PREFERENCES, "Preferences", StartupButtonVariant::Secondary);
 	preferences_button->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_GEAR));
 	preferences_button->Bind(wxEVT_BUTTON, &WelcomeDialog::OnPreferences, this);
 	header_sizer->Add(preferences_button, wxSizerFlags().CenterVertical().Border(wxALL, FromDIP(14)));
@@ -248,10 +254,18 @@ void WelcomeDialog::BuildInterface(const wxString& title_text, const wxString& v
 	RefreshClientList();
 }
 
-void WelcomeDialog::OnPreferences(wxCommandEvent& WXUNUSED(event)) {
-	PreferencesWindow preferences_window(this, true);
-	preferences_window.ShowModal();
-	RefreshConfiguredClients();
+void WelcomeDialog::OnPreferences(wxCommandEvent& WXUNUSED(event))
+{
+    rme::ui::dialogs::PreferencesDialog dlg(this);
+    dlg.ShowModal();
+    RefreshConfiguredClients();
+}
+
+void WelcomeDialog::OnClientConfig(wxCommandEvent& WXUNUSED(event))
+{
+    rme::ui::dialogs::ClientConfigDialog dlg(this);
+    dlg.ShowModal();
+    RefreshConfiguredClients();
 }
 
 void WelcomeDialog::OnNewMap(wxCommandEvent& WXUNUSED(event)) {
@@ -326,15 +340,34 @@ void WelcomeDialog::RefreshClientList() {
 	m_client_list->SetItems(std::move(items));
 	if (m_selected_client_index != wxNOT_FOUND && m_selected_client_index < static_cast<int>(m_configured_clients.size())) {
 		m_client_list->SetSelection(m_selected_client_index);
-	}
+        if (!m_client_list->IsRowVisible(static_cast<size_t>(m_selected_client_index))) {
+            m_client_list->ScrollToRow(static_cast<size_t>(m_selected_client_index));
+        }
+    }
+    if (auto* card = m_client_list->GetParent()) {
+        card->Layout();
+        card->Refresh();
+    }
 }
 
 void WelcomeDialog::RefreshMapInfoPanel() {
 	m_map_info_panel->SetFields(BuildStartupMapFields(GetSelectedMapInfo()));
+    if (auto* card = m_map_info_panel->GetParent()) {
+        card->Layout();
+        card->Refresh();
+    }
 }
 
 void WelcomeDialog::RefreshClientInfoPanel() {
 	m_client_info_panel->SetFields(BuildStartupClientFields(GetSelectedClient()));
+    if (auto* card = m_client_info_panel->GetParent()) {
+        card->Layout();
+        card->Refresh();
+    }
+    if (auto* content = m_client_info_panel->GetParent() ? m_client_info_panel->GetParent()->GetParent() : nullptr) {
+        content->Layout();
+    }
+    Layout();
 }
 
 void WelcomeDialog::RefreshFooterState() {
@@ -390,9 +423,12 @@ void WelcomeDialog::SetSelectedClientIndex(int index, bool manual_selection) {
 	} else {
 		m_selected_client_index = index;
 		m_client_list->SetSelection(index);
-	}
+        if (!m_client_list->IsRowVisible(static_cast<size_t>(index))) {
+            m_client_list->ScrollToRow(static_cast<size_t>(index));
+        }
+    }
 
-	m_has_manual_client_selection = manual_selection;
+    m_has_manual_client_selection = manual_selection;
 	RefreshClientInfoPanel();
 	RefreshFooterState();
 }
@@ -421,8 +457,11 @@ void WelcomeDialog::AutoSelectMatchingClient() {
 		if (new_index != m_selected_client_index) {
 			m_selected_client_index = new_index;
 			m_client_list->SetSelection(new_index);
-		}
-	} else if (m_selected_client_index == wxNOT_FOUND && !m_configured_clients.empty()) {
+            if (!m_client_list->IsRowVisible(static_cast<size_t>(new_index))) {
+                m_client_list->ScrollToRow(static_cast<size_t>(new_index));
+            }
+        }
+    } else if (m_selected_client_index == wxNOT_FOUND && !m_configured_clients.empty()) {
 		m_selected_client_index = 0;
 		m_client_list->SetSelection(0);
 	}

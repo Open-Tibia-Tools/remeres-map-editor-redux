@@ -54,7 +54,8 @@
 		<item name="Missing Items Report..." action="MISSING_ITEMS_REPORT" help="View missing item definitions between data files."/>
 		<separator/>
 		<menu name="Recent Files" special="RECENT_FILES"/>
-		<item name="Preferences" action="PREFERENCES" help="Configure the map editor."/>
+		<item name="Preferences..." action="PREFERENCES" help="Configure the map editor."/>
+		<item name="Client Configuration..." action="CLIENT_CONFIG" help="Configure Tibia client versions and asset paths."/>
 		<item name="Exit" action="EXIT" help="Close the editor."/>
 	</menu>
 	<menu name="Edit">

@@ -35,8 +35,9 @@ struct MapConversionContext {
 	}
 };
 
-bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVersion new_ver) {
-	Map& map = editor.map;
+bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVersion new_ver, const ClientVersionID& preferred_client_id)
+{
+    Map& map = editor.map;
 	MapVersion old_ver = map.getVersion();
 
 	if (old_ver.otbm == MAP_OTBM_5 && new_ver.otbm < MAP_OTBM_5 && !map.zones.empty()) {
@@ -51,8 +52,10 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 		}
 	}
 
-	const bool client_changed = (new_ver.client != old_ver.client || new_ver.items_major != old_ver.items_major);
-	if (client_changed) {
+    const ClientVersion* loaded = g_version.getLoadedVersion();
+    const bool client_changed = (new_ver.client != old_ver.client || new_ver.items_major != old_ver.items_major)
+        || (!preferred_client_id.empty() && loaded && loaded->getID() != preferred_client_id);
+    if (client_changed) {
 		if (g_gui.GetOpenMapCount() > 1) {
 			DialogUtil::PopupDialog(parent, "Error", "You can not change editor version with multiple maps open", wxOK);
 			return false;
@@ -80,8 +83,11 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			map.convert(new_ver, true);
 
 			// Load the new version
-			ClientVersion* target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
-			if (!target) {
+            ClientVersion* target = preferred_client_id.empty() ? nullptr : ClientVersion::get(preferred_client_id);
+            if (!target) {
+                target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
+            }
+            if (!target) {
 				target = ClientVersion::getBestMatch(new_ver.client);
 			}
 			if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
@@ -113,8 +119,11 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			map.cleanInvalidTiles(true);
 		} else {
 			UnnamedRenderingLock();
-			ClientVersion* target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
-			if (!target) {
+            ClientVersion* target = preferred_client_id.empty() ? nullptr : ClientVersion::get(preferred_client_id);
+            if (!target) {
+                target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
+            }
+            if (!target) {
 				target = ClientVersion::getBestMatch(new_ver.client);
 			}
 			if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {

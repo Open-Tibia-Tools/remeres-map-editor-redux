@@ -28,10 +28,10 @@ wxString formatMapClientVersion(const OTBMStartupPeekResult* info) {
 		return "-";
 	}
 
-	ClientVersion* matched_client = ClientVersion::getByItemsVersion(info->items_major_version, info->items_minor_version);
-	if (!matched_client) {
-		matched_client = ClientVersion::getBestMatch(info->items_minor_version);
-	}
+    ClientVersion* matched_client = ClientVersion::getByItemsVersionOrCatalog(info->items_major_version, info->items_minor_version);
+    if (!matched_client) {
+        matched_client = ClientVersion::getBestMatchOrCatalog(info->items_minor_version);
+    }
 	if (!matched_client) {
 		return "-";
 	}
