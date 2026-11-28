@@ -357,6 +357,12 @@ rme_add_catch2_test(test_blocking_overlay tests/test_blocking_overlay.cpp)
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
+# --- Client asset verification: pure probe decisions, and .spr flag detection on scratch files ---
+rme_add_catch2_test(test_client_asset_probe tests/test_client_asset_probe.cpp)
+rme_add_full_editor_test(test_client_sprite_detection tests/test_client_sprite_detection.cpp)
+target_link_libraries(test_client_sprite_detection PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_client_sprite_detection COMMAND test_client_sprite_detection)
+
 # --- Full-map tests for Search -> Find Missing Grounds ---
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)

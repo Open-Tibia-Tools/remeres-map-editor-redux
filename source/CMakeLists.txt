@@ -1,6 +1,7 @@
 set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/app/application.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_asset_detector.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_asset_probe.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_version.h
     ${CMAKE_CURRENT_LIST_DIR}/app/definitions.h
     ${CMAKE_CURRENT_LIST_DIR}/app/extension.h

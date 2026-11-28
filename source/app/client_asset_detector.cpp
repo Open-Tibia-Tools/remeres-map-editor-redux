@@ -1,4 +1,5 @@
 #include "app/client_asset_detector.h"
+#include "app/client_asset_probe.h"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +7,6 @@
 #include <fstream>
 #include <format>
 #include <optional>
-#include <span>
 #include <string_view>
 #include <vector>
 
@@ -21,7 +21,7 @@
 #include "util/json.h"
 
 namespace {
-	constexpr size_t kMaxSampleOffsets = 24;
+	constexpr size_t kSpriteSampleCount = 64;
 
 	struct ResolvedClientFile {
 		wxFileName path;
@@ -35,13 +35,6 @@ namespace {
 		bool frame_durations = false;
 		bool frame_groups = false;
 		size_t warning_count = 0;
-	};
-
-	struct SpriteProbeCandidate {
-		bool extended = false;
-		uint32_t sprite_count = 0;
-		int opaque_matches = 0;
-		int alpha_matches = 0;
 	};
 
 	ResolvedClientFile resolveClientFile(const wxFileName& client_path, const std::string& configured_name, const std::string& fallback_name) {
@@ -236,37 +229,14 @@ namespace {
 		return successes;
 	}
 
-	bool validateSpriteRunEncoding(std::span<const uint8_t> blob, uint8_t colored_bpp) {
-		size_t read = 0;
-		size_t written_pixels = 0;
-		constexpr size_t kSpritePixels = SPRITE_PIXELS * SPRITE_PIXELS;
-
-		while (read + 4 <= blob.size() && written_pixels < kSpritePixels) {
-			const uint16_t transparent = static_cast<uint16_t>(blob[read] | (blob[read + 1] << 8));
-			read += 2;
-			const uint16_t colored = static_cast<uint16_t>(blob[read] | (blob[read + 1] << 8));
-			read += 2;
-
-			if (written_pixels + transparent + colored > kSpritePixels) {
-				return false;
-			}
-			const size_t colored_bytes = static_cast<size_t>(colored) * colored_bpp;
-			if (read + colored_bytes > blob.size()) {
-				return false;
-			}
-
-			read += colored_bytes;
-			written_pixels += transparent + colored;
-		}
-
-		return written_pixels == kSpritePixels && read == blob.size();
-	}
-
-	std::optional<std::vector<uint32_t>> collectSpriteSamples(FileReadHandle& file, bool extended, uint32_t& sprite_count) {
-		if (!SpriteArchive::readSpriteCount(file, extended, sprite_count)) {
+	// Reads the sprite index of a .spr laid out as compact (u16 count) or extended (u32
+	// count) and returns its non-zero offsets, or nullopt when the layout does not fit the file.
+	std::optional<std::vector<uint32_t>> readSpriteIndex(FileReadHandle& file, bool extended) {
+		if (!file.seek(4)) {
 			return std::nullopt;
 		}
-		if (sprite_count == 0 || sprite_count > MAX_SPRITES) {
+		uint32_t sprite_count = 0;
+		if (!SpriteArchive::readSpriteCount(file, extended, sprite_count) || sprite_count == 0 || sprite_count > MAX_SPRITES) {
 			return std::nullopt;
 		}
 
@@ -275,81 +245,59 @@ namespace {
 			return std::nullopt;
 		}
 
-		std::vector<uint32_t> sample_offsets;
-		sample_offsets.reserve(kMaxSampleOffsets);
+		// One bulk read: a client index has hundreds of thousands of entries.
+		std::vector<uint32_t> offsets(sprite_count);
+		if (!file.getRAW(reinterpret_cast<uint8_t*>(offsets.data()), offsets.size() * sizeof(uint32_t))) {
+			return std::nullopt;
+		}
 
-		uint32_t previous_non_zero_offset = 0;
-		for (uint32_t sprite_id = 1; sprite_id <= sprite_count; ++sprite_id) {
-			uint32_t offset = 0;
-			if (!file.getU32(offset)) {
-				return std::nullopt;
-			}
+		// Offsets need not be ascending: Object Builder points duplicate sprites back at an
+		// earlier copy. Every offset must still lie between the index and the file end.
+		std::vector<uint32_t> non_zero;
+		non_zero.reserve(offsets.size());
+		for (const uint32_t offset : offsets) {
 			if (offset == 0) {
 				continue;
 			}
 			if (offset < header_size || offset > file.size() - 5) {
 				return std::nullopt;
 			}
-			if (previous_non_zero_offset != 0 && offset < previous_non_zero_offset) {
-				return std::nullopt;
-			}
-			previous_non_zero_offset = offset;
-			if (sample_offsets.size() < kMaxSampleOffsets) {
-				sample_offsets.push_back(offset);
-			}
+			non_zero.push_back(offset);
 		}
-
-		return sample_offsets;
+		return non_zero;
 	}
 
-	std::optional<SpriteProbeCandidate> probeSpriteCandidate(const wxFileName& spr_path, bool extended) {
-		FileReadHandle file(spr_path.GetFullPath().ToStdString());
-		if (!file.isOk()) {
-			return std::nullopt;
+	struct SpriteIndexProbe {
+		client_asset_probe::IndexCandidateScore score;
+		client_asset_probe::EncodingVotes votes;
+	};
+
+	// Scores one index layout: how many evenly spread sample sprites decode, and as which encoding.
+	SpriteIndexProbe probeSpriteIndex(FileReadHandle& file, bool extended) {
+		SpriteIndexProbe probe;
+		const auto offsets = readSpriteIndex(file, extended);
+		if (!offsets) {
+			return probe;
 		}
+		probe.score.structurally_valid = true;
 
-		uint32_t signature = 0;
-		if (!file.getU32(signature)) {
-			return std::nullopt;
-		}
-
-		uint32_t sprite_count = 0;
-		auto sample_offsets = collectSpriteSamples(file, extended, sprite_count);
-		if (!sample_offsets.has_value()) {
-			return std::nullopt;
-		}
-
-		SpriteProbeCandidate candidate;
-		candidate.extended = extended;
-		candidate.sprite_count = sprite_count;
-
-		for (const uint32_t offset : *sample_offsets) {
-			if (!file.seek(offset + 3)) {
-				return std::nullopt;
-			}
-
+		std::vector<uint8_t> blob;
+		for (const uint32_t offset : client_asset_probe::SelectEvenSamples(*offsets, kSpriteSampleCount)) {
 			uint16_t compressed_size = 0;
-			if (!file.getU16(compressed_size)) {
-				return std::nullopt;
+			if (!file.seek(offset + 3) || !file.getU16(compressed_size) || file.tell() + compressed_size > file.size()) {
+				continue;
 			}
-			if (file.tell() + compressed_size > file.size()) {
-				return std::nullopt;
-			}
-
-			std::vector<uint8_t> blob(compressed_size);
+			blob.resize(compressed_size);
 			if (!file.getRAW(blob.data(), compressed_size)) {
-				return std::nullopt;
+				continue;
 			}
-
-			if (validateSpriteRunEncoding(blob, 3)) {
-				candidate.opaque_matches += 1;
-			}
-			if (validateSpriteRunEncoding(blob, 4)) {
-				candidate.alpha_matches += 1;
-			}
+			const bool opaque = client_asset_probe::ValidateSpriteRunEncoding(blob, 3);
+			const bool alpha = client_asset_probe::ValidateSpriteRunEncoding(blob, 4);
+			probe.votes.opaque += opaque ? 1 : 0;
+			probe.votes.alpha += alpha ? 1 : 0;
+			probe.score.decodable_samples += (opaque || alpha) ? 1 : 0;
 		}
-
-		return candidate;
+		return probe;
 	}
 
 	void assignConsensus(const std::vector<DatProbeCandidate>& candidates, ClientAssetDetectionResult& result) {
@@ -444,42 +392,44 @@ void ClientAssetDetector::internalDetectSprDat(const ClientVersion& client, Clie
 	}
 
 	if (spr_file.exists) {
-		std::vector<SpriteProbeCandidate> sprite_candidates;
-		for (const bool extended : { false, true }) {
-			if (auto candidate = probeSpriteCandidate(spr_file.path, extended)) {
-				sprite_candidates.push_back(*candidate);
-			}
-		}
-
-		if (sprite_candidates.empty()) {
+		const auto sprite_flags = detectSpriteFlags(spr_file.path);
+		spdlog::info(
+			"Client asset detection: SPR extended={} transparency={}.",
+			sprite_flags.extended ? (*sprite_flags.extended ? "true" : "false") : "undecided",
+			sprite_flags.transparency ? (*sprite_flags.transparency ? "true" : "false") : "undecided"
+		);
+		if (!sprite_flags.extended) {
 			const auto message = "Client asset detection could not derive SPR structure from the SPR binary.";
 			spdlog::warn("{}", message);
 			result.warnings.emplace_back(message);
 		} else {
-			const auto best_candidate = std::ranges::max_element(sprite_candidates, {}, [](const SpriteProbeCandidate& candidate) {
-				return candidate.opaque_matches + candidate.alpha_matches;
-			});
-
-			if (best_candidate != sprite_candidates.end() && (best_candidate->opaque_matches > 0 || best_candidate->alpha_matches > 0)) {
-				if (!result.extended.has_value()) {
-					result.extended = best_candidate->extended;
-				} else if (result.extended != best_candidate->extended) {
-					const auto message = "DAT and SPR probing disagree on the extended flag.";
-					spdlog::warn("{}", message);
-					result.warnings.emplace_back(message);
-					result.extended.reset();
-				}
+			if (!result.extended.has_value()) {
+				result.extended = sprite_flags.extended;
+			} else if (result.extended != sprite_flags.extended) {
+				const auto message = "DAT and SPR probing disagree on the extended flag.";
+				spdlog::warn("{}", message);
+				result.warnings.emplace_back(message);
+				result.extended.reset();
 			}
-
-			if (best_candidate != sprite_candidates.end()) {
-				if (best_candidate->alpha_matches > best_candidate->opaque_matches) {
-					result.transparency = true;
-				} else if (best_candidate->opaque_matches > best_candidate->alpha_matches) {
-					result.transparency = false;
-				}
-			}
+			result.transparency = sprite_flags.transparency;
 		}
 	}
+}
+
+client_asset_probe::SpriteFileFlags ClientAssetDetector::detectSpriteFlags(const wxFileName& spr_path) {
+	client_asset_probe::SpriteFileFlags flags;
+	FileReadHandle file(spr_path.GetFullPath().ToStdString());
+	if (!file.isOk()) {
+		return flags;
+	}
+
+	const SpriteIndexProbe compact = probeSpriteIndex(file, false);
+	const SpriteIndexProbe extended = probeSpriteIndex(file, true);
+	flags.extended = client_asset_probe::DecideExtended(compact.score, extended.score);
+	if (flags.extended) {
+		flags.transparency = client_asset_probe::DecideTransparency(*flags.extended ? extended.votes : compact.votes);
+	}
+	return flags;
 }
 
 void ClientAssetDetector::internalDetectProtobuf(const ClientVersion& client, ClientAssetDetectionResult& result) {

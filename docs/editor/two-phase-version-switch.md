@@ -29,3 +29,4 @@ return g_version.CommitPreparedVersion(prepared, error, warnings);
 - **RAII load bar**: `PrepareVersionLoad` must destroy its progress dialog before returning so `CloseAllEditors()` save prompts are never blocked by a modal progress bar.
 - **Unique editor prompts**: Multiple split-view tabs share one `Editor*`; deduplicate Pass 1 by `Editor*` using snapshotted `wxWindow*` handles re-resolved via `GetTabIndex`.
 - **Install failure cleanup**: `CommitPreparedVersion` sets `g_gui.gfx.client_version` and `last_load_has_otb` before `install`, and routes errors through `FailDataLoad()`.
+- **Sprite format check**: `PrepareVersionLoad` checks a DAT/SPR client's `.spr` (see `client-asset-verification.md`). On a mismatch it loads through a clone with the detected flags. The configured client stays untouched, so a cancelled switch changes nothing.
