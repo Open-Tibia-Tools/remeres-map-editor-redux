@@ -47,3 +47,6 @@ if (const int id = item_list->GetPopupMenuSelectionFromUser(menu, point); id != 
   `Tile Properties`, or tile-level selectors; brush selectors need the matching item row.
 - `TileItemActions::DeleteRow` re-resolves the row against the live tile and commits a `Change`.
 - Only the tile menu shows Lua entries; the item menu is row-scoped and has no `Script` command.
+- The tile menu has one submenu, *Keep only ▸* (`MAP_POPUP_MENU_KEEP_ONLY_FIRST..LAST`, see
+  `docs/editor/selection-narrowing.md`). `MapPopupMenu::Update` clears items with `Destroy()`, because
+  `Delete()` would leak the submenu. Any new submenu needs its own contiguous id range and `Bind`.

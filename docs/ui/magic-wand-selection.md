@@ -2,7 +2,7 @@
 
 ## 1. Pattern & Key Files
 
-- `source/editor/operations/magic_wand_plan.{h,cpp}`: pure decision layer. `ResolveTarget` turns a `SelectionPicker` hit into a typed target plus `TargetNames` (brush/family/creature name and the clicked item's definition name), `BuildPlan` collects positions under a `SearchMode`, `SelectMatching`/`SameSelection` decide what changes on a tile.
+- `source/editor/operations/magic_wand_plan.{h,cpp}`: pure decision layer. `ResolveTarget` turns a `SelectionPicker` hit into a typed target plus `TargetNames` (brush/family/creature name and the clicked item's definition name), `BuildPlan` collects positions under a `SearchMode`, `SelectMatching` decides what changes on a tile and `TileOperations::sameSelection` whether it changed.
 - `source/editor/operations/magic_wand.{h,cpp}`: the apply half. One `ACTION_SELECT`, one `Change` per changed tile, committed through `Selection::commitPreparedAction`.
 - `source/editor/connected_positions.h` + `source/map/position_rect.h`: flood fill and border ring, both bounded by a `PositionRect`.
 - `source/rendering/ui/selection_controller.cpp` / `keyboard_handler.cpp` / `map_display.cpp`: hold-Tab gesture, picker hit, visible rect, release consumption, ESC clearing.

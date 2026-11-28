@@ -26,6 +26,8 @@ namespace TileContextMenu {
 		Delete,
 		AdvancedReplace,
 		AddToCollection,
+		// "Keep only" submenu with one entry per SelectionNarrow entity group.
+		KeepOnly,
 		CopyServerId,
 		CopyClientId,
 		CopyName,
@@ -179,6 +181,7 @@ namespace TileContextMenu {
 
 		entries.push_back({ Command::AdvancedReplace });
 		entries.push_back({ Command::AddToCollection });
+		entries.push_back({ Command::KeepOnly });
 
 		if (facts.selected_tile_count != 1) {
 			return entries;

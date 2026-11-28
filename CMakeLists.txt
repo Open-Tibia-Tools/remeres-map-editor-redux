@@ -357,6 +357,12 @@ rme_add_catch2_test(test_blocking_overlay tests/test_blocking_overlay.cpp)
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
+# --- "Keep only": pure classification, and narrowing real tiles and an editor selection ---
+rme_add_catch2_test(test_selection_narrow_plan tests/test_selection_narrow_plan.cpp)
+rme_add_full_editor_test(test_selection_narrow tests/test_selection_narrow.cpp)
+target_link_libraries(test_selection_narrow PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_selection_narrow COMMAND test_selection_narrow)
+
 # --- Full-map tests for Search -> Find Missing Grounds ---
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)

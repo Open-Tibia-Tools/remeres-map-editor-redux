@@ -19,6 +19,9 @@ public:
 	void Update();
 
 protected:
+	// "Keep only" submenu: one item per SelectionNarrow::kEntityGroups entry.
+	void AppendKeepOnlySubmenu();
+
 	Editor& editor;
 };
 

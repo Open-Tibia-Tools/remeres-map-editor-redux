@@ -510,4 +510,23 @@ namespace TileOperations {
 		}
 	}
 
+	bool sameSelection(const Tile& live, const Tile& copy) {
+		const auto selected = [](const auto& entity) { return entity && entity->isSelected(); };
+		const bool meta_differs = selected(live.ground) != selected(copy.ground) ||
+			selected(live.spawn) != selected(copy.spawn) ||
+			selected(live.creature) != selected(copy.creature);
+		if (meta_differs) {
+			return false;
+		}
+		if (live.items.size() != copy.items.size()) {
+			return false;
+		}
+		for (size_t index = 0; index < live.items.size(); ++index) {
+			if (live.items[index]->isSelected() != copy.items[index]->isSelected()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 } // namespace TileOperations
