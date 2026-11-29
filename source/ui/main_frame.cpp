@@ -32,6 +32,7 @@
 #include "lua/lua_dialog.h"
 #include "lua/lua_script_manager.h"
 #include "lua/lua_scripts_window.h"
+#include "palette/quick_tilesets/quick_tilesets.h"
 
 #include "game/materials.h"
 #include "map/map.h"
@@ -448,6 +449,7 @@ void MainFrame::OnExit(wxCloseEvent& event) {
 
 		closing.SetText("Closing windows...");
 		g_minimap.Destroy();
+		QuickTilesets::DestroyWindow();
 		g_search.DestroySearchWindow();
 		LuaDialog::DestroyDockPanelsForShutdown();
 

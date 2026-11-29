@@ -76,6 +76,7 @@ function(rme_link_nanosvg target)
 	endif()
 endfunction()
 find_package(Catch2 3 CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 # nanovg: try vcpkg/Conan first, fallback to ext/nanovg
 find_package(nanovg CONFIG QUIET)
@@ -353,6 +354,13 @@ rme_add_catch2_test(test_client_mismatch_presentation tests/test_client_mismatch
 # --- Unit test for non-destructive switch client preflight evaluation ---
 rme_add_catch2_test(test_switch_client_preflight tests/test_switch_client_preflight.cpp)
 rme_add_catch2_test(test_blocking_overlay tests/test_blocking_overlay.cpp)
+
+# --- Unit test for the Quick Tilesets model, JSON, drag payload, collection policy and brush menu model ---
+rme_add_catch2_test(test_quick_tileset_model tests/test_quick_tileset_model.cpp source/palette/quick_tilesets/quick_tileset_drag_payload.cpp)
+target_link_libraries(test_quick_tileset_model PRIVATE nlohmann_json::nlohmann_json)
+
+# --- Unit test for the brush grid multi-selection model ---
+rme_add_catch2_test(test_brush_grid_selection tests/test_brush_grid_selection.cpp)
 
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
