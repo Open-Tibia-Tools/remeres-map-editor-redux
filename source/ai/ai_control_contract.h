@@ -49,6 +49,8 @@ namespace AiControl {
 	inline constexpr size_t PatchAddedItemLimit = 1024;
 	inline constexpr size_t PatchLabelLimit = 120;
 	inline constexpr size_t BatchOpLimit = 200;
+	// Total JSON size of a batch's op results; a batch that would answer with more fails instead.
+	inline constexpr size_t BatchResultByteLimit = 16 * 1024 * 1024;
 	inline constexpr int HistoryStepLimit = 1000;
 	inline constexpr size_t HistoryEntryLimit = 100;
 	inline constexpr size_t SelectionListLimit = 4096;
@@ -190,12 +192,15 @@ namespace AiControl {
 	// is interacting, 503 only for mutations and export_region (which re-renders the view).
 	[[nodiscard]] std::optional<ApiError> CheckBusyGate(const RouteSpec& route, const EditorActivity& activity);
 
-	// Reading: seconds since the last received byte. Writing and draining: seconds since the phase
-	// began, so a client reading a few bytes at a time cannot hold the connection open.
+	// Seconds since the phase began, for every phase, so a client sending or reading a few bytes at
+	// a time cannot hold the connection open.
 	[[nodiscard]] int PhaseTimeoutSeconds(ConnectionPhase phase);
 	[[nodiscard]] bool IsConnectionExpired(ConnectionPhase phase, std::chrono::steady_clock::duration elapsed);
 	// Draining connections already have their answer; they never block a new client.
 	[[nodiscard]] bool CountsTowardConnectionLimit(ConnectionPhase phase);
+	// A peer that stopped sending (FIN, reported as lost) may still read: a response being written
+	// keeps going until it is sent or its deadline passes. In the other phases the peer is gone.
+	[[nodiscard]] bool ClosesOnPeerLost(ConnectionPhase phase);
 
 	//=========================================================================
 	// Request parsing
@@ -310,6 +315,19 @@ namespace AiControl {
 
 	[[nodiscard]] ClearAreaParseResult ParseClearAreaRequest(const nlohmann::json& body, int mapWidth, int mapHeight);
 
+	// inspect_tile ({x, y, z}: a 1x1 area), inspect_area ({x, y, z, width, height, sampleLimit?}) and
+	// terrain_grid ({x, y, z, width, height}). Unknown fields are rejected and the area must fit the
+	// map and the route's tile limit.
+	struct AreaQueryParseResult {
+		std::optional<ApiError> error;
+		Area area;
+		int sampleLimit = InspectAreaDefaultSamples; // inspect_area only
+	};
+
+	[[nodiscard]] AreaQueryParseResult ParseInspectTileRequest(const nlohmann::json& body, int mapWidth, int mapHeight);
+	[[nodiscard]] AreaQueryParseResult ParseInspectAreaRequest(const nlohmann::json& body, int mapWidth, int mapHeight);
+	[[nodiscard]] AreaQueryParseResult ParseTerrainGridRequest(const nlohmann::json& body, int mapWidth, int mapHeight);
+
 	struct StepsParseResult {
 		std::optional<ApiError> error;
 		int steps = 1;
@@ -387,9 +405,12 @@ namespace AiControl {
 	};
 
 	// Undo exactly the entries the batch pushed, never more than are still undoable. Incomplete when
-	// a change merged into an older entry, history dropped one of the batch's own entries, or an
+	// a change merged into an older entry, history dropped one of the batch's own entries, the batch
+	// pushed over a redo branch (`hadRedo`: the user's undone steps are gone for good), or an
 	// undo/redo op moved history (then nothing is undone: an older user entry could be hit).
-	[[nodiscard]] RollbackPlan PlanBatchRollback(const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved);
+	[[nodiscard]] RollbackPlan PlanBatchRollback(
+		const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved, bool hadRedo
+	);
 
 } // namespace AiControl
 

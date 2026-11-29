@@ -297,43 +297,21 @@ namespace AiControl {
 		}
 
 		Response HandleInspectTile(Editor& editor, const nlohmann::json& body) {
-			static constexpr std::array<std::string_view, 3> Fields { "x", "y", "z" };
-			if (auto error = RejectUnknownFields(body, Fields, "inspect_tile")) {
-				return Fail(*error);
+			const AreaQueryParseResult parsed = ParseInspectTileRequest(body, editor.map.getWidth(), editor.map.getHeight());
+			if (parsed.error) {
+				return Fail(*parsed.error);
 			}
-			const auto x = Integer(body, "x");
-			const auto y = Integer(body, "y");
-			const auto z = Integer(body, "z");
-			if (!x || !y || !z) {
-				return Fail({ 400, "bad_request", "Expected integer x, y and z." });
-			}
-			if (auto error = ValidateArea({ *x, *y, *z, 1, 1 }, editor.map.getWidth(), editor.map.getHeight(), 1)) {
-				return Fail(*error);
-			}
-			const Position position(*x, *y, *z);
+			const Position position(parsed.area.x, parsed.area.y, parsed.area.z);
 			return Ok(TileJson(editor.map.getTile(position), position));
 		}
 
 		Response HandleInspectArea(Editor& editor, const nlohmann::json& body) {
-			static constexpr std::array<std::string_view, 6> Fields { "x", "y", "z", "width", "height", "sampleLimit" };
-			if (auto error = RejectUnknownFields(body, Fields, "inspect_area")) {
-				return Fail(*error);
+			const AreaQueryParseResult parsed = ParseInspectAreaRequest(body, editor.map.getWidth(), editor.map.getHeight());
+			if (parsed.error) {
+				return Fail(*parsed.error);
 			}
-			const auto area = ParseArea(body);
-			if (!area) {
-				return Fail({ 400, "bad_request", "Expected integer x, y, z, width and height." });
-			}
-			if (auto error = ValidateArea(*area, editor.map.getWidth(), editor.map.getHeight(), InspectAreaTileLimit)) {
-				return Fail(*error);
-			}
-			int sample_limit = InspectAreaDefaultSamples;
-			if (body.contains("sampleLimit")) {
-				const auto requested = Integer(body, "sampleLimit");
-				if (!requested || *requested < 0 || *requested > InspectAreaSampleLimit) {
-					return Fail({ 400, "bad_request", std::format("sampleLimit must be an integer from 0 to {}.", InspectAreaSampleLimit) });
-				}
-				sample_limit = *requested;
-			}
+			const Area& area = parsed.area;
+			const int sample_limit = parsed.sampleLimit;
 
 			int found_tiles = 0;
 			int empty_tiles = 0;
@@ -351,9 +329,9 @@ namespace AiControl {
 					++unresolved_items;
 				}
 			};
-			for (int dy = 0; dy < area->height; ++dy) {
-				for (int dx = 0; dx < area->width; ++dx) {
-					const Position position(area->x + dx, area->y + dy, area->z);
+			for (int dy = 0; dy < area.height; ++dy) {
+				for (int dx = 0; dx < area.width; ++dx) {
+					const Position position(area.x + dx, area.y + dy, area.z);
 					const Tile* tile = editor.map.getTile(position);
 					if (!tile || tile->empty()) {
 						++empty_tiles;
@@ -379,7 +357,7 @@ namespace AiControl {
 				item_histogram.push_back({ { "itemId", item_id }, { "name", ItemName(item_id) }, { "count", count } });
 			}
 			return Ok({
-				{ "area", AreaJson(*area) },
+				{ "area", AreaJson(area) },
 				{ "foundTiles", found_tiles },
 				{ "emptyTiles", empty_tiles },
 				{ "totalItems", total_items },
@@ -398,28 +376,22 @@ namespace AiControl {
 		}
 
 		Response HandleTerrainGrid(Editor& editor, const nlohmann::json& body) {
-			static constexpr std::array<std::string_view, 5> Fields { "x", "y", "z", "width", "height" };
-			if (auto error = RejectUnknownFields(body, Fields, "terrain_grid")) {
-				return Fail(*error);
+			const AreaQueryParseResult parsed = ParseTerrainGridRequest(body, editor.map.getWidth(), editor.map.getHeight());
+			if (parsed.error) {
+				return Fail(*parsed.error);
 			}
-			const auto area = ParseArea(body);
-			if (!area) {
-				return Fail({ 400, "bad_request", "Expected integer x, y, z, width and height." });
-			}
-			if (auto error = ValidateArea(*area, editor.map.getWidth(), editor.map.getHeight(), TerrainGridTileLimit)) {
-				return Fail(*error);
-			}
+			const Area& area = parsed.area;
 			std::vector<std::optional<uint16_t>> ground_ids;
-			ground_ids.reserve(static_cast<size_t>(area->width) * area->height);
-			for (int dy = 0; dy < area->height; ++dy) {
-				for (int dx = 0; dx < area->width; ++dx) {
-					const Tile* tile = editor.map.getTile(area->x + dx, area->y + dy, area->z);
+			ground_ids.reserve(static_cast<size_t>(area.width) * area.height);
+			for (int dy = 0; dy < area.height; ++dy) {
+				for (int dx = 0; dx < area.width; ++dx) {
+					const Tile* tile = editor.map.getTile(area.x + dx, area.y + dy, area.z);
 					ground_ids.push_back(tile && tile->ground ? std::optional<uint16_t>(tile->ground->getID()) : std::nullopt);
 				}
 			}
-			const TerrainGrid grid = EncodeTerrainGrid(area->width, area->height, ground_ids);
+			const TerrainGrid grid = EncodeTerrainGrid(area.width, area.height, ground_ids);
 			return Ok({
-				{ "area", AreaJson(*area) },
+				{ "area", AreaJson(area) },
 				{ "emptyChar", std::string(1, grid.emptyChar) },
 				{ "overflowChar", std::string(1, grid.overflowChar) },
 				{ "legend", LegendJson(grid.legend) },
@@ -804,12 +776,25 @@ namespace AiControl {
 			}
 			const size_t start_index = editor.actionQueue->getCurrentIndex();
 			const HistoryCounters start_counters = CountersOf(*editor.actionQueue);
+			const bool had_redo = editor.actionQueue->canRedo();
 			nlohmann::json results = nlohmann::json::array();
 			std::optional<size_t> failed_op;
 			bool moved_history = false;
+			size_t result_bytes = 0;
 			for (size_t index = 0; index < parsed.plan.ops.size(); ++index) {
 				const BatchOp& op = parsed.plan.ops[index];
-				const Response response = DispatchForEditor(*op.route, op.args, editor);
+				Response response;
+				try {
+					response = DispatchForEditor(*op.route, op.args, editor);
+					// Same serializer as the reply, so invalid UTF-8 in item names is replaced, not thrown.
+					result_bytes += SerializeJson(response.body).size();
+				} catch (const std::exception& error) {
+					// Stop here and roll back like any failed op instead of leaving the earlier ops applied.
+					response = Fail({ 500, "internal_error", error.what() });
+				}
+				if (result_bytes > BatchResultByteLimit) {
+					response = Fail({ 413, "batch_result_too_large", std::format("The op results exceed {} bytes; split the batch.", BatchResultByteLimit) });
+				}
 				results.push_back({ { "op", op.route->path.substr(1) }, { "status", response.status }, { "result", response.body } });
 				if (op.route->id == RouteId::Undo || op.route->id == RouteId::Redo) {
 					moved_history = true;
@@ -828,7 +813,9 @@ namespace AiControl {
 			// history drops its oldest entries and shifts every index.
 			bool rolled_back = false;
 			if (parsed.plan.rollbackOnError && !RequireCurrentEditor(editor)) {
-				const RollbackPlan plan = PlanBatchRollback(start_counters, CountersOf(*editor.actionQueue), editor.actionQueue->getCurrentIndex(), moved_history);
+				const RollbackPlan plan = PlanBatchRollback(
+					start_counters, CountersOf(*editor.actionQueue), editor.actionQueue->getCurrentIndex(), moved_history, had_redo
+				);
 				size_t undone = 0;
 				{
 					const HistoryIsolation isolation(editor);

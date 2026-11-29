@@ -57,7 +57,7 @@ namespace AiControl {
 			std::string received;
 			std::string outgoing;
 			size_t sent = 0;
-			// Reading: last byte received. Writing and draining: when the phase began.
+			// When the phase began (Reading: when the connection was accepted).
 			std::chrono::steady_clock::time_point since;
 		};
 

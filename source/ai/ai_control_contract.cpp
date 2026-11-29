@@ -461,6 +461,7 @@ namespace AiControl {
 							{ "patchTiles", PatchTileLimit },
 							{ "patchAddedItems", PatchAddedItemLimit },
 							{ "batchOps", BatchOpLimit },
+							{ "batchResultBytes", BatchResultByteLimit },
 							{ "historySteps", HistoryStepLimit },
 							{ "exportSidePixels", ExportSideLimitPixels },
 							{ "exportPixels", ExportPixelLimit },
@@ -473,7 +474,7 @@ namespace AiControl {
 						   "undo and redo act like the editor's own Undo/Redo, including switching to selection mode when they leave a selection.",
 						   "apply_patch never computes borders; replaceItems removes stacked items only.",
 						   "clear_area removes items, creatures, spawns, house membership, zones and, unless keepFlags, tile flags in one undo step.",
-						   "batch checks op names and the fields of every paint, clear_area, apply_patch, undo, redo and export_region before anything runs, then stops at the first failing op; rollbackOnError (default true) undoes exactly the history entries the batch added. rolledBack is false when that cannot restore the start: an entry was merged or dropped from full history, or an undo/redo op ran in the batch (then nothing is undone).",
+						   "batch checks op names and the fields of every paint, clear_area, apply_patch, undo, redo and export_region before anything runs, then stops at the first failing op; rollbackOnError (default true) undoes exactly the history entries the batch added. rolledBack is false when that cannot restore the start: an entry was merged or dropped from full history, the batch replaced the user's redo steps, or an undo/redo op ran in the batch (then nothing is undone). A batch whose op results exceed batchResultBytes fails with batch_result_too_large.",
 						   "Mutations and export_region answer 503 busy while the user is drawing, dragging or pasting.",
 						   "export_region renders the region at 100% zoom on its floor into a plain PNG; the view and minimap are restored afterwards. The editor is blocked while it renders, about one redraw per viewport-sized tile, so the largest regions take seconds. An existing file is replaced only with \"overwrite\": true.",
 					   } },
@@ -521,6 +522,10 @@ namespace AiControl {
 
 	bool CountsTowardConnectionLimit(ConnectionPhase phase) {
 		return phase != ConnectionPhase::Draining;
+	}
+
+	bool ClosesOnPeerLost(ConnectionPhase phase) {
+		return phase != ConnectionPhase::Writing;
 	}
 
 	std::optional<int> Integer(const nlohmann::json& body, std::string_view key) {
@@ -904,6 +909,65 @@ namespace AiControl {
 		return { std::nullopt, std::move(request) };
 	}
 
+	namespace {
+
+		// Shared part of the area queries: only `fields`, an integer area inside the map and at most
+		// `tileLimit` tiles.
+		AreaQueryParseResult ParseAreaQuery(
+			const nlohmann::json& body, std::span<const std::string_view> fields, std::string_view route, int mapWidth, int mapHeight, int64_t tileLimit
+		) {
+			if (auto error = RejectUnknownFields(body, fields, route)) {
+				return { std::move(*error), {} };
+			}
+			const auto area = ParseArea(body);
+			if (!area) {
+				return { BadRequest("Expected integer x, y, z, width and height."), {} };
+			}
+			if (auto error = ValidateArea(*area, mapWidth, mapHeight, tileLimit)) {
+				return { std::move(*error), {} };
+			}
+			return { std::nullopt, *area };
+		}
+
+	} // namespace
+
+	AreaQueryParseResult ParseInspectTileRequest(const nlohmann::json& body, int mapWidth, int mapHeight) {
+		static constexpr std::array<std::string_view, 3> Fields { "x", "y", "z" };
+		if (auto error = RejectUnknownFields(body, Fields, "inspect_tile")) {
+			return { std::move(*error), {} };
+		}
+		const auto x = Integer(body, "x");
+		const auto y = Integer(body, "y");
+		const auto z = Integer(body, "z");
+		if (!x || !y || !z) {
+			return { BadRequest("Expected integer x, y and z."), {} };
+		}
+		const Area area { *x, *y, *z, 1, 1 };
+		if (auto error = ValidateArea(area, mapWidth, mapHeight, 1)) {
+			return { std::move(*error), {} };
+		}
+		return { std::nullopt, area };
+	}
+
+	AreaQueryParseResult ParseInspectAreaRequest(const nlohmann::json& body, int mapWidth, int mapHeight) {
+		static constexpr std::array<std::string_view, 6> Fields { "x", "y", "z", "width", "height", "sampleLimit" };
+		AreaQueryParseResult result = ParseAreaQuery(body, Fields, "inspect_area", mapWidth, mapHeight, InspectAreaTileLimit);
+		if (result.error || !body.contains("sampleLimit")) {
+			return result;
+		}
+		const auto requested = Integer(body, "sampleLimit");
+		if (!requested || *requested < 0 || *requested > InspectAreaSampleLimit) {
+			return { BadRequest(std::format("sampleLimit must be an integer from 0 to {}.", InspectAreaSampleLimit)), {} };
+		}
+		result.sampleLimit = *requested;
+		return result;
+	}
+
+	AreaQueryParseResult ParseTerrainGridRequest(const nlohmann::json& body, int mapWidth, int mapHeight) {
+		static constexpr std::array<std::string_view, 5> Fields { "x", "y", "z", "width", "height" };
+		return ParseAreaQuery(body, Fields, "terrain_grid", mapWidth, mapHeight, TerrainGridTileLimit);
+	}
+
 	StepsParseResult ParseHistorySteps(const nlohmann::json& body) {
 		static constexpr std::array<std::string_view, 1> StepFields { "steps" };
 		if (auto error = RejectUnknownFields(body, StepFields, "history step")) {
@@ -1076,14 +1140,16 @@ namespace AiControl {
 		return std::nullopt;
 	}
 
-	RollbackPlan PlanBatchRollback(const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved) {
+	RollbackPlan PlanBatchRollback(
+		const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved, bool hadRedo
+	) {
 		if (historyMoved) {
 			return {};
 		}
 		const uint64_t pushed = after.pushed >= before.pushed ? after.pushed - before.pushed : 0;
 		const bool merged = after.merged != before.merged;
 		const size_t steps = static_cast<size_t>(std::min<uint64_t>(pushed, currentIndex));
-		return { steps, !merged && pushed <= currentIndex };
+		return { steps, !merged && pushed <= currentIndex && !(hadRedo && pushed > 0) };
 	}
 
 	BatchParseResult ParseBatchRequest(const nlohmann::json& body) {

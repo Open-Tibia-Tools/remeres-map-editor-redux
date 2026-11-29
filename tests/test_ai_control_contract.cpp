@@ -482,33 +482,33 @@ TEST_CASE("export region rejects network and device paths and parses overwrite",
 
 TEST_CASE("batch rollback undoes exactly the entries the batch pushed", "[ai_control][batch]") {
 	// Plain case: three new entries, all still in history.
-	auto plan = PlanBatchRollback({ 10, 2 }, { 13, 2 }, 40, false);
+	auto plan = PlanBatchRollback({ 10, 2 }, { 13, 2 }, 40, false, false);
 	CHECK(plan.undoSteps == 3);
 	CHECK(plan.complete);
 
 	// History full: the oldest entries were dropped, so the index barely moved, but the batch's
 	// own three entries are still the newest ones and are what gets undone.
-	plan = PlanBatchRollback({ 500, 0 }, { 503, 0 }, 500, false);
+	plan = PlanBatchRollback({ 500, 0 }, { 503, 0 }, 500, false, false);
 	CHECK(plan.undoSteps == 3);
 	CHECK(plan.complete);
 
 	// Nothing pushed: nothing to undo, and the start is already restored.
-	plan = PlanBatchRollback({ 7, 1 }, { 7, 1 }, 12, false);
+	plan = PlanBatchRollback({ 7, 1 }, { 7, 1 }, 12, false, false);
 	CHECK(plan.undoSteps == 0);
 	CHECK(plan.complete);
 
 	// A tiny history dropped some of the batch's own entries.
-	plan = PlanBatchRollback({ 0, 0 }, { 5, 0 }, 2, false);
+	plan = PlanBatchRollback({ 0, 0 }, { 5, 0 }, 2, false, false);
 	CHECK(plan.undoSteps == 2);
 	CHECK_FALSE(plan.complete);
 
 	// A change merged into an older entry cannot be undone on its own.
-	plan = PlanBatchRollback({ 4, 0 }, { 5, 1 }, 20, false);
+	plan = PlanBatchRollback({ 4, 0 }, { 5, 1 }, 20, false, false);
 	CHECK(plan.undoSteps == 1);
 	CHECK_FALSE(plan.complete);
 
 	// An undo or redo op inside the batch: undoing could hit the user's own entries.
-	plan = PlanBatchRollback({ 4, 0 }, { 6, 0 }, 20, true);
+	plan = PlanBatchRollback({ 4, 0 }, { 6, 0 }, 20, true, false);
 	CHECK(plan.undoSteps == 0);
 	CHECK_FALSE(plan.complete);
 }
@@ -619,6 +619,56 @@ TEST_CASE("brush query limit is 1 to BrushListLimit", "[ai_control][brushes]") {
 	CHECK(ParseBrushQuery({ { "limit", 1 } }).query.limit == 1);
 	CHECK(ParseBrushQuery({ { "limit", BrushListLimit } }).query.limit == static_cast<size_t>(BrushListLimit));
 	CHECK(ParseBrushQuery(nlohmann::json::object()).query.limit == static_cast<size_t>(BrushListDefault));
+}
+
+TEST_CASE("a batch that pushes over the user's redo steps cannot roll back fully", "[ai_control][batch]") {
+	// The first pushed entry drops the redo branch; undoing the batch cannot bring it back.
+	auto plan = PlanBatchRollback({ 10, 0 }, { 12, 0 }, 30, false, true);
+	CHECK(plan.undoSteps == 2);
+	CHECK_FALSE(plan.complete);
+
+	// Nothing pushed: the redo branch is untouched.
+	plan = PlanBatchRollback({ 10, 0 }, { 10, 0 }, 30, false, true);
+	CHECK(plan.undoSteps == 0);
+	CHECK(plan.complete);
+}
+
+TEST_CASE("area queries are parsed and bounded in the contract", "[ai_control][parse]") {
+	const nlohmann::json tile { { "x", 5 }, { "y", 6 }, { "z", 7 } };
+	const auto inspected = ParseInspectTileRequest(tile, 100, 100);
+	REQUIRE_FALSE(inspected.error);
+	CHECK(inspected.area.x == 5);
+	CHECK(inspected.area.width == 1);
+	CHECK(ParseInspectTileRequest({ { "x", 5 }, { "y", 6 } }, 100, 100).error);
+	CHECK(ParseInspectTileRequest({ { "x", 5 }, { "y", 6 }, { "z", 7 }, { "w", 1 } }, 100, 100).error);
+	CHECK(ParseInspectTileRequest({ { "x", 500 }, { "y", 6 }, { "z", 7 } }, 100, 100).error);
+
+	const nlohmann::json area { { "x", 1 }, { "y", 2 }, { "z", 7 }, { "width", 10 }, { "height", 10 } };
+	const auto histogram = ParseInspectAreaRequest(area, 100, 100);
+	REQUIRE_FALSE(histogram.error);
+	CHECK(histogram.sampleLimit == InspectAreaDefaultSamples);
+	const auto with_samples = [&](const nlohmann::json& limit) {
+		nlohmann::json body = area;
+		body["sampleLimit"] = limit;
+		return ParseInspectAreaRequest(body, 100, 100);
+	};
+	CHECK(with_samples(0).sampleLimit == 0);
+	CHECK(with_samples(InspectAreaSampleLimit).sampleLimit == InspectAreaSampleLimit);
+	CHECK(with_samples(InspectAreaSampleLimit + 1).error);
+	CHECK(with_samples(-1).error);
+	CHECK(with_samples("8").error);
+	CHECK(ParseInspectAreaRequest({ { "x", 0 }, { "y", 0 }, { "z", 7 }, { "width", 200 }, { "height", 200 } }, 1000, 1000).error->code == "area_too_large");
+
+	REQUIRE_FALSE(ParseTerrainGridRequest(area, 100, 100).error);
+	CHECK(ParseTerrainGridRequest({ { "x", 1 }, { "y", 2 }, { "z", 7 }, { "width", 10 } }, 100, 100).error);
+	CHECK(ParseTerrainGridRequest({ { "x", 1 }, { "y", 2 }, { "z", 7 }, { "width", 10 }, { "height", 10 }, { "sampleLimit", 4 } }, 100, 100).error);
+	CHECK(ParseTerrainGridRequest({ { "x", 0 }, { "y", 0 }, { "z", 7 }, { "width", 300 }, { "height", 300 } }, 1000, 1000).error->code == "area_too_large");
+}
+
+TEST_CASE("a peer that stops sending still gets the response being written", "[ai_control][http]") {
+	CHECK(ClosesOnPeerLost(ConnectionPhase::Reading));
+	CHECK_FALSE(ClosesOnPeerLost(ConnectionPhase::Writing));
+	CHECK(ClosesOnPeerLost(ConnectionPhase::Draining));
 }
 
 TEST_CASE("connection phases expire after their deadline", "[ai_control][http]") {

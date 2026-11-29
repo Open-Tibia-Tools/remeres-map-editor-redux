@@ -183,7 +183,11 @@ namespace AiControl {
 					}
 					break;
 				case wxSOCKET_LOST:
-					CloseClient(*socket);
+					if (ClosesOnPeerLost(phase)) {
+						CloseClient(*socket);
+					} else {
+						ContinueSend(*socket);
+					}
 					break;
 				default:
 					break;
@@ -202,7 +206,6 @@ namespace AiControl {
 			return;
 		}
 		std::string& received = found->second.received;
-		found->second.since = std::chrono::steady_clock::now();
 		std::array<char, ReadChunkBytes> chunk {};
 		while (true) {
 			socket.Read(chunk.data(), static_cast<wxUint32>(chunk.size()));
