@@ -2,7 +2,11 @@
 #include "ui/dialogs/preferences/preferences_dialog.h"
 
 #include <algorithm>
+#include <array>
 #include <format>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -160,6 +164,104 @@ namespace rme::ui::dialogs {
             // Compatibility
             g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
+        }
+
+        constexpr std::array<Config::Key, 40> kSnapshotIntKeys {{
+            Config::WELCOME_DIALOG,
+            Config::USE_UPDATER,
+            Config::ONLY_ONE_INSTANCE,
+            Config::ALWAYS_MAKE_BACKUP,
+            Config::SHOW_LOAD_WARNINGS_DIALOG,
+            Config::SHOW_MISSING_ITEMS_WARNING,
+            Config::UNDO_SIZE,
+            Config::UNDO_MEM_SIZE,
+            Config::MINIMAP_UPDATE_DELAY,
+            Config::COPY_POSITION_FORMAT,
+            Config::FLOOR_VISIBILITY_MODE,
+            Config::TRANSPARENT_FLOORS_SHADE,
+            Config::AUTO_ASSIGN_DOORID,
+            Config::ERASER_LEAVE_UNIQUE,
+            Config::DOODAD_BRUSH_ERASE_LIKE,
+            Config::HOUSE_BRUSH_REMOVE_ITEMS,
+            Config::AUTO_CREATE_SPAWN,
+            Config::WARN_FOR_DUPLICATE_ID,
+            Config::RAW_LIKE_SIMONE,
+            Config::GROUP_ACTIONS,
+            Config::MERGE_MOVE,
+            Config::MERGE_PASTE,
+            Config::BORDERIZE_DRAG,
+            Config::BORDERIZE_PASTE,
+            Config::BORDERIZE_DRAG_THRESHOLD,
+            Config::VSYNC_MODE,
+            Config::ANTI_ALIASING,
+            Config::HIDE_ITEMS_WHEN_ZOOMED,
+            Config::SHOW_FPS_COUNTER,
+            Config::HARDWARE_PROFILE_MODE,
+            Config::ICON_BACKGROUND,
+            Config::CURSOR_SHOW_OUTLINE,
+            Config::ZONE_BORDERS_ENABLED,
+            Config::SWITCH_MOUSEBUTTONS,
+            Config::DOUBLECLICK_PROPERTIES,
+            Config::PALETTE_TILE_SIZE,
+            Config::THEME,
+            Config::USE_LARGE_CONTAINER_ICONS,
+            Config::WAYPOINT_STORAGE_FORMAT,
+            Config::SAVE_WITH_OTB_MAGIC_NUMBER,
+        }};
+
+        constexpr std::array<Config::Key, 2> kSnapshotFloatKeys {{
+            Config::SCROLL_SPEED,
+            Config::ZOOM_SPEED,
+        }};
+
+        constexpr std::array<Config::Key, 3> kSnapshotStringKeys {{
+            Config::SCREENSHOT_DIRECTORY,
+            Config::SCREENSHOT_FORMAT,
+            Config::PALETTE_DYNAMIC_STYLE,
+        }};
+
+        struct RawSettingsSnapshot {
+            std::vector<std::pair<Config::Key, int>> ints;
+            std::vector<std::pair<Config::Key, float>> floats;
+            std::vector<std::pair<Config::Key, std::string>> strings;
+        };
+
+        RawSettingsSnapshot CaptureRawSettingsSnapshot()
+        {
+            RawSettingsSnapshot snapshot;
+            snapshot.ints.reserve(kSnapshotIntKeys.size() + kOverlayMappings.size() * 5);
+            for (const Config::Key key : kSnapshotIntKeys) {
+                snapshot.ints.emplace_back(key, g_settings.getInteger(key));
+            }
+            for (const auto& m : kOverlayMappings) {
+                snapshot.ints.emplace_back(m.r, g_settings.getInteger(m.r));
+                snapshot.ints.emplace_back(m.g, g_settings.getInteger(m.g));
+                snapshot.ints.emplace_back(m.b, g_settings.getInteger(m.b));
+                snapshot.ints.emplace_back(m.a, g_settings.getInteger(m.a));
+                snapshot.ints.emplace_back(m.mode, g_settings.getInteger(m.mode));
+            }
+            snapshot.floats.reserve(kSnapshotFloatKeys.size());
+            for (const Config::Key key : kSnapshotFloatKeys) {
+                snapshot.floats.emplace_back(key, g_settings.getFloat(key));
+            }
+            snapshot.strings.reserve(kSnapshotStringKeys.size());
+            for (const Config::Key key : kSnapshotStringKeys) {
+                snapshot.strings.emplace_back(key, g_settings.getString(key));
+            }
+            return snapshot;
+        }
+
+        void RestoreRawSettingsSnapshot(const RawSettingsSnapshot& snapshot)
+        {
+            for (const auto& [key, val] : snapshot.ints) {
+                g_settings.setInteger(key, val);
+            }
+            for (const auto& [key, val] : snapshot.floats) {
+                g_settings.setFloat(key, val);
+            }
+            for (const auto& [key, val] : snapshot.strings) {
+                g_settings.setString(key, val);
+            }
         }
 
         wxCheckBox* AddCheckBoxRow(SectionBox* sec, const wxString& label, const wxString& tip = wxEmptyString)
@@ -1050,9 +1152,10 @@ namespace rme::ui::dialogs {
 
         const PreferenceApplyEffects effects = ComputePreferenceApplyEffects(m_persistedBaseline, draft);
 
+        const RawSettingsSnapshot previousSettings = CaptureRawSettingsSnapshot();
         WriteDraftToSettings(draft);
         if (!g_settings.save()) {
-            WriteDraftToSettings(m_persistedBaseline);
+            RestoreRawSettingsSnapshot(previousSettings);
             DialogUtil::PopupDialog(
                 this, "Save Error", "Failed to save preferences to config.toml. Check file write permissions.", wxOK | wxICON_ERROR
             );
