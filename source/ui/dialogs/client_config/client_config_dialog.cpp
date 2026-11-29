@@ -7,6 +7,8 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include <wx/dc.h>
+#include <wx/renderer.h>
 #include <wx/sizer.h>
 
 #include "app/client_config/client_asset_resolver.h"
@@ -15,6 +17,7 @@
 #include "app/definitions.h"
 #include "app/managers/version_manager.h"
 #include "app/settings.h"
+#include "ui/controls/field_highlight_controller.h"
 #include "ui/controls/status_badge.h"
 #include "ui/controls/themed_button.h"
 #include "ui/dialog_util.h"
@@ -24,6 +27,164 @@
 #include "util/image_manager.h"
 
 namespace rme::ui::dialogs {
+
+    class ClientTableStore final : public wxDataViewListStore {
+    public:
+        void SetActiveDraftIndex(std::optional<size_t> draftIndex) noexcept
+        {
+            m_activeDraftIndex = draftIndex;
+        }
+
+        bool GetAttrByRow(unsigned int row, unsigned int WXUNUSED(col), wxDataViewItemAttr& attr) const override
+        {
+            if (!m_activeDraftIndex.has_value() || row >= GetCount()) {
+                return false;
+            }
+            const wxDataViewItem item = GetItem(row);
+            if (!item.IsOk() || static_cast<size_t>(GetItemData(item)) != *m_activeDraftIndex) {
+                return false;
+            }
+            attr.SetBackgroundColour(Theme::Get(Theme::Role::Accent));
+            attr.SetColour(Theme::Get(Theme::Role::TextOnAccent));
+            attr.SetBold(true);
+            return true;
+        }
+
+    private:
+        std::optional<size_t> m_activeDraftIndex;
+    };
+
+    namespace {
+
+        void FillActiveRowCellBackground(const wxDataViewCtrl* view, const wxRect& cell, wxDC* dc, int state)
+        {
+            if (!dc || (state & wxDATAVIEW_CELL_SELECTED) == 0) {
+                return;
+            }
+            const int pad = view ? view->FromDIP(4) : 4;
+            const wxRect expandedRowRect(cell.x - pad, cell.y, cell.width + 2 * pad, cell.height);
+            dc->DestroyClippingRegion();
+            wxDCClipper clip(*dc, expandedRowRect);
+            dc->SetPen(*wxTRANSPARENT_PEN);
+            dc->SetBrush(wxBrush(Theme::Get(Theme::Role::Accent)));
+            dc->DrawRectangle(expandedRowRect);
+        }
+
+        class ClientTextCellRenderer final : public wxDataViewCustomRenderer {
+        public:
+            explicit ClientTextCellRenderer(int align = wxDVR_DEFAULT_ALIGNMENT) :
+                wxDataViewCustomRenderer(GetDefaultType(), wxDATAVIEW_CELL_INERT, align)
+            {
+            }
+
+            bool SetValue(const wxVariant& value) override
+            {
+                m_value = value.GetString();
+                return true;
+            }
+
+            bool GetValue(wxVariant& value) const override
+            {
+                value = m_value;
+                return true;
+            }
+
+            wxSize GetSize() const override
+            {
+                return wxSize(-1, -1);
+            }
+
+            bool Render(wxRect cell, wxDC* dc, int state) override
+            {
+                if (!dc) {
+                    return false;
+                }
+                FillActiveRowCellBackground(GetView(), cell, dc, state);
+                if ((state & wxDATAVIEW_CELL_SELECTED) != 0) {
+                    const wxDCTextColourChanger fg(*dc, Theme::Get(Theme::Role::TextOnAccent));
+                    RenderText(m_value, 0, cell, dc, state & ~wxDATAVIEW_CELL_SELECTED);
+                } else {
+                    RenderText(m_value, 0, cell, dc, state);
+                }
+                return true;
+            }
+
+        private:
+            wxString m_value;
+        };
+
+        class ClientToggleCellRenderer final : public wxDataViewCustomRenderer {
+        public:
+            ClientToggleCellRenderer() : wxDataViewCustomRenderer(wxS("bool"), wxDATAVIEW_CELL_ACTIVATABLE, wxALIGN_CENTER) { }
+
+            bool SetValue(const wxVariant& value) override
+            {
+                m_toggle = value.GetBool();
+                return true;
+            }
+
+            bool GetValue(wxVariant& value) const override
+            {
+                value = m_toggle;
+                return true;
+            }
+
+            wxSize GetSize() const override
+            {
+                return wxSize(-1, -1);
+            }
+
+            bool Render(wxRect cell, wxDC* dc, int state) override
+            {
+                if (!dc) {
+                    return false;
+                }
+                FillActiveRowCellBackground(GetView(), cell, dc, state);
+
+                wxWindow* win = GetView();
+                const wxSize cbSize = wxRendererNative::Get().GetCheckBoxSize(win);
+                const wxRect boxRect(
+                    cell.x + std::max(0, (cell.width - cbSize.GetWidth()) / 2),
+                    cell.y + std::max(0, (cell.height - cbSize.GetHeight()) / 2), cbSize.GetWidth(), cbSize.GetHeight()
+                );
+                int flags = m_toggle ? wxCONTROL_CHECKED : 0;
+                if (GetMode() == wxDATAVIEW_CELL_INERT) {
+                    flags |= wxCONTROL_DISABLED;
+                }
+                wxRendererNative::Get().DrawCheckBox(win, *dc, boxRect, flags);
+                return true;
+            }
+
+            bool ActivateCell(
+                const wxRect& cell, wxDataViewModel* model, const wxDataViewItem& item, unsigned int col, const wxMouseEvent* mouseEvent
+            ) override
+            {
+                if (!model || !item.IsOk()) {
+                    return false;
+                }
+                if (mouseEvent) {
+                    const wxSize cbSize = wxRendererNative::Get().GetCheckBoxSize(GetView());
+                    const wxPoint pos = mouseEvent->GetPosition();
+                    const bool cellLocal = (pos.x >= 0 && pos.x < cell.width && pos.y >= 0 && pos.y < cell.height);
+                    const wxPoint localPos = cellLocal ? pos : (pos - cell.GetTopLeft());
+                    const wxRect localBox(
+                        std::max(0, (cell.width - cbSize.GetWidth()) / 2), std::max(0, (cell.height - cbSize.GetHeight()) / 2),
+                        cbSize.GetWidth(), cbSize.GetHeight()
+                    );
+                    if (!localBox.Contains(localPos)) {
+                        return false;
+                    }
+                }
+                wxVariant cur;
+                model->GetValue(cur, item, col);
+                return model->ChangeValue(wxVariant(!cur.GetBool()), item, col);
+            }
+
+        private:
+            bool m_toggle = false;
+        };
+
+    } // namespace
 
     namespace {
 
@@ -110,16 +271,22 @@ namespace rme::ui::dialogs {
     {
         SetBackgroundColour(Theme::Get(Theme::Role::Surface));
         SetForegroundColour(Theme::Get(Theme::Role::Text));
-        SetMinSize(FromDIP(wxSize(900, 680)));
+        SetMinSize(FromDIP(wxSize(900, 620)));
 
         wxIcon icon;
         icon.CopyFromBitmap(IMAGE_MANAGER.GetBitmap(ICON_SERVER, FromDIP(wxSize(32, 32))));
         SetIcon(icon);
 
+        m_toolbarHighlight = std::make_unique<FieldHighlightController>();
         BuildUi();
         LoadDraftsFromRegistry();
         RebuildTable();
         CentreOnParent();
+    }
+
+    ClientConfigDialog::~ClientConfigDialog()
+    {
+        m_toolbarHighlight.reset();
     }
 
     void ClientConfigDialog::BuildUi()
@@ -147,9 +314,18 @@ namespace rme::ui::dialogs {
             return b;
         };
 
-        m_addBtn = makeTool(ICON_PLUS, "Add a new client version");
+        m_addBtn = new wxButton(m_clientsBox, wxID_ANY, wxEmptyString, wxDefaultPosition, FromDIP(wxSize(32, 28)), wxBU_NOTEXT);
+        m_addBtn->SetMinSize(FromDIP(wxSize(32, 28)));
+        m_addBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_PLUS, Theme::Get(Theme::Role::TextOnAccent)));
+        ApplyThemeButtonStyle(m_addBtn, Theme::Role::PrimaryButton, Theme::Role::TextOnAccent);
+        m_addBtn->SetToolTip("Add a new client version");
+        m_addBtn->SetCursor(wxCursor(wxCURSOR_HAND));
         m_dupBtn = makeTool(ICON_COPY, "Duplicate selected client version");
         m_delBtn = makeTool(ICON_TRASH_CAN, "Delete selected client version");
+        if (m_toolbarHighlight) {
+            m_toolbarHighlight->RegisterDefaultBase(m_addBtn, Theme::Role::PrimaryButton, HighlightStyle::AccentPulse);
+            m_toolbarHighlight->SetState(m_addBtn, FieldVisualState::GuidedPulsing);
+        }
 
         tools->Add(m_addBtn, wxSizerFlags().Border(wxRIGHT, FromDIP(6)));
         tools->Add(m_dupBtn, wxSizerFlags().Border(wxRIGHT, FromDIP(6)));
@@ -161,11 +337,23 @@ namespace rme::ui::dialogs {
         m_table->SetMinSize(wxSize(FromDIP(370), -1));
         m_table->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         m_table->SetForegroundColour(Theme::Get(Theme::Role::Text));
-        m_table->AppendTextColumn("#", wxDATAVIEW_CELL_INERT, FromDIP(32), wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
-        m_table->AppendTextColumn("Name", wxDATAVIEW_CELL_INERT, FromDIP(150), wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
-        m_table->AppendTextColumn("Ver", wxDATAVIEW_CELL_INERT, FromDIP(52), wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
-        m_table->AppendTextColumn("Type", wxDATAVIEW_CELL_INERT, FromDIP(52), wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
-        m_table->AppendToggleColumn("Default", wxDATAVIEW_CELL_ACTIVATABLE, FromDIP(62), wxALIGN_CENTER, 0);
+        m_table->SetAlternateRowColour(Theme::Get(Theme::Role::Background));
+        const wxObjectDataPtr<ClientTableStore> tableStore(new ClientTableStore());
+        m_tableStore = tableStore.get();
+        m_table->AssociateModel(tableStore.get());
+        auto appendCustomTextCol = [this](const wxString& title, int widthDip, wxAlignment align, int flags) {
+            auto* col = new wxDataViewColumn(
+                title, new ClientTextCellRenderer(align), m_table->GetColumnCount(), FromDIP(widthDip), align, flags
+            );
+            m_table->AppendColumn(col);
+        };
+        appendCustomTextCol("#", 32, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
+        appendCustomTextCol("Name", 150, wxALIGN_LEFT, wxDATAVIEW_COL_RESIZABLE);
+        appendCustomTextCol("Ver", 52, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
+        appendCustomTextCol("Type", 52, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE);
+        m_table->AppendColumn(
+            new wxDataViewColumn("Default", new ClientToggleCellRenderer(), m_table->GetColumnCount(), FromDIP(62), wxALIGN_CENTER, 0)
+        );
         leftCol->Add(m_table, wxSizerFlags(1).Expand());
 
         clientsBoxSizer->Add(leftCol, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(8)));
@@ -227,7 +415,12 @@ namespace rme::ui::dialogs {
         });
         mid->Add(m_detailPanel, wxSizerFlags(1).Expand());
 
-        root->Add(mid, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(10)));
+        root->Add(mid, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT | wxTOP, FromDIP(10)));
+
+        m_footerDivider = new wxPanel(this, wxID_ANY);
+        m_footerDivider->SetMinSize(wxSize(-1, FromDIP(1)));
+        m_footerDivider->SetBackgroundColour(Theme::Get(Theme::Role::Border));
+        root->Add(m_footerDivider, wxSizerFlags().Expand().Border(wxALL, FromDIP(10)));
 
         // Footer
         auto* footer = new wxBoxSizer(wxHORIZONTAL);
@@ -258,6 +451,15 @@ namespace rme::ui::dialogs {
 
         root->Add(footer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10)));
         SetSizer(root);
+
+        if (auto* detailSizer = m_detailPanel ? m_detailPanel->GetSizer() : nullptr) {
+            const int detailH = detailSizer->CalcMin().GetHeight();
+            const int dividerH = m_footerDivider->GetMinSize().GetHeight();
+            const int footerH = footer->CalcMin().GetHeight();
+            const int targetClientHeight = detailH + dividerH + footerH + FromDIP(10) * 4;
+            SetClientSize(wxSize(FromDIP(1040), targetClientHeight));
+        }
+        Layout();
 
         m_table->Bind(wxEVT_SIZE, [this](wxSizeEvent& e) {
             ResizeTableColumns();
@@ -359,7 +561,11 @@ namespace rme::ui::dialogs {
 
         if (m_visibleIndices.empty()) {
             m_currentDraftId = 0;
+            if (m_tableStore) {
+                m_tableStore->SetActiveDraftIndex(std::nullopt);
+            }
             m_detailPanel->ClearForm();
+            m_table->Refresh();
             m_ignoreTableSelection = false;
             return;
         }
@@ -391,6 +597,10 @@ namespace rme::ui::dialogs {
     void ClientConfigDialog::SelectDraftIndex(size_t draftIndex)
     {
         if (draftIndex >= m_drafts.size()) {
+            if (m_tableStore) {
+                m_tableStore->SetActiveDraftIndex(std::nullopt);
+                m_table->Refresh();
+            }
             m_detailPanel->ClearForm();
             return;
         }
@@ -403,6 +613,10 @@ namespace rme::ui::dialogs {
         }
         auto& target = m_drafts[draftIndex];
         m_currentDraftId = target.draftId;
+        if (m_tableStore) {
+            m_tableStore->SetActiveDraftIndex(draftIndex);
+            m_table->Refresh();
+        }
         if (target.isNewWorkflow) {
             m_detailPanel->PrepareForNewClient(&target);
         } else {
@@ -558,8 +772,15 @@ namespace rme::ui::dialogs {
             m_clientsBox->Refresh();
         }
         if (m_addBtn) {
-            m_addBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_PLUS, textCol));
-            ApplyThemeButtonStyle(m_addBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
+            m_addBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_PLUS, onAccentCol));
+            ApplyThemeButtonStyle(m_addBtn, Theme::Role::PrimaryButton, Theme::Role::TextOnAccent);
+        }
+        if (m_toolbarHighlight) {
+            m_toolbarHighlight->RefreshTheme();
+        }
+        if (m_footerDivider) {
+            m_footerDivider->SetBackgroundColour(Theme::Get(Theme::Role::Border));
+            m_footerDivider->Refresh();
         }
         if (m_dupBtn) {
             m_dupBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_COPY, textCol));
@@ -572,6 +793,7 @@ namespace rme::ui::dialogs {
         if (m_table) {
             m_table->SetBackgroundColour(Theme::Get(Theme::Role::Background));
             m_table->SetForegroundColour(textCol);
+            m_table->SetAlternateRowColour(Theme::Get(Theme::Role::Background));
             m_table->Refresh();
         }
         if (m_detailPanel) {

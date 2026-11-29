@@ -3,10 +3,10 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <ranges>
 
 #include "ui/controls/themed_button.h"
+#include "ui/theme_contrast.h"
 
 namespace rme::ui::controls {
 
@@ -14,11 +14,15 @@ namespace rme::ui::controls {
 
         wxColour BlendColours(const wxColour& base, const wxColour& overlay, double ratio)
         {
-            const double r = std::clamp(ratio, 0.0, 1.0);
-            const auto ch = [r](unsigned char a, unsigned char b) -> unsigned char {
-                return static_cast<unsigned char>(std::lround(static_cast<double>(a) * (1.0 - r) + static_cast<double>(b) * r));
-            };
-            return wxColour(ch(base.Red(), overlay.Red()), ch(base.Green(), overlay.Green()), ch(base.Blue(), overlay.Blue()));
+            const ThemeRgb blended = BlendThemeRgb(ToThemeRgb(base), ToThemeRgb(overlay), ratio);
+            return wxColour(blended.r, blended.g, blended.b);
+        }
+
+        wxColour BrighterAccentTarget()
+        {
+            const wxColour accent = Theme::Get(Theme::Role::Accent);
+            const wxColour hover = Theme::Get(Theme::Role::AccentHover);
+            return (ComputeRelativeLuminance(ToThemeRgb(hover)) >= ComputeRelativeLuminance(ToThemeRgb(accent))) ? hover : accent;
         }
 
     } // namespace
@@ -72,7 +76,7 @@ namespace rme::ui::controls {
         }
         it->second.widget = widget;
         it->second.state = state;
-        ApplyVisual(it->second, 0.32);
+        ApplyVisual(it->second, 0.88);
         UpdateTimer();
     }
 
@@ -110,7 +114,7 @@ namespace rme::ui::controls {
     void FieldHighlightController::RefreshTheme()
     {
         PruneExpired();
-        const double wave = 0.20 + 0.22 * (0.5 + 0.5 * std::sin(m_pulseStep * 3.14159 / 18.0));
+        const double wave = ComputeNormalizedPulseWave(m_pulseStep);
         for (auto& entry : m_entries | std::views::values) {
             if (entry.widget) {
                 ApplyVisual(entry, wave);
@@ -123,7 +127,7 @@ namespace rme::ui::controls {
         std::erase_if(m_entries, [](const auto& pair) { return !pair.second.widget; });
     }
 
-    void FieldHighlightController::ApplyVisual(Entry& entry, double pulseRatio)
+    void FieldHighlightController::ApplyVisual(Entry& entry, double normalizedWave)
     {
         wxWindow* win = entry.widget.get();
         if (!win) {
@@ -131,6 +135,7 @@ namespace rme::ui::controls {
         }
 
         const wxColour baseBg = Theme::Get(entry.baseRole);
+        const double pulseRatio = ComputeFieldPulseRatio(normalizedWave);
 
         if (entry.style == HighlightStyle::StaticLabelText) {
             const wxColour hostBg = win->GetParent() ? win->GetParent()->GetBackgroundColour() : baseBg;
@@ -178,6 +183,27 @@ namespace rme::ui::controls {
                 win->SetBackgroundColour(frameBg);
                 win->Refresh();
             }
+            return;
+        }
+
+        if (entry.style == HighlightStyle::AccentPulse) {
+            wxColour targetBg = baseBg;
+            switch (entry.state) {
+                case rme::app::client_config::FieldVisualState::GuidedPulsing:
+                case rme::app::client_config::FieldVisualState::UnsavedPulsing:
+                    targetBg = BlendColours(baseBg, BrighterAccentTarget(), ComputeAccentButtonPulseRatio(normalizedWave));
+                    break;
+                case rme::app::client_config::FieldVisualState::SavedGreen:
+                    targetBg = BlendColours(baseBg, Theme::Get(Theme::Role::Success), 0.40);
+                    break;
+                case rme::app::client_config::FieldVisualState::None:
+                default:
+                    targetBg = baseBg;
+                    break;
+            }
+            win->SetBackgroundColour(targetBg);
+            win->SetForegroundColour(Theme::Get(Theme::Role::TextOnAccent));
+            win->Refresh();
             return;
         }
 
@@ -234,12 +260,12 @@ namespace rme::ui::controls {
     {
         PruneExpired();
         m_pulseStep = (m_pulseStep + 1) % 360;
-        const double ratio = 0.16 + 0.18 * (0.5 + 0.5 * std::sin(m_pulseStep * 3.14159 / 16.0));
+        const double wave = ComputeNormalizedPulseWave(m_pulseStep);
         for (auto& [w, entry] : m_entries) {
             if (entry.widget && entry.style != HighlightStyle::StaticLabelText
                 && (entry.state == rme::app::client_config::FieldVisualState::UnsavedPulsing
                     || entry.state == rme::app::client_config::FieldVisualState::GuidedPulsing)) {
-                ApplyVisual(entry, ratio);
+                ApplyVisual(entry, wave);
             }
         }
     }

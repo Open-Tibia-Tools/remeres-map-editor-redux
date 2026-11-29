@@ -13,6 +13,7 @@
 #include "app/client_config/client_asset_resolver.h"
 #include "app/client_version.h"
 #include "app/definitions.h"
+#include "ui/controls/choice_wheel_guard.h"
 #include "ui/controls/field_highlight_controller.h"
 #include "ui/controls/path_picker_row.h"
 #include "ui/controls/section_box.h"
@@ -94,7 +95,7 @@ namespace rme::ui::dialogs {
         const auto clientDirHint = [this]() -> wxString { return m_clientPathRow ? m_clientPathRow->GetPath() : wxString(); };
 
         // Section 1: Identity
-        m_identitySec = std::make_unique<SectionBox>(this, "Identity", 125);
+        m_identitySec = std::make_unique<SectionBox>(this, "Identity", 125, SectionBox::LabelAlign::Left);
         auto* idHost = m_identitySec->Host();
 
         m_sourceSeg = new SegmentedControl(idHost);
@@ -104,7 +105,11 @@ namespace rme::ui::dialogs {
         m_sourceSeg->AddItem("PROTO", true);
         m_sourceSeg->SetCurrentIndex(0, false);
         m_highlight->RegisterDefaultBase(m_sourceSeg, Theme::Role::Surface, HighlightStyle::StaticLabelText);
-        m_identitySec->AddFormRow("Item Data Source:", m_sourceSeg, false);
+        m_identitySec->AddFormRow(
+            "Item Data Source:", m_sourceSeg, false,
+            "Select item definitions format: OTB (Tibia.dat/.spr + items.otb), SRV (items.otb/.xml server-only), DAT (.dat/.spr only), or "
+            "PROTO (Tibia 11+ catalog/appearances)."
+        );
 
         auto* verRow = new wxBoxSizer(wxHORIZONTAL);
         m_versionHighlightFrame = new wxPanel(idHost, wxID_ANY);
@@ -113,6 +118,8 @@ namespace rme::ui::dialogs {
         m_versionChoice->SetMinSize(FromDIP(wxSize(185, 28)));
         m_versionChoice->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         m_versionChoice->SetForegroundColour(Theme::Get(Theme::Role::Text));
+        m_versionChoice->SetToolTip("Tibia client version template controlling .dat/.spr parser layout and protocol compatibility.");
+        DisableMouseWheelOnDropdown(m_versionChoice);
         auto* verFrameSizer = new wxBoxSizer(wxVERTICAL);
         verFrameSizer->Add(m_versionChoice, wxSizerFlags(1).Expand().Border(wxALL, FromDIP(2)));
         m_versionHighlightFrame->SetSizer(verFrameSizer);
@@ -123,61 +130,80 @@ namespace rme::ui::dialogs {
         m_parserLabel->SetFont(Theme::GetFont(9, true));
         m_parserLabel->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
         m_parserLabel->SetBackgroundColour(idHost->GetBackgroundColour());
+        m_parserLabel->SetToolTip("Asset parser family detected for the selected Client Version.");
         verRow->Add(m_parserLabel, wxSizerFlags().CenterVertical());
         verRow->AddStretchSpacer();
-        m_identitySec->AddFormSizerRow("Client Version:", verRow, true);
+        m_identitySec->AddFormSizerRow(
+            "Client Version:", verRow, true, "Tibia client version template controlling .dat/.spr parser layout and protocol compatibility."
+        );
 
         m_nameEdit = new wxTextCtrl(idHost, wxID_ANY);
         m_nameEdit->SetMinSize(wxSize(-1, FromDIP(28)));
         m_nameEdit->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         m_nameEdit->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_highlight->RegisterDefaultBase(m_nameEdit);
-        m_identitySec->AddFormRow("Name:", m_nameEdit, true);
+        m_identitySec->AddFormRow("Name:", m_nameEdit, true, "Display name for this client profile in version menus and map properties.");
 
         m_descEdit = new wxTextCtrl(idHost, wxID_ANY);
         m_descEdit->SetMinSize(wxSize(-1, FromDIP(28)));
         m_descEdit->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         m_descEdit->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_highlight->RegisterDefaultBase(m_descEdit);
-        m_identitySec->AddFormRow("Description:", m_descEdit, true);
+        m_identitySec->AddFormRow(
+            "Description:", m_descEdit, true, "Optional notes describing this client profile or custom server setup."
+        );
 
         root->Add(m_identitySec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
 
         // Section 2: Files & Paths
-        m_filesSec = std::make_unique<SectionBox>(this, "Files & Paths", 125);
+        m_filesSec = std::make_unique<SectionBox>(this, "Files & Paths", 125, SectionBox::LabelAlign::Left);
         auto* filesHost = m_filesSec->Host();
 
         m_clientPathRow = new PathPickerRow(filesHost, true);
         m_highlight->RegisterDefaultBase(m_clientPathRow->TextCtrl());
         m_highlight->RegisterDefaultBase(m_clientPathRow->BrowseButton(), Theme::Role::SecondaryButton);
-        m_filesSec->AddFormRow("Client Path:", m_clientPathRow, true);
+        m_filesSec->AddFormRow(
+            "Client Path:", m_clientPathRow, true,
+            "Root folder of your Tibia client; selecting a folder automatically scans for .dat, .spr, .otb, signatures, and flags."
+        );
 
         m_dataDirRow = new PathPickerRow(filesHost, true);
         m_dataDirRow->SetFallbackDirHint(clientDirHint);
         m_highlight->RegisterDefaultBase(m_dataDirRow->TextCtrl());
-        m_filesSec->AddFormRow("Data Directory:", m_dataDirRow, true);
+        m_filesSec->AddFormRow(
+            "Data Directory:", m_dataDirRow, true,
+            "Relative or full RME brush/materials directory under data/ used for this client version (e.g. data/760)."
+        );
 
         m_metadataFileRow = new PathPickerRow(filesHost, false, "Metadata files (*.dat)|*.dat|All files (*.*)|*.*");
         m_metadataFileRow->SetFallbackDirHint(clientDirHint);
         m_highlight->RegisterDefaultBase(m_metadataFileRow->TextCtrl());
-        m_filesSec->AddFormRow("Metadata File:", m_metadataFileRow, true);
+        m_filesSec->AddFormRow(
+            "Metadata File:", m_metadataFileRow, true,
+            "Path to client Tibia.dat metadata file (or appearances.dat directory/file for PROTO clients)."
+        );
 
         m_spritesFileRow = new PathPickerRow(filesHost, false, "Sprites / Catalog (*.spr;*.json)|*.spr;*.json|All files (*.*)|*.*");
         m_spritesFileRow->SetFallbackDirHint(clientDirHint);
         m_highlight->RegisterDefaultBase(m_spritesFileRow->TextCtrl());
-        m_filesSec->AddFormRow("Sprites File:", m_spritesFileRow, true);
+        m_filesSec->AddFormRow(
+            "Sprites File:", m_spritesFileRow, true,
+            "Path to client Tibia.spr sprite archive (or catalog-content.json for Tibia 11+ PROTO assets)."
+        );
 
         m_itemsDbRow = new PathPickerRow(filesHost, false, "Items database (*.otb)|*.otb|All files (*.*)|*.*");
         m_itemsDbRow->SetFallbackDirHint(clientDirHint);
         m_highlight->RegisterDefaultBase(m_itemsDbRow->TextCtrl());
-        m_filesSec->AddFormRow("Items Database:", m_itemsDbRow, true);
+        m_filesSec->AddFormRow(
+            "Items Database:", m_itemsDbRow, true, "Path to server items.otb mapping file linking server item IDs to client sprite IDs."
+        );
 
         root->Add(m_filesSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
 
         // Section 3 & 4: Compatibility + Signatures side-by-side
         m_pairRowSizer = new wxBoxSizer(wxHORIZONTAL);
 
-        m_compatSec = std::make_unique<SectionBox>(this, "Compatibility", 76);
+        m_compatSec = std::make_unique<SectionBox>(this, "Compatibility", 104, SectionBox::LabelAlign::Left);
         auto* compatHost = m_compatSec->Host();
         auto makeSmallField = [this](wxWindow* host, int widthDip) {
             auto* ctrl = new wxTextCtrl(host, wxID_ANY);
@@ -190,37 +216,49 @@ namespace rme::ui::dialogs {
         m_otbIdEdit = makeSmallField(compatHost, 110);
         m_otbMajorEdit = makeSmallField(compatHost, 110);
         m_otbmEdit = makeSmallField(compatHost, 110);
-        m_compatSec->AddFormRow("OTB ID:", m_otbIdEdit, false);
-        m_compatSec->AddFormRow("Major:", m_otbMajorEdit, false);
-        m_compatSec->AddFormRow("OTBM:", m_otbmEdit, false);
+        m_compatSec->AddFormRow(
+            "OTB ID:", m_otbIdEdit, true, "Expected items.otb client version identifier (e.g. Client ID field inside OTB)."
+        );
+        m_compatSec->AddFormRow("Major:", m_otbMajorEdit, true, "Expected items.otb major format version number.");
+        m_compatSec->AddFormRow("OTBM:", m_otbmEdit, true, "Comma-separated supported OTBM map versions (e.g. 1 or 1, 2, 3, 4).");
         m_pairRowSizer->Add(m_compatSec->Sizer(), wxSizerFlags(1).Expand().Border(wxRIGHT, FromDIP(8)));
 
-        m_sigsSec = std::make_unique<SectionBox>(this, "Signatures", 104);
+        m_sigsSec = std::make_unique<SectionBox>(this, "Signatures", 104, SectionBox::LabelAlign::Left);
         auto* sigsHost = m_sigsSec->Host();
         m_datSigEdit = makeSmallField(sigsHost, 110);
         m_sprSigEdit = makeSmallField(sigsHost, 110);
-        m_sigsSec->AddFormRow("DAT Signature:", m_datSigEdit, false);
-        m_sigsSec->AddFormRow("SPR Signature:", m_sprSigEdit, false);
+        m_sigsSec->AddFormRow(
+            "DAT Signature:", m_datSigEdit, true, "Expected 32-bit hexadecimal signature of Tibia.dat for asset verification."
+        );
+        m_sigsSec->AddFormRow(
+            "SPR Signature:", m_sprSigEdit, true, "Expected 32-bit hexadecimal signature of Tibia.spr for asset verification."
+        );
         m_pairRowSizer->Add(m_sigsSec->Sizer(), wxSizerFlags(1).Expand());
 
         root->Add(m_pairRowSizer, wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
 
         // Section 5: Features
-        m_featsSec = std::make_unique<SectionBox>(this, "Features", 125);
+        m_featsSec = std::make_unique<SectionBox>(this, "Features", 125, SectionBox::LabelAlign::Left);
         auto* featsHost = m_featsSec->Host();
-        auto makeCheck = [this](wxWindow* host, const wxString& label) {
+        auto makeCheck = [this](wxWindow* host, const wxString& label, const wxString& tooltip) {
             auto* chk = new wxCheckBox(host, wxID_ANY, wxEmptyString);
             chk->SetLabelText(label);
             chk->SetMinSize(wxSize(-1, FromDIP(22)));
             chk->SetForegroundColour(Theme::Get(Theme::Role::Text));
             chk->SetBackgroundColour(host->GetBackgroundColour());
+            if (!tooltip.IsEmpty()) {
+                chk->SetToolTip(tooltip);
+            }
             m_highlight->RegisterDefaultBase(chk, Theme::Role::Surface, HighlightStyle::StaticLabelText);
             return chk;
         };
-        m_transparencyChk = makeCheck(featsHost, "Transparency");
-        m_extendedChk = makeCheck(featsHost, "Extended");
-        m_frameDurationsChk = makeCheck(featsHost, "Frame Durations");
-        m_frameGroupsChk = makeCheck(featsHost, "Frame Groups");
+        m_transparencyChk = makeCheck(featsHost, "Transparency", "Enable full alpha-channel sprite transparency in Tibia.spr.");
+        m_extendedChk = makeCheck(featsHost, "Extended", "Use 32-bit sprite IDs in .dat/.spr instead of legacy 16-bit IDs.");
+        m_frameDurationsChk
+            = makeCheck(featsHost, "Frame Durations", "Read per-frame animation duration tables from Tibia.dat (clients 10.50+).");
+        m_frameGroupsChk = makeCheck(
+            featsHost, "Frame Groups", "Support separate Idle and Walking animation frame groups for outfits (clients 10.57+)."
+        );
 
         auto* featGrid = new wxFlexGridSizer(2, FromDIP(8), FromDIP(48));
         featGrid->Add(m_transparencyChk, wxSizerFlags().Align(wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL));
@@ -232,12 +270,14 @@ namespace rme::ui::dialogs {
         root->Add(m_featsSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(8)));
 
         // Section 6: Default Client
-        m_defaultSec = std::make_unique<SectionBox>(this, "Default Client", 125);
+        m_defaultSec = std::make_unique<SectionBox>(this, "Default Client", 125, SectionBox::LabelAlign::Left);
         auto* defaultHost = m_defaultSec->Host();
-        m_setDefaultChk = makeCheck(defaultHost, "Set this client as default");
+        m_setDefaultChk = makeCheck(
+            defaultHost, "Set this client as default", "Use this client profile by default when creating new maps or starting the editor."
+        );
         m_defaultSec->AddFullRow(m_setDefaultChk, 2);
 
-        root->Add(m_defaultSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)).Border(wxBOTTOM, FromDIP(6)));
+        root->Add(m_defaultSec->Sizer(), wxSizerFlags().Expand().Border(wxRIGHT, FromDIP(4)));
 
         SetSizer(root);
         FitInside();

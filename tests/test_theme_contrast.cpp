@@ -60,3 +60,38 @@ TEST_CASE("PickAccessibleForeground keeps high-contrast Warning on Dark and fall
     REQUIRE(light_warn.b == 0);
     REQUIRE(ComputeWcagContrastRatio(ThemeRgb {240, 240, 240}, light_warn) >= 4.5);
 }
+
+TEST_CASE("BlendThemeRgb and pulse ratio helpers stay bounded and vivid", "[theme_contrast]")
+{
+    constexpr ThemeRgb primary {53, 108, 178};
+    constexpr ThemeRgb bright_accent {0, 150, 255};
+
+    const ThemeRgb at_zero = BlendThemeRgb(primary, bright_accent, -0.5);
+    REQUIRE(at_zero.r == primary.r);
+    REQUIRE(at_zero.g == primary.g);
+    REQUIRE(at_zero.b == primary.b);
+
+    const ThemeRgb at_one = BlendThemeRgb(primary, bright_accent, 1.5);
+    REQUIRE(at_one.r == bright_accent.r);
+    REQUIRE(at_one.g == bright_accent.g);
+    REQUIRE(at_one.b == bright_accent.b);
+
+    const ThemeRgb midpoint = BlendThemeRgb(ThemeRgb {0, 100, 200}, ThemeRgb {100, 200, 250}, 0.5);
+    REQUIRE(midpoint.r == 50);
+    REQUIRE(midpoint.g == 150);
+    REQUIRE(midpoint.b == 225);
+
+    for (int step = -16; step < 64; ++step) {
+        const double wave = ComputeNormalizedPulseWave(step);
+        REQUIRE(wave >= 0.0);
+        REQUIRE(wave <= 1.0);
+
+        const double field_ratio = ComputeFieldPulseRatio(wave);
+        REQUIRE(field_ratio >= 0.16);
+        REQUIRE(field_ratio <= 0.34);
+
+        const double btn_ratio = ComputeAccentButtonPulseRatio(wave);
+        REQUIRE(btn_ratio >= 0.0);
+        REQUIRE(btn_ratio <= 1.0);
+    }
+}

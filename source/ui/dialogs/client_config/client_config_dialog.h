@@ -2,28 +2,32 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include <wx/button.h>
 #include <wx/dataview.h>
 #include <wx/dialog.h>
+#include <wx/panel.h>
 #include <wx/statbox.h>
 
 #include "app/client_config/client_config_types.h"
 
 namespace rme::ui::controls {
+    class FieldHighlightController;
     class StatusBadge;
 } // namespace rme::ui::controls
 
 namespace rme::ui::dialogs {
 
     class ClientDetailPanel;
+    class ClientTableStore;
 
     /// Standalone Qt6-parity Client Configuration dialog operating on isolated ClientConfigDrafts.
     class ClientConfigDialog : public wxDialog {
     public:
         explicit ClientConfigDialog(wxWindow* parent);
-        ~ClientConfigDialog() override = default;
+        ~ClientConfigDialog() override;
 
         void RefreshTheme();
 
@@ -58,9 +62,12 @@ namespace rme::ui::dialogs {
         wxButton* m_dupBtn = nullptr;
         wxButton* m_delBtn = nullptr;
         wxDataViewListCtrl* m_table = nullptr;
+        ClientTableStore* m_tableStore = nullptr;
 
         ClientDetailPanel* m_detailPanel = nullptr;
 
+        std::unique_ptr<rme::ui::controls::FieldHighlightController> m_toolbarHighlight;
+        wxPanel* m_footerDivider = nullptr;
         rme::ui::controls::StatusBadge* m_statusBadge = nullptr;
         wxButton* m_applyBtn = nullptr;
         wxButton* m_saveBtn = nullptr;

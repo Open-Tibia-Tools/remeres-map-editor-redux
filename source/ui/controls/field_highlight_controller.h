@@ -17,6 +17,7 @@ namespace rme::ui::controls {
         BackgroundTint, ///< Smoothly pulses control background (ideal for wxTextCtrl, buttons).
         BorderFrame, ///< Smoothly pulses a thin wrapper wxPanel frame around native controls (e.g. wxChoice).
         StaticLabelText, ///< Non-animated foreground label accent only (prevents native wxCheckBox flicker).
+        AccentPulse, ///< Vivid bright-blue CTA button pulse between PrimaryButton and brighter Accent/AccentHover.
     };
 
     /// Manages pulsing accent highlights (unsaved/guided) and saved green highlights on wxWidgets inputs.
@@ -44,7 +45,7 @@ namespace rme::ui::controls {
 
         void UpdateTimer();
         void PruneExpired();
-        void ApplyVisual(Entry& entry, double pulseRatio);
+        void ApplyVisual(Entry& entry, double normalizedWave);
         void OnTimer(wxTimerEvent& event);
 
         wxTimer m_timer;
