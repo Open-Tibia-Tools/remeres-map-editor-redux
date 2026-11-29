@@ -308,4 +308,8 @@ TEST_CASE("bands split the width and share border columns", "[selection][floor_s
 	REQUIRE(single.size() == 1);
 	REQUIRE(single.front().start_x == 0);
 	REQUIRE(single.front().end_x == 0);
+
+    REQUIRE(ResolveSelectionWorkerCount(0u) == 1);
+    REQUIRE(ResolveSelectionWorkerCount(4u) == 4);
+    REQUIRE(ResolveSelectionWorkerCount(32u) == 8);
 }
