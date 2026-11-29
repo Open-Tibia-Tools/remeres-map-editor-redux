@@ -12,6 +12,14 @@
 #include "editor/editor.h"
 #include "editor/action.h"
 #include "editor/action_queue.h"
+#include "ui/theme.h"
+
+namespace {
+	// The item name's border on each side; wrapping subtracts it from the pane width.
+	int ItemInfoBorder() {
+		return Theme::Grid(1);
+	}
+}
 
 ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	CustomPropertyPanel(parent), current_item(nullptr), current_tile(nullptr), current_map(nullptr) {
@@ -21,7 +29,7 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	// Long item names wrap inside the pane instead of widening it; short ones stay on one line.
 	item_info_label = new wxStaticText(this, wxID_ANY, "");
 	item_info_label->SetFont(item_info_label->GetFont().Bold());
-	main_sizer->Add(item_info_label, wxSizerFlags().Expand().Border(wxALL, 5));
+	main_sizer->Add(item_info_label, wxSizerFlags().Expand().Border(wxALL, ItemInfoBorder()));
 	Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
 		event.Skip();
 		if (event.GetSize().GetWidth() != wrapped_width) {
@@ -73,9 +81,12 @@ ItemPropertyPanel::~ItemPropertyPanel() { }
 void ItemPropertyPanel::WrapItemInfo() {
 	// The label's own width never counts toward the pane minimum: it wraps to whatever the pane gives.
 	item_info_label->SetMinSize(wxSize(0, -1));
+	// Wrap() skips a width it already wrapped to; -1 forgets it, so a new item at the same pane
+	// width wraps too.
+	item_info_label->Wrap(-1);
 	item_info_label->SetLabelText(item_info_text);
 	wrapped_width = GetSize().GetWidth();
-	const int width = GetClientSize().GetWidth() - FromDIP(10);
+	const int width = GetClientSize().GetWidth() - 2 * ItemInfoBorder(); // inside the label's borders
 	if (width > 0) {
 		item_info_label->Wrap(width);
 	}

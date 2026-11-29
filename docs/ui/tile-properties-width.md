@@ -5,7 +5,7 @@
 - `source/ui/tile_properties/tile_properties_panel.cpp`: `UpdateMinSize` measures every right-pane section once, while all are still shown, and sets both pane minimums and the panel minimum.
 - `source/ui/tile_properties/container_grid_canvas.cpp`: reports `ContainerGridWidth` as its best size.
 - `source/ui/main_frame.cpp`: the AUI pane takes the panel's minimum and re-reads it on `wxEVT_DPI_CHANGED`.
-- `source/ui/tile_properties/item_property_panel.cpp`: the item name label wraps to the pane width, so it never widens the pane.
+- `source/ui/tile_properties/item_property_panel.cpp`: the item name label wraps to the pane width minus its Theme border, so it never widens the pane. `Wrap(-1)` comes before the new text: `wxStaticText::Wrap` skips a width it already wrapped to.
 - Tests: `tests/test_tile_properties_width.cpp`.
 
 ## 2. When to Use It
