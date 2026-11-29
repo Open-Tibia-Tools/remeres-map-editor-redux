@@ -31,7 +31,7 @@ namespace rme::app::preferences {
         bool autoAssignDoorId = true;
         bool doodadBrushEraseLike = false;
         bool eraserLeaveUnique = true;
-        bool autoCreateSpawn = false;
+        bool autoCreateSpawn = true;
         bool warnDuplicateId = true;
         bool rawLikeSimone = true;
         bool mergeMove = false;

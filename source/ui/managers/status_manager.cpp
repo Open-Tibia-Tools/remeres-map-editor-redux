@@ -20,6 +20,8 @@ void StatusManager::SetStatusText(const wxString& text, int field, int duration_
 		message_text_ = duration_ms > 0 ? text : wxString();
 		if (duration_ms > 0) {
 			message_expiry_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(duration_ms);
+		} else {
+			message_expiry_ = {};
 		}
 	}
 }
