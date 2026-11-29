@@ -87,12 +87,10 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 		});
 	}
 	count_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnCountChange, this);
-	// Typing reaches the control as text first; on MSW the spin event follows only after the commit
-	// handlers ran, so a typed count counts as an edit right away.
+	// Typing reaches the control as text only: on MSW a typed value does not send the spin event,
+	// so it counts as an edit at once and Enter or focus loss writes it (CommitCount).
 	count_spin->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
-		if (IsMulti()) {
-			count_edited = true;
-		}
+		count_edited = true;
 		event.Skip();
 	});
 	count_spin->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
@@ -296,7 +294,7 @@ void ItemPropertyPanel::KeepMixedEmpty(NumberTextCtrl* field) {
 }
 
 void ItemPropertyPanel::CommitCount() {
-	if (!IsMulti() || !count_edited || !AreTargetsLive()) {
+	if (!count_edited) {
 		return;
 	}
 	count_edited = false;
@@ -304,6 +302,13 @@ void ItemPropertyPanel::CommitCount() {
 		return; // cleared, not a number: every place keeps its count
 	}
 	const int value = count_spin->GetValue();
+	if (!IsMulti()) {
+		ApplySingleCount(value);
+		return;
+	}
+	if (!AreTargetsLive()) {
+		return;
+	}
 	const bool changed = InspectorTargets::Apply(*g_gui.GetCurrentEditor(), targets, [value](Item& item) {
 		if (item.getSubtype() == value) {
 			return false;
@@ -430,23 +435,27 @@ void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
 		count_edited = true; // written on Enter or focus loss (CommitCount)
 		return;
 	}
-	if (current_item && current_tile && current_map) {
-		Editor* editor = g_gui.GetCurrentEditor();
-		if (!editor) {
-			return;
-		}
+	// The arrows write at once; this also covers a typed value the control normalized itself.
+	count_edited = false;
+	ApplySingleCount(count_spin->GetValue());
+}
 
-		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
-		int index = current_tile->getIndexOf(current_item);
-		if (index != -1) {
-			Item* new_item = new_tile->getItemAt(index);
-			new_item->setSubtype(count_spin->GetValue());
-
-			std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
-			action->addChange(std::make_unique<Change>(std::move(new_tile)));
-			editor->addAction(std::move(action));
-		}
+void ItemPropertyPanel::ApplySingleCount(int value) {
+	if (!IsCurrentItemLive() || current_item->getSubtype() == value) {
+		return;
 	}
+	Editor* editor = g_gui.GetCurrentEditor();
+	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(current_tile, *current_map);
+	const int index = current_tile->getIndexOf(current_item);
+	if (index == -1) {
+		return;
+	}
+	Item* new_item = new_tile->getItemAt(index);
+	new_item->setSubtype(static_cast<uint16_t>(value));
+
+	std::unique_ptr<Action> action = editor->actionQueue->createAction(ACTION_CHANGE_PROPERTIES);
+	action->addChange(std::make_unique<Change>(std::move(new_tile)));
+	editor->addAction(std::move(action));
 }
 
 void ItemPropertyPanel::OnSplashTypeChange(wxCommandEvent& event) {

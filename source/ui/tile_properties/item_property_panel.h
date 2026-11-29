@@ -58,8 +58,10 @@ protected:
 	// NumberTextCtrl writes its last value into an empty field when it loses focus; a "mixed"
 	// field that was not typed in is emptied again right after.
 	void KeepMixedEmpty(NumberTextCtrl* field);
-	// Several targets: the count is written on Enter or focus loss, not per keystroke.
+	// A typed count is written on Enter or focus loss (one item or every target), not per keystroke.
 	void CommitCount();
+	// One item: writes `value` as its count (no action when it already has it).
+	void ApplySingleCount(int value);
 
 	NumberTextCtrl* action_id_field = nullptr;
 	NumberTextCtrl* unique_id_field = nullptr;
