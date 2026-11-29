@@ -14,6 +14,7 @@
 #include "brushes/brush_utility.h"
 #include "app/settings.h"
 #include "ui/managers/status_manager.h"
+#include "rendering/ui/map_status_updater.h"
 
 // Brushes
 #include "brushes/doodad/doodad_brush.h"
@@ -139,11 +140,13 @@ void DrawingController::HandleClick(const Position& mouse_map_pos, bool shift_do
 						// Explain a rejected placement instead of silently doing nothing.
 						const CreaturePlacement::Result placement = creature_brush->checkPlacement(&editor.map, mouse_map_pos);
 						if (placement != CreaturePlacement::Result::Allowed) {
-							g_status.SetStatusText(CreaturePlacement::Describe(placement));
-							showing_placement_rejection = true;
-						} else if (showing_placement_rejection) {
-							g_status.SetStatusText("");
-							showing_placement_rejection = false;
+							shown_placement_rejection = wxString::FromUTF8(CreaturePlacement::Describe(placement));
+							g_status.SetStatusText(shown_placement_rejection);
+						} else if (!shown_placement_rejection.empty()) {
+							g_status.ClearMessage(shown_placement_rejection);
+							shown_placement_rejection.clear();
+							// Show the hovered tile again now, not only after the next mouse move.
+							MapStatusUpdater::Update(editor, mouse_map_pos.x, mouse_map_pos.y, mouse_map_pos.z);
 						}
 					}
 
