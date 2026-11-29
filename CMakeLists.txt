@@ -354,6 +354,9 @@ rme_add_catch2_test(test_client_mismatch_presentation tests/test_client_mismatch
 rme_add_catch2_test(test_switch_client_preflight tests/test_switch_client_preflight.cpp)
 rme_add_catch2_test(test_blocking_overlay tests/test_blocking_overlay.cpp)
 
+# --- Unit test for the ground border update policy (issue #1108) ---
+rme_add_catch2_test(test_border_update_policy tests/test_border_update_policy.cpp)
+
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 

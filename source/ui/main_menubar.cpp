@@ -20,6 +20,7 @@
 #include "ui/brush_items/brush_items_window.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
+#include "ui/autoborder_debug_window.h"
 #include "ui/main_menubar.h"
 #include "ui/managers/search_manager.h"
 #include "ui/numbertextctrl.h"
@@ -615,6 +616,10 @@ void MainMenuBar::OnTilePropertiesWindow(wxCommandEvent& event) {
 		}
 		g_gui.aui_manager->Update();
 	}
+}
+
+void MainMenuBar::OnAutoborderDebugWindow(wxCommandEvent& WXUNUSED(event)) {
+	AutoborderDebugWindow::Toggle(frame);
 }
 
 

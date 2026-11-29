@@ -40,6 +40,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/brushes/doodad/doodad_brush_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/doodad/doodad_brush_types.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/auto_border.h
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/border_update_policy.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_border_calculator.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush_loader.h
@@ -457,6 +458,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_list_box.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_types.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/map_statistics_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/autoborder_debug_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/live_dialogs.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/autoborder_ui_state.h
@@ -897,6 +899,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_info_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_list_box.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/map_statistics_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/autoborder_debug_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/live_dialogs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/common.cpp
