@@ -125,6 +125,10 @@ void KeyboardHandler::OnKeyDown(MapCanvas* canvas, wxKeyEvent& event) {
 			break;
 		}
 		case WXK_ESCAPE: {
+			// An active ruler takes Esc first: it turns off and nothing else is cleared.
+			if (canvas->CancelRuler()) {
+				break;
+			}
 			if (g_gui.GetCurrentBrush() && g_gui.GetCurrentBrush()->is<TownTempleBrush>()) {
 				auto* temple_brush = g_gui.GetCurrentBrush()->as<TownTempleBrush>();
 				if (temple_brush && temple_brush->hasPlacementCallback()) {

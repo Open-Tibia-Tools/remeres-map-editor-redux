@@ -156,6 +156,7 @@ namespace MenuBar {
 		SELECT_HOUSE,
 		SELECT_WAYPOINT,
 		TAKE_SCREENSHOT,
+		RULER,
 		LIVE_START,
 		LIVE_JOIN,
 		LIVE_CLOSE,
@@ -309,6 +310,7 @@ public:
 	void OnZoomNormal(wxCommandEvent& event);
 
 	void OnTakeScreenshot(wxCommandEvent& event);
+	void OnToggleRuler(wxCommandEvent& event);
 
 	void OnChangeViewSettings(wxCommandEvent& event);
 	void OnChangeFloor(wxCommandEvent& event);
