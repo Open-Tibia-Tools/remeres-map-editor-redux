@@ -34,6 +34,9 @@ namespace {
 
 	constexpr int kIconSize = 32;
 	constexpr int kActionSlotWidth = 22;
+	// Row text: the name in the default Theme font size, the subtitle a step smaller.
+	constexpr float kNamePointSize = 9.0f;
+	constexpr float kSubtitlePointSize = 7.5f;
 
 	NVGcolor ToNvg(const wxColour& colour, int alpha = 255) {
 		return nvgRGBA(colour.Red(), colour.Green(), colour.Blue(), static_cast<unsigned char>(alpha));
@@ -133,6 +136,12 @@ public:
 		on_row_action = std::move(cb);
 	}
 	// Runs before a click or key changes anything, so a form can commit what was typed first.
+	// Lets pending edits in the form below commit before the list changes its selection.
+	void NotifyBeforeInput() {
+		if (on_before_input) {
+			on_before_input();
+		}
+	}
 	void SetOnBeforeInput(std::function<void()> cb) {
 		on_before_input = std::move(cb);
 	}
@@ -317,28 +326,30 @@ void TilePropertiesListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_
 
 	const float slot = static_cast<float>(FromDIP(kActionSlotWidth));
 	const float actions_left = static_cast<float>(rect.GetRight()) - slot * TileInspector::kRowActionSlots;
-	const float text_left = static_cast<float>(rect.x + kIconSize + 8);
-	float text_right = actions_left - 4.0f;
+	const float text_left = static_cast<float>(rect.x + kIconSize + Theme::Grid(2));
+	float text_right = actions_left - static_cast<float>(Theme::Grid(1));
+	const float name_size = Theme::GetFontPixelSize(kNamePointSize);
+	const float subtitle_size = Theme::GetFontPixelSize(kSubtitlePointSize);
 
 	nvgSave(vg);
 	nvgFontFace(vg, "sans");
 
 	if (!row.count.empty()) {
-		nvgFontSize(vg, 12.0f);
+		nvgFontSize(vg, name_size);
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, ink);
 		nvgText(vg, text_right, rect.y + rect.height / 2.0f, row.count.c_str(), nullptr);
 		float bounds[4] = {};
 		nvgTextBounds(vg, 0, 0, row.count.c_str(), nullptr, bounds);
-		text_right -= (bounds[2] - bounds[0]) + 6.0f;
+		text_right -= (bounds[2] - bounds[0]) + static_cast<float>(Theme::Grid(3)) / 2.0f; // 6 px gap
 	}
 
 	nvgIntersectScissor(vg, text_left, static_cast<float>(rect.y), std::max(0.0f, text_right - text_left), static_cast<float>(rect.height));
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-	nvgFontSize(vg, 12.0f);
+	nvgFontSize(vg, name_size);
 	nvgFillColor(vg, ink);
 	nvgText(vg, text_left, rect.y + rect.height * 0.34f, row.name.c_str(), nullptr);
-	nvgFontSize(vg, 10.0f);
+	nvgFontSize(vg, subtitle_size);
 	nvgFillColor(vg, faint);
 	nvgText(vg, text_left, rect.y + rect.height * 0.72f, row.subtitle.c_str(), nullptr);
 	nvgRestore(vg);
@@ -562,6 +573,8 @@ void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
 	if (item_list->IsAggregate()) {
 		return; // the item menu acts on one item; a kind spans many
 	}
+	// Same as a left click: a typed Action ID or Unique ID is committed before the row changes.
+	item_list->NotifyBeforeInput(); // may rebuild the rows; they are read only after this
 	Editor* editor = g_gui.GetCurrentEditor();
 	if (!editor || !current_tile || current_map != &editor->map) {
 		return;
@@ -646,7 +659,8 @@ void BrowseFieldList::MoveRow(int stack_row, int direction) {
 	}
 	const bool has_ground = current_tile->ground != nullptr;
 	const size_t item_count = current_tile->items.size();
-	const bool allowed = direction < 0 ? TileStackRows::CanMoveUp(stack_row, has_ground, item_count) : TileStackRows::CanMoveDown(stack_row, has_ground, item_count);
+	const bool allowed = direction < 0 ? TileStackRows::CanMoveUp(stack_row, has_ground, item_count)
+									   : TileStackRows::CanMoveDown(stack_row, has_ground, item_count);
 	if (!allowed) {
 		return;
 	}

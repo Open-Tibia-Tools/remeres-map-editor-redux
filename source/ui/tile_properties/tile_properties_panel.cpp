@@ -64,7 +64,9 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	// Clicking the list moves focus only after the click was handled: commit typed ids first,
 	// or switching rows would reload the form and drop them.
 	browse_field_list->SetOnBeforeInputCallback([this]() {
-		const std::initializer_list<ItemPropertyPanel*> forms { item_property_panel, container_property_panel, depot_property_panel, teleport_property_panel, door_property_panel };
+		const std::initializer_list<ItemPropertyPanel*> forms {
+			item_property_panel, container_property_panel, depot_property_panel, teleport_property_panel, door_property_panel
+		};
 		for (ItemPropertyPanel* panel : forms) {
 			if (panel && panel->IsShown()) {
 				panel->CommitPendingEdits();
@@ -321,7 +323,9 @@ void TilePropertiesPanel::ShowAggregate(Editor& editor) {
 	selected_group = -1;
 
 	if (!TileInspector::CanAggregate(tiles.size())) {
-		position_label->SetLabelText(wxstr(std::format("Selection: {} tiles (too many to list, up to {})", tiles.size(), TileInspector::kMaxAggregateTiles)));
+		const std::string text
+			= std::format("Selection: {} tiles (too many to list, up to {})", tiles.size(), TileInspector::kMaxAggregateTiles);
+		position_label->SetLabelText(wxstr(text));
 		map_flags_panel->SetTiles({}, nullptr);
 		browse_field_list->ShowAggregate({});
 		placeholder_text->SetLabelText("Select fewer tiles to edit them here");

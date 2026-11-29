@@ -15,7 +15,10 @@
 
 bool PropertyValidator::validateItemProperties(wxWindow* parent, int uid, int aid, int tier) {
 	// Same rules as the Tile Properties inspector (tile_inspector_model.h).
-	for (const std::optional<std::string>& error : { TileInspector::UniqueIdError(uid), TileInspector::ActionIdError(aid), TileInspector::TierError(tier) }) {
+	const std::optional<std::string> errors[] = {
+		TileInspector::UniqueIdError(uid), TileInspector::ActionIdError(aid), TileInspector::TierError(tier)
+	};
+	for (const std::optional<std::string>& error : errors) {
 		if (error) {
 			DialogUtil::PopupDialog(parent, "Error", wxstr(*error), wxOK);
 			return false;

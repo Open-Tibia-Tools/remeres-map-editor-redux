@@ -47,11 +47,13 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	id_error_label = new wxStaticText(action_sizer->GetStaticBox(), wxID_ANY, "");
 	id_error_label->SetForegroundColour(Theme::Get(Theme::Role::Error));
 	id_error_label->SetMinSize(wxSize(-1, id_error_label->GetCharHeight()));
-	action_sizer->Add(id_error_label, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, 5));
+	action_sizer->Add(id_error_label, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(1)));
 	main_sizer->Add(action_sizer, wxSizerFlags().Expand().Border(wxALL, 5));
 
 	count_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Quantity");
-	count_spin = new wxSpinCtrl(count_sizer->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
+	count_spin = new wxSpinCtrl(
+		count_sizer->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER
+	);
 	count_sizer->Add(count_spin, wxSizerFlags().Expand().Border(wxALL, 5));
 	splash_type_choice = new wxChoice(count_sizer->GetStaticBox(), wxID_ANY);
 	count_sizer->Add(splash_type_choice, wxSizerFlags().Expand().Border(wxALL, 5));
@@ -85,6 +87,14 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 		});
 	}
 	count_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnCountChange, this);
+	// Typing reaches the control as text first; on MSW the spin event follows only after the commit
+	// handlers ran, so a typed count counts as an edit right away.
+	count_spin->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+		if (IsMulti()) {
+			count_edited = true;
+		}
+		event.Skip();
+	});
 	count_spin->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
 		event.Skip();
 		CommitCount();
@@ -205,9 +215,10 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 		GetSizer()->Show(text_sizer, false);
 		text_ctrl->Show(false);
 	}
-	// SetIntValue sends wxEVT_TEXT; loading an item is not an edit.
+	// SetIntValue and SetValue send wxEVT_TEXT; loading an item is not an edit.
 	action_id_edited = false;
 	unique_id_edited = false;
+	count_edited = false;
 	Layout();
 	GetParent()->Layout();
 }
@@ -266,8 +277,10 @@ void ItemPropertyPanel::SetTargets(Item* sample, std::vector<InspectorItemTarget
 		GetSizer()->Show(count_sizer, false);
 	}
 
+	// The values above send wxEVT_TEXT (the count one in multi mode too); loading is not an edit.
 	action_id_edited = false;
 	unique_id_edited = false;
+	count_edited = false;
 	Layout();
 	GetParent()->Layout();
 }
@@ -287,6 +300,9 @@ void ItemPropertyPanel::CommitCount() {
 		return;
 	}
 	count_edited = false;
+	if (count_spin->GetTextValue().Trim().Trim(false).empty()) {
+		return; // cleared, not a number: every place keeps its count
+	}
 	const int value = count_spin->GetValue();
 	const bool changed = InspectorTargets::Apply(*g_gui.GetCurrentEditor(), targets, [value](Item& item) {
 		if (item.getSubtype() == value) {
@@ -307,7 +323,8 @@ bool ItemPropertyPanel::AreTargetsLive() const {
 
 bool ItemPropertyPanel::IsCurrentItemLive() const {
 	const Editor* editor = g_gui.GetCurrentEditor();
-	return editor && current_item && current_tile && current_map == &editor->map && editor->map.getTile(current_position) == current_tile && current_tile->getIndexOf(current_item) != -1;
+	return editor && current_item && current_tile && current_map == &editor->map
+		&& editor->map.getTile(current_position) == current_tile && current_tile->getIndexOf(current_item) != -1;
 }
 
 void ItemPropertyPanel::CommitIds() {

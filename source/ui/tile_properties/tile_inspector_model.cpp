@@ -195,7 +195,9 @@ namespace TileInspector {
 		const auto count = [](std::size_t n, std::string_view one, std::string_view many) {
 			return std::format("{} {}", n, n == 1 ? one : many);
 		};
-		return std::format("Selection: {}, {}, {}", count(tiles, "tile", "tiles"), count(items, "item", "items"), count(kinds, "kind", "kinds"));
+		return std::format(
+			"Selection: {}, {}, {}", count(tiles, "tile", "tiles"), count(items, "item", "items"), count(kinds, "kind", "kinds")
+		);
 	}
 
 	int MaxCount(const CountFacts& facts) noexcept {
