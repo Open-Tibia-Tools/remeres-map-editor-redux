@@ -93,6 +93,7 @@ namespace Config {
         USE_UPDATER,
         SAVE_WITH_OTB_MAGIC_NUMBER,
         WAYPOINT_STORAGE_FORMAT,
+        TFS_TILE_ZONES,
 
         USE_LARGE_CONTAINER_ICONS,
         PALETTE_COL_COUNT,

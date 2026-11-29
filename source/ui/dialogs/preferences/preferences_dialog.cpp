@@ -164,9 +164,10 @@ namespace rme::ui::dialogs {
             // Compatibility
             g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
+            g_settings.setInteger(Config::TFS_TILE_ZONES, draft.tfsTileZones);
         }
 
-        constexpr std::array<Config::Key, 40> kSnapshotIntKeys {{
+        constexpr std::array<Config::Key, 41> kSnapshotIntKeys {{
             Config::WELCOME_DIALOG,
             Config::USE_UPDATER,
             Config::ONLY_ONE_INSTANCE,
@@ -207,6 +208,7 @@ namespace rme::ui::dialogs {
             Config::USE_LARGE_CONTAINER_ICONS,
             Config::WAYPOINT_STORAGE_FORMAT,
             Config::SAVE_WITH_OTB_MAGIC_NUMBER,
+            Config::TFS_TILE_ZONES,
         }};
 
         constexpr std::array<Config::Key, 2> kSnapshotFloatKeys {{
@@ -935,6 +937,24 @@ namespace rme::ui::dialogs {
         );
         layout->Add(otbmSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
+        auto* zonesSec = addSection("Zones");
+        m_tfsTileZonesChk = AddCheckBoxRow(
+            zonesSec, "TFS zones in OTBM 1-4 maps",
+            "Read and write tile zones in the TFS-ZONES format (fridaii). Only for servers built with it: other TFS servers cannot "
+            "load such a map."
+        );
+        m_tfsZonesNoticeLbl = new wxStaticText(
+            zonesSec->Host(), wxID_ANY,
+            "OTBM 5 maps (Canary, Crystal Server) always keep zones. For OTBM 1-4 the option applies to maps opened, created or "
+            "converted after the change; zone names are saved to <map>-zones.xml next to the map."
+        );
+        m_tfsZonesNoticeLbl->SetFont(Theme::GetFont(8, false));
+        m_tfsZonesNoticeLbl->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
+        m_tfsZonesNoticeLbl->SetBackgroundColour(zonesSec->Host()->GetBackgroundColour());
+        m_tfsZonesNoticeLbl->Wrap(FromDIP(600));
+        zonesSec->AddFullRow(m_tfsZonesNoticeLbl, 2);
+        layout->Add(zonesSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
+
         scroll->SetSizer(layout);
         scroll->FitInside();
         return scroll;
@@ -999,6 +1019,7 @@ namespace rme::ui::dialogs {
         const int wp = g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT);
         draft.waypointStorageFormat = (wp >= 0 && wp <= 2) ? wp : 0;
         draft.saveWithOtbMagicNumber = g_settings.getBoolean(Config::SAVE_WITH_OTB_MAGIC_NUMBER);
+        draft.tfsTileZones = g_settings.getBoolean(Config::TFS_TILE_ZONES);
 
         m_persistedBaseline = draft;
         PopulateFromDraft(draft);
@@ -1079,6 +1100,7 @@ namespace rme::ui::dialogs {
 
         m_waypointStorageChoice->SetSelection(std::clamp(draft.waypointStorageFormat, 0, 2));
         m_saveOtbMagicChk->SetValue(draft.saveWithOtbMagicNumber);
+        m_tfsTileZonesChk->SetValue(draft.tfsTileZones);
     }
 
     PreferenceDraft PreferencesDialog::ReadDraftFromUi() const
@@ -1142,6 +1164,7 @@ namespace rme::ui::dialogs {
 
         draft.waypointStorageFormat = std::clamp(m_waypointStorageChoice->GetSelection(), 0, 2);
         draft.saveWithOtbMagicNumber = m_saveOtbMagicChk->GetValue();
+        draft.tfsTileZones = m_tfsTileZonesChk->GetValue();
         return draft;
     }
 
@@ -1326,7 +1349,7 @@ namespace rme::ui::dialogs {
             m_copyPosPreviewLbl->SetForegroundColour(Theme::Get(Theme::Role::Accent));
             m_copyPosPreviewLbl->SetBackgroundColour(surf);
         }
-        for (auto* lbl : {m_hardwareSpecsLbl, m_compatNoticeLbl}) {
+        for (auto* lbl : {m_hardwareSpecsLbl, m_compatNoticeLbl, m_tfsZonesNoticeLbl}) {
             if (lbl) {
                 lbl->SetForegroundColour(subtle);
                 lbl->SetBackgroundColour(surf);

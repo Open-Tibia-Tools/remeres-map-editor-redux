@@ -437,6 +437,7 @@ bool Settings::IO(IOMode mode)
 	Bool(ONLY_ONE_INSTANCE, true);
 	Bool(SAVE_WITH_OTB_MAGIC_NUMBER, false);
 	Int(WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::OTBM));
+	Bool(TFS_TILE_ZONES, false);
 	Int(COPY_POSITION_FORMAT, 0);
 	String(RECENT_EDITED_MAP_PATH, "");
 	String(RECENT_EDITED_MAP_POSITION, "");

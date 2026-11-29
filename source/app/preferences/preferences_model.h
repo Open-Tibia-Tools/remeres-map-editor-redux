@@ -65,6 +65,7 @@ namespace rme::app::preferences {
         // Compatibility
         int waypointStorageFormat = 0;
         bool saveWithOtbMagicNumber = false;
+        bool tfsTileZones = false;
     };
 
     [[nodiscard]] int AlphaToOpacityPercent(int alpha) noexcept;

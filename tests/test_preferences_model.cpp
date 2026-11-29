@@ -70,6 +70,7 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.largeContainerIcons == true);
     REQUIRE(defaults.autoCreateSpawn == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
+    REQUIRE(defaults.tfsTileZones == false);
     REQUIRE(defaults.antiAliasing == false);
 }
 
