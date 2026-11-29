@@ -29,8 +29,9 @@ namespace rme::ui::controls {
         m_dot->Bind(wxEVT_PAINT, &StatusBadge::OnBadgePaint, this);
         sizer->Add(m_dot, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
 
-        m_label = new wxStaticText(this, wxID_ANY, wxEmptyString);
+        m_label = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
         m_label->SetFont(Theme::GetFont(9, true));
+        m_label->SetMinSize(wxSize(0, -1));
         m_label->SetForegroundColour(Theme::Get(Theme::Role::Text));
         if (parent) {
             m_label->SetBackgroundColour(parent->GetBackgroundColour());

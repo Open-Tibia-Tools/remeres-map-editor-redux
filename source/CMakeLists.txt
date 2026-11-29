@@ -318,6 +318,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/sortable_list_box.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/modern_button.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/themed_button.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/choice_wheel_guard.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/section_box.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/segmented_control.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/path_picker_row.h
@@ -462,6 +463,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_formatters.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_info_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_list_box.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_map_presentation.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_recent_store.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_types.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_value_fit.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/map_statistics_dialog.h

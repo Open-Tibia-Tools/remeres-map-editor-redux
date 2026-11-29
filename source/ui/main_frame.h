@@ -29,15 +29,19 @@ public:
 	bool LoadMap(FileName name);
 
 	void AddRecentFile(const FileName& file);
+    bool RemoveRecentFile(const wxString& path);
+    std::size_t ClearMissingRecentFiles();
 	void LoadRecentFiles();
 	void SaveRecentFiles();
 	std::vector<wxString> GetRecentFiles();
 
-	MainToolBar* GetAuiToolBar() const {
+    MainToolBar* GetAuiToolBar() const
+    {
 		return tool_bar.get();
 	}
 
-	MainMenuBar* GetMainMenuBar() const {
+    MainMenuBar* GetMainMenuBar() const
+    {
 		return menu_bar.get();
 	}
 

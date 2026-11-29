@@ -36,7 +36,7 @@ AboutWindow::AboutWindow(wxWindow* parent) :
 	wxDialog(parent, wxID_ANY, "About", wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX) {
 	wxString about;
 
-	about << "OTAcademy Map Editor\n";
+    about << __W_RME_APPLICATION_NAME__ << "\n";
 	about << "(based on Remere's Map Editor)\n\n";
 	about << "This program is a map editor for game servers\nthat derivied from OpenTibia project.\n\n";
 	about << "Brought to you by OTAcademy\n\n";

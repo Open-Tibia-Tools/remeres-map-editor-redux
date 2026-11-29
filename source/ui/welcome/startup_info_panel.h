@@ -14,6 +14,7 @@ public:
 	explicit StartupInfoPanel(wxWindow* parent);
 
 	void SetFields(const std::vector<StartupInfoField>& fields);
+    void RefreshTheme();
 
 private:
     struct FieldRow {
@@ -25,6 +26,7 @@ private:
     void UpdateWrapping(bool force = false);
 
     wxBoxSizer* m_content_sizer = nullptr;
+    std::vector<StartupInfoField> m_current_fields;
     std::vector<FieldRow> m_rows;
     std::optional<int> m_last_wrap_width;
 };

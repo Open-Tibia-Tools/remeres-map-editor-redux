@@ -468,6 +468,16 @@ void MainFrame::AddRecentFile(const FileName& file) {
 	menu_bar->recentFilesManager.AddFile(file);
 }
 
+bool MainFrame::RemoveRecentFile(const wxString& path)
+{
+    return menu_bar->recentFilesManager.RemoveFile(path);
+}
+
+std::size_t MainFrame::ClearMissingRecentFiles()
+{
+    return menu_bar->recentFilesManager.ClearMissingFiles();
+}
+
 void MainFrame::LoadRecentFiles() {
 	menu_bar->recentFilesManager.Load();
 }
