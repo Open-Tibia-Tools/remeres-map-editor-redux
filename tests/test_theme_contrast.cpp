@@ -1,8 +1,9 @@
 #include "ui/theme_contrast.h"
 
+#include <catch2/catch_test_macros.hpp>
+
 #include <array>
 #include <cmath>
-#include <catch2/catch_test_macros.hpp>
 
 namespace {
     constexpr ThemeRgb kDarkText {230, 230, 230};

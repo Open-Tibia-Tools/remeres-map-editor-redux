@@ -674,9 +674,9 @@ namespace rme::app::client_config {
         return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
             || baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
             || baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb
-            || baseline->definitionMode != candidate.definitionMode || datFormatChanged
-            || baseline->transparency != candidate.transparency || baseline->extended != candidate.extended
-            || baseline->frameDurations != candidate.frameDurations || baseline->frameGroups != candidate.frameGroups;
+            || baseline->definitionMode != candidate.definitionMode || datFormatChanged || baseline->transparency != candidate.transparency
+            || baseline->extended != candidate.extended || baseline->frameDurations != candidate.frameDurations
+            || baseline->frameGroups != candidate.frameGroups;
     }
 
     std::string ResolveCommittedItemsDbPath(

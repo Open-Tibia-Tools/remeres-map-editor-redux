@@ -56,8 +56,7 @@ namespace rme::app::client_config {
     );
 
     /// Returns true when a draft's retained `itemsDbPath` automatically came from `clientPath / items.otb`.
-    [[nodiscard]] bool
-    IsAutoItemsDbFromClientPath(const ClientConfigDraft& draft, const ClientAssetResolveResult& resolution);
+    [[nodiscard]] bool IsAutoItemsDbFromClientPath(const ClientConfigDraft& draft, const ClientAssetResolveResult& resolution);
 
     [[nodiscard]] std::vector<VersionComboEntry>
     BuildVersionComboEntries(std::span<const ClientConfigDraft> templates, DataSourceKind source, bool includePlaceholder);
