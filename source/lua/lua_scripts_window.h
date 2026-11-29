@@ -49,6 +49,9 @@ public:
 private:
 	void BuildUI();
 	void ApplyTheme();
+	// Toolbar and script-list icons are tinted with Theme colours when made; a theme change
+	// re-tints them in place, keeping the selection and the session output.
+	void RetintIcons();
 	void RefreshSelectionSummary();
 	void UpdateActionState();
 	void SelectScriptById(const std::string& uniqueId);

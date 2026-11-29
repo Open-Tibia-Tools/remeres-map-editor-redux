@@ -101,6 +101,12 @@ bool Application::OnInit() {
 		theme = static_cast<Theme::Type>(rawTheme);
 	}
 	Theme::setType(theme);
+	// With the System theme, an OS appearance change reaches the app once per window; Theme
+	// ignores the repeats.
+	Bind(wxEVT_SYS_COLOUR_CHANGED, [](wxSysColourChangedEvent& event) {
+		event.Skip();
+		Theme::OnSystemAppearanceChanged();
+	});
 
 	// Enable modern appearance handling (wxWidgets 3.3+)
 #if wxCHECK_VERSION(3, 3, 0)
@@ -133,7 +139,10 @@ bool Application::OnInit() {
 			break;
 		case Theme::Type::System:
 		default:
-			MSWEnableDarkMode(wxApp::DarkMode_Auto);
+			// Resolved once, like the rest of the UI: see Theme's RequestAppearance.
+			if (wxSystemSettings::GetAppearance().IsDark()) {
+				MSWEnableDarkMode(wxApp::DarkMode_Always);
+			}
 			break;
 	}
 	#endif
@@ -211,6 +220,12 @@ bool Application::OnInit() {
 
 	g_gui.root = new MainFrame(__W_RME_APPLICATION_NAME__, wxDefaultPosition, wxWindow::FromDIP(wxSize(700, 500), nullptr));
 	SetTopWindow(g_gui.root);
+	// wxGTK delivers system colour changes to top-level windows, whose default handler does not
+	// pass them on; Theme ignores the repeats when the app-level binding also sees one.
+	g_gui.root->Bind(wxEVT_SYS_COLOUR_CHANGED, [](wxSysColourChangedEvent& event) {
+		event.Skip();
+		Theme::OnSystemAppearanceChanged();
+	});
 	g_gui.SetTitle("");
 
 	g_gui.root->LoadRecentFiles();

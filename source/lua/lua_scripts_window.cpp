@@ -32,6 +32,8 @@
 #include <wx/sizer.h>
 
 #include <filesystem>
+#include <span>
+#include <string_view>
 
 namespace {
 wxString BuildScriptLabel(const LuaScript& script) {
@@ -51,6 +53,36 @@ wxIcon MakeTintedIcon(std::string_view assetPath, wxWindow* window) {
 	icon.CopyFromBitmap(bitmap);
 	return icon;
 }
+
+// The toolbar tools; built once and re-tinted from the same list on a theme change.
+struct ToolSpec {
+	int id;
+	std::string_view icon;
+	const char* short_help;
+	const char* long_help;
+};
+
+constexpr ToolSpec kActionTools[] = {
+	{ SCRIPT_MANAGER_RELOAD, ICON_ROTATE, "Reload scripts", "Reload all discovered scripts" },
+	{ SCRIPT_MANAGER_OPEN_FOLDER, ICON_FOLDER_OPEN, "Open scripts folder", "Open the scripts folder" },
+	{ SCRIPT_MANAGER_RUN_SCRIPT, ICON_PLAY, "Run selected script", "Run the selected enabled script" },
+	{ SCRIPT_MANAGER_DISABLE, ICON_MINUS, "Disable selected script", "Disable the selected script" },
+	{ SCRIPT_MANAGER_EDIT_OPEN, ICON_PEN_TO_SQUARE, "Edit or open selected script", "Open the selected script in the default editor" },
+	{ SCRIPT_MANAGER_REVEAL, ICON_SQUARE_ARROW_UP_RIGHT, "Reveal selected script", "Open the selected script folder" },
+	{ SCRIPT_MANAGER_REMOVE, ICON_TRASH_CAN, "Remove selected script", "Delete the selected script from disk" },
+};
+
+constexpr ToolSpec kOutputTools[] = {
+	{ SCRIPT_MANAGER_COPY_OUTPUT, ICON_COPY, "Copy output", "Copy the session output to the clipboard" },
+	{ SCRIPT_MANAGER_CLEAR_CONSOLE, ICON_TRASH_CAN, "Clear output", "Clear the session output" },
+};
+
+void AddTools(wxAuiToolBar* toolbar, std::span<const ToolSpec> tools, const wxSize& icon_size) {
+	for (const ToolSpec& tool : tools) {
+		const wxBitmap bitmap = IMAGE_MANAGER.GetBitmap(tool.icon, icon_size, Theme::Get(Theme::Role::Text));
+		toolbar->AddTool(tool.id, wxEmptyString, bitmap, wxNullBitmap, wxITEM_NORMAL, tool.short_help, tool.long_help, nullptr);
+	}
+}
 }
 
 LuaScriptsWindow* LuaScriptsWindow::instance = nullptr;
@@ -60,6 +92,11 @@ LuaScriptsWindow::LuaScriptsWindow(wxWindow* parent) :
 	instance = this;
 	BuildUI();
 	ApplyTheme();
+	Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
+		event.Skip();
+		ApplyTheme();
+		RetintIcons();
+	});
 	RefreshScriptList();
 
 	g_luaScripts.setOutputCallback([this](const std::string& msg, bool isError) {
@@ -96,26 +133,7 @@ void LuaScriptsWindow::BuildUI() {
 	action_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, toolbarStyle);
 	action_toolbar->SetToolBitmapSize(iconSize);
 
-	const auto addTool = [this, iconSize](int id, std::string_view iconPath, const wxString& shortHelp, const wxString& longHelp) {
-		action_toolbar->AddTool(
-			id,
-			wxEmptyString,
-			IMAGE_MANAGER.GetBitmap(iconPath, iconSize, Theme::Get(Theme::Role::Text)),
-			wxNullBitmap,
-			wxITEM_NORMAL,
-			shortHelp,
-			longHelp,
-			nullptr
-		);
-	};
-
-	addTool(SCRIPT_MANAGER_RELOAD, ICON_ROTATE, "Reload scripts", "Reload all discovered scripts");
-	addTool(SCRIPT_MANAGER_OPEN_FOLDER, ICON_FOLDER_OPEN, "Open scripts folder", "Open the scripts folder");
-	addTool(SCRIPT_MANAGER_RUN_SCRIPT, ICON_PLAY, "Run selected script", "Run the selected enabled script");
-	addTool(SCRIPT_MANAGER_DISABLE, ICON_MINUS, "Disable selected script", "Disable the selected script");
-	addTool(SCRIPT_MANAGER_EDIT_OPEN, ICON_PEN_TO_SQUARE, "Edit or open selected script", "Open the selected script in the default editor");
-	addTool(SCRIPT_MANAGER_REVEAL, ICON_SQUARE_ARROW_UP_RIGHT, "Reveal selected script", "Open the selected script folder");
-	addTool(SCRIPT_MANAGER_REMOVE, ICON_TRASH_CAN, "Remove selected script", "Delete the selected script from disk");
+	AddTools(action_toolbar, kActionTools, iconSize);
 	action_toolbar->Realize();
 	mainSizer->Add(action_toolbar, wxSizerFlags().Expand().Border(wxALL, padding));
 
@@ -140,26 +158,7 @@ void LuaScriptsWindow::BuildUI() {
 
 	output_toolbar = new wxAuiToolBar(outputSizer->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxDefaultSize, toolbarStyle);
 	output_toolbar->SetToolBitmapSize(iconSize);
-	output_toolbar->AddTool(
-		SCRIPT_MANAGER_COPY_OUTPUT,
-		wxEmptyString,
-		IMAGE_MANAGER.GetBitmap(ICON_COPY, iconSize, Theme::Get(Theme::Role::Text)),
-		wxNullBitmap,
-		wxITEM_NORMAL,
-		"Copy output",
-		"Copy the session output to the clipboard",
-		nullptr
-	);
-	output_toolbar->AddTool(
-		SCRIPT_MANAGER_CLEAR_CONSOLE,
-		wxEmptyString,
-		IMAGE_MANAGER.GetBitmap(ICON_TRASH_CAN, iconSize, Theme::Get(Theme::Role::Text)),
-		wxNullBitmap,
-		wxITEM_NORMAL,
-		"Clear output",
-		"Clear the session output",
-		nullptr
-	);
+	AddTools(output_toolbar, kOutputTools, iconSize);
 	output_toolbar->Realize();
 	outputHeaderSizer->Add(output_toolbar, wxSizerFlags().CenterVertical());
 	outputSizer->Add(outputHeaderSizer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxTOP, padding));
@@ -227,6 +226,42 @@ void LuaScriptsWindow::BuildUI() {
 	Bind(wxEVT_MENU, &LuaScriptsWindow::OnClearConsole, this, SCRIPT_MANAGER_CLEAR_CONSOLE);
 
 	UpdateActionState();
+}
+
+void LuaScriptsWindow::RetintIcons() {
+	file_script_icon = MakeTintedIcon(ICON_FILE_PEN, this);
+	package_script_icon = MakeTintedIcon(ICON_FOLDER_OPEN, this);
+
+	const wxSize icon_size = wxWindow::FromDIP(wxSize(16, 16), this);
+	const wxColour colour = Theme::Get(Theme::Role::Text);
+	const auto retint = [&](wxAuiToolBar* toolbar, std::span<const ToolSpec> tools) {
+		if (!toolbar) {
+			return;
+		}
+		for (const ToolSpec& tool : tools) {
+			toolbar->SetToolBitmap(tool.id, IMAGE_MANAGER.GetBitmap(tool.icon, icon_size, colour));
+		}
+		toolbar->Refresh();
+	};
+	retint(action_toolbar, kActionTools);
+	retint(output_toolbar, kOutputTools);
+
+	if (!script_list) {
+		return;
+	}
+	const auto& scripts = g_luaScripts.getScripts();
+	for (unsigned row = 0; row < script_list->GetItemCount(); ++row) {
+		const size_t index = script_list->GetItemData(script_list->RowToItem(static_cast<int>(row)));
+		if (index >= scripts.size()) {
+			continue;
+		}
+		wxVariant value;
+		script_list->GetValue(value, row, 1);
+		wxDataViewIconText cell;
+		cell << value;
+		cell.SetIcon(scripts[index]->isPackage() ? package_script_icon : file_script_icon);
+		script_list->SetValue(wxVariant(cell), row, 1);
+	}
 }
 
 void LuaScriptsWindow::ApplyTheme() {

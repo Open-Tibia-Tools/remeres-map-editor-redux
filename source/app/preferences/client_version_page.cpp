@@ -229,16 +229,25 @@ ClientVersionPage::ClientVersionPage(wxWindow* parent) : PreferencesPage(parent)
 		wxDefaultSize,
 		wxPG_SPLITTER_AUTO_CENTER | wxPG_BOLD_MODIFIED
 	);
-	client_prop_grid->SetBackgroundColour(Theme::Get(Theme::Role::Background));
-	client_prop_grid->SetForegroundColour(Theme::Get(Theme::Role::Text));
-	client_prop_grid->SetCaptionBackgroundColour(Theme::Get(Theme::Role::RaisedSurface));
-	client_prop_grid->SetCaptionTextColour(Theme::Get(Theme::Role::Text));
-	client_prop_grid->SetCellBackgroundColour(Theme::Get(Theme::Role::Background));
-	client_prop_grid->SetCellTextColour(Theme::Get(Theme::Role::Text));
-	client_prop_grid->SetLineColour(Theme::Get(Theme::Role::Border));
-	client_prop_grid->SetMarginColour(Theme::Get(Theme::Role::RaisedSurface));
-	client_prop_grid->SetSelectionBackgroundColour(Theme::Get(Theme::Role::Accent));
-	client_prop_grid->SetSelectionTextColour(*wxWHITE);
+	// The grid keeps caption, cell, line and selection colours itself, so a theme change has to
+	// set them again; the window-colour recolour does not reach them.
+	const auto apply_grid_colours = [grid = client_prop_grid]() {
+		grid->SetBackgroundColour(Theme::Get(Theme::Role::Background));
+		grid->SetForegroundColour(Theme::Get(Theme::Role::Text));
+		grid->SetCaptionBackgroundColour(Theme::Get(Theme::Role::RaisedSurface));
+		grid->SetCaptionTextColour(Theme::Get(Theme::Role::Text));
+		grid->SetCellBackgroundColour(Theme::Get(Theme::Role::Background));
+		grid->SetCellTextColour(Theme::Get(Theme::Role::Text));
+		grid->SetLineColour(Theme::Get(Theme::Role::Border));
+		grid->SetMarginColour(Theme::Get(Theme::Role::RaisedSurface));
+		grid->SetSelectionBackgroundColour(Theme::Get(Theme::Role::Accent));
+		grid->SetSelectionTextColour(*wxWHITE);
+	};
+	apply_grid_colours();
+	client_prop_grid->Bind(EVT_THEME_CHANGED, [apply_grid_colours](wxCommandEvent& event) {
+		event.Skip();
+		apply_grid_colours();
+	});
 	client_prop_grid->SetMinSize(wxSize(-1, FromDIP(420)));
 	details_section->GetBodySizer()->Add(client_prop_grid, wxSizerFlags(1).Expand());
 
