@@ -28,3 +28,9 @@ BindPositionPaste(x_field, y_field, z_field, [self] {
 - `PositionBounds::contains` enforces tile indices `0 <= x < width`, `0 <= y < height`, `0 <= z <= MAP_MAX_LAYER`; for copied ranges, both `from` and `to` corners must satisfy `bounds`.
 - `ResolveNumberInput` checks `minval > maxval` before `std::clamp` and clamps the fallback `lastval` to `[minval, maxval]`.
 - `NumberTextCtrl::TryBefore` skips `wxTextValidator` for `wxEVT_TEXT_PASTE` so `BindPositionPaste` receives the event first, and `MainMenuBar::OnPaste` forwards `Ctrl+V` to any focused `NumberTextCtrl`.
+
+## Keyboard Flow
+- Enter confirms an XYZ dialog: call `SetDefault()` on its OK button (Go To Position, Edit Town, Item Properties). With `wxTE_PROCESS_ENTER`, `NumberTextCtrl::OnTextEnter` runs `CheckRange()` and then `Skip()`s, so the default button still fires; without the flag Enter goes to the default button directly.
+- Don't consume `wxEVT_TEXT_ENTER` in a shared field control: a handler that doesn't `Skip()` silently disables Enter-to-OK in every dialog using it.
+- The OK handler must still call `CheckRange()` itself: Enter can close the dialog before the field loses focus.
+- Tab follows child creation order: create X, Y, Z before extra buttons (e.g. Edit Town's Pick from Map) and before OK/Cancel. `wxAuiToolBar` has no Tab traversal, so `PositionToolBar::OnKeyUp` moves focus by hand.
