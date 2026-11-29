@@ -3,6 +3,7 @@
 #include "rendering/core/floor_visibility_mode.h"
 #include "ui/main_menubar.h"
 #include "ui/gui.h"
+#include "ui/tool_options_window.h"
 #include "app/preferences.h"
 #include "map/map.h"
 #include <format>
@@ -228,6 +229,10 @@ void ViewSettingsHandler::OnToolbars(wxCommandEvent& event) {
 void ViewSettingsHandler::OnToggleAutomagic(wxCommandEvent& WXUNUSED(event)) {
 	using namespace MenuBar;
 	g_gui.SetAutoborderEnabled(menuBar->IsItemChecked(AUTOMAGIC));
+	// The autoborder scope row in the tool options is only shown while automagic is on.
+	if (g_gui.tool_options) {
+		g_gui.tool_options->ReloadSettings();
+	}
 }
 
 void ViewSettingsHandler::OnSelectionTypeChange(wxCommandEvent& WXUNUSED(event)) {
