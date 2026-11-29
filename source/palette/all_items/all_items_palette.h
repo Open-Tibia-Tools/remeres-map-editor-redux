@@ -18,6 +18,7 @@
 #ifndef RME_PALETTE_ALL_ITEMS_ALL_ITEMS_PALETTE_H_
 #define RME_PALETTE_ALL_ITEMS_ALL_ITEMS_PALETTE_H_
 
+#include "palette/filters/item_category_rules.h"
 #include "palette/palette_common.h"
 #include "game/material_database.h"
 #include "util/grid_view_options.h"
@@ -51,6 +52,7 @@ public:
 
 	void ResetFilter();
 	void ApplyFilter();
+	void SetCategory(PaletteFilters::Category category);
 
 protected:
 	void EnsureBrushesLoaded();
@@ -62,6 +64,11 @@ protected:
 	VirtualBrushGrid* grid = nullptr;
 
 	std::string filter_query;
+	PaletteFilters::Category category = PaletteFilters::Category::All;
+	// Every RAW item brush; tileset_def.brushes holds the ones the category keeps, so the grid and
+	// its text search only ever see those (search overrides would turn clicks into page jumps).
+	std::vector<Brush*> all_brushes;
+	void ApplyCategoryToTileset();
 	TilesetSortKey sort_key = TilesetSortKey::ID;
 	TilesetSortDirection sort_dir = TilesetSortDirection::Ascending;
 	bool has_sort = true;

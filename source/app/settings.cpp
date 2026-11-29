@@ -651,6 +651,7 @@ void Settings::IO(IOMode mode) {
 	Bool(PALETTE_INDICATOR_DOGEAR, true);
 	Int(PALETTE_GRID_SPACING, 2);
 	Bool(PALETTE_FILTER_ALL, false);
+	String(ALL_ITEMS_PALETTE_CATEGORY, "all");
 	String(PALETTE_FILTER_QUERY, "");
 	String(PALETTE_ACTIVE_PAGE, "Terrain");
 
