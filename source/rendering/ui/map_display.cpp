@@ -387,6 +387,7 @@ void MapCanvas::OnPaint(wxPaintEvent& event) {
 
 		if (screenshot_controller->IsCapturing()) {
 			drawer->TakeScreenshot(screenshot_controller->GetBuffer());
+			screenshot_controller->MarkFrameCaptured();
 			options.MarkDirty();
 		}
 

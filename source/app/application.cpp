@@ -39,6 +39,7 @@
 #include "rendering/ui/minimap_window.h"
 #include "ui/about_window.h"
 #include "ui/main_menubar.h"
+#include "ai/ai_control_controller.h"
 #include "app/updater.h"
 #include <wx/stattext.h>
 #include <wx/slider.h>
@@ -334,6 +335,16 @@ bool Application::OnInit() {
 }
 
 void Application::OnEventLoopEnter(wxEventLoopBase* loop) {
+
+	// Automated tools start the local AI Control API without clicking the menu. This runs before
+	// the m_startup guard: a recovered crash returns from OnInit without setting it.
+	if (m_ai_control_autostart_pending && g_gui.root) {
+		m_ai_control_autostart_pending = false;
+		wxString ai_control_autostart;
+		if (wxGetEnv("RME_AI_CONTROL_AUTOSTART", &ai_control_autostart) && ai_control_autostart == "1") {
+			g_gui.root->GetAiControl().Start(AiControl::StartMode::Unattended);
+		}
+	}
 
 	// First startup?
 	if (!m_startup) {
