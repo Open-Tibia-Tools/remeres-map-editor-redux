@@ -44,6 +44,9 @@ private:
 	bool drawing;
 	bool dragging_draw;
 	bool replace_dragging;
+	// The rejected creature placement shown in the status bar (empty: none); the next allowed one
+	// clears it if it is still the message on screen.
+	wxString shown_placement_rejection;
 
 	Position last_draw_pos;
 };

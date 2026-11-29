@@ -15,9 +15,26 @@ void StatusManager::SetStatusText(const wxString& text, int field, int duration_
 	if (g_gui.root) {
 		g_gui.root->SetStatusText(text, field);
 	}
-	if (field == 1 && duration_ms > 0) {
-		message_expiry_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(duration_ms);
+	if (field == 1) {
+		// Any write to field 1 replaces the message ClearMessage may clear.
+		message_text_ = duration_ms > 0 ? text : wxString();
+		if (duration_ms > 0) {
+			message_expiry_ = std::chrono::steady_clock::now() + std::chrono::milliseconds(duration_ms);
+		} else {
+			message_expiry_ = {};
+		}
 	}
+}
+
+void StatusManager::ClearMessage(const wxString& text) {
+	if (!HasActiveMessage() || message_text_ != text) {
+		return;
+	}
+	if (g_gui.root) {
+		g_gui.root->SetStatusText(wxEmptyString, 1);
+	}
+	message_expiry_ = {};
+	message_text_.clear();
 }
 
 bool StatusManager::HasActiveMessage() const {

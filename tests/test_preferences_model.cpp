@@ -68,6 +68,7 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.borderizeDragThreshold == 6000);
     REQUIRE(defaults.minimapUpdateDelay == 333);
     REQUIRE(defaults.largeContainerIcons == true);
+    REQUIRE(defaults.autoCreateSpawn == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);
 }
