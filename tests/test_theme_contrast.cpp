@@ -1,6 +1,7 @@
 #include "ui/theme_contrast.h"
 
 #include <array>
+#include <cmath>
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -94,4 +95,8 @@ TEST_CASE("BlendThemeRgb and pulse ratio helpers stay bounded and vivid", "[them
         REQUIRE(btn_ratio >= 0.0);
         REQUIRE(btn_ratio <= 1.0);
     }
+
+    // Wrapping at kPulseWavePeriodSteps preserves sine-wave continuity across period boundaries.
+    REQUIRE(std::abs(ComputeNormalizedPulseWave(kPulseWavePeriodSteps) - ComputeNormalizedPulseWave(0)) < 1e-12);
+    REQUIRE(std::abs(ComputeNormalizedPulseWave(359 + 1) - ComputeNormalizedPulseWave((359 + 1) % kPulseWavePeriodSteps)) < 1e-12);
 }

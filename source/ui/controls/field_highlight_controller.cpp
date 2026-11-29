@@ -259,7 +259,7 @@ namespace rme::ui::controls {
     void FieldHighlightController::OnTimer(wxTimerEvent& WXUNUSED(event))
     {
         PruneExpired();
-        m_pulseStep = (m_pulseStep + 1) % 360;
+        m_pulseStep = (m_pulseStep + 1) % kPulseWavePeriodSteps;
         const double wave = ComputeNormalizedPulseWave(m_pulseStep);
         for (auto& [w, entry] : m_entries) {
             if (entry.widget && entry.style != HighlightStyle::StaticLabelText

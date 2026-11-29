@@ -82,9 +82,11 @@ PickAccessibleForeground(ThemeRgb background, ThemeRgb preferred, ThemeRgb fallb
     };
 }
 
+inline constexpr int kPulseWavePeriodSteps = 32;
+
 [[nodiscard]] inline double ComputeNormalizedPulseWave(int step) noexcept
 {
-    const int wrapped = ((step % 360) + 360) % 360;
+    const int wrapped = ((step % kPulseWavePeriodSteps) + kPulseWavePeriodSteps) % kPulseWavePeriodSteps;
     return 0.5 + 0.5 * std::sin(static_cast<double>(wrapped) * 3.14159265358979323846 / 16.0);
 }
 
