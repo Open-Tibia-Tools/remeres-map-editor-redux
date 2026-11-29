@@ -30,6 +30,9 @@
 #include "rendering/ui/keyboard_handler.h"
 
 #include <algorithm>
+#include <optional>
+
+#include <wx/choice.h>
 #include <format>
 #include <type_traits>
 #include <wx/spinctrl.h>
@@ -245,6 +248,14 @@ void ToolOptionsSurface::BuildUi() {
 	enable_autoborder_checkbox = new wxCheckBox(other_sizer->GetStaticBox(), wxID_ANY, "Enable Autoborder (A)");
 	preview_border_checkbox = new wxCheckBox(other_sizer->GetStaticBox(), wxID_ANY, "Preview Border");
 
+	border_variant_panel = new wxPanel(other_sizer->GetStaticBox(), wxID_ANY);
+	auto* border_variant_row = new wxBoxSizer(wxHORIZONTAL);
+	border_variant_row->Add(new wxStaticText(border_variant_panel, wxID_ANY, "Border variant"), wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(6)));
+	border_variant_choice = new wxChoice(border_variant_panel, wxID_ANY);
+	border_variant_choice->SetToolTip("Which of this ground's border sets painting uses (Ctrl+Alt+A cycles).\nOther tiles keep the variant their borders already show.");
+	border_variant_row->Add(border_variant_choice, wxSizerFlags(1).CenterVertical());
+	border_variant_panel->SetSizer(border_variant_row);
+
 	draw_below_panel = new wxPanel(other_sizer->GetStaticBox(), wxID_ANY);
 	auto* draw_below_row = new wxBoxSizer(wxHORIZONTAL);
 	draw_on_floor_below_checkbox = new wxCheckBox(draw_below_panel, wxID_ANY, "Draw on floor below");
@@ -272,6 +283,7 @@ void ToolOptionsSurface::BuildUi() {
 	aspect_button->Bind(wxEVT_TOGGLEBUTTON, &ToolOptionsSurface::OnAspectToggled, this);
 	enable_autoborder_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnEnableAutoborderToggled, this);
 	preview_border_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnPreviewBorderToggled, this);
+	border_variant_choice->Bind(wxEVT_CHOICE, &ToolOptionsSurface::OnBorderVariantChosen, this);
 	draw_on_floor_below_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnDrawOnFloorBelowToggled, this);
 	draw_on_floor_below_config_button->Bind(wxEVT_BUTTON, &ToolOptionsSurface::OnDrawOnFloorBelowConfigClicked, this);
 	lock_doors_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnLockDoorsToggled, this);
@@ -412,6 +424,7 @@ void ToolOptionsSurface::RefreshFromState() {
 	aspect_button->SetValue(state.aspect_locked);
 	enable_autoborder_checkbox->SetValue(g_settings.getBoolean(Config::USE_AUTOMAGIC));
 	preview_border_checkbox->SetValue(g_settings.getInteger(Config::SHOW_AUTOBORDER_PREVIEW));
+	RefreshBorderVariantChoice();
 	draw_on_floor_below_checkbox->SetValue(g_settings.getBoolean(Config::DRAW_ON_FLOOR_BELOW));
 	draw_on_floor_below_config_button->Enable(g_settings.getBoolean(Config::DRAW_ON_FLOOR_BELOW));
 	lock_doors_checkbox->SetValue(g_settings.getInteger(Config::DRAW_LOCKED_DOOR));
@@ -439,6 +452,7 @@ void ToolOptionsSurface::UpdateSectionVisibility() {
 	const bool show_size = HasBrushSizeControls();
 	const bool show_thickness = HasThicknessControl();
 	const bool show_autoborder = HasAutoborderControls();
+	const bool show_border_variant = HasBorderVariantControl();
 	const bool show_draw_on_floor_below = HasDrawOnFloorBelowControl();
 	const bool show_lock_doors = HasLockDoorsControl();
 	const bool show_spawn_controls = HasSpawnControls();
@@ -457,6 +471,7 @@ void ToolOptionsSurface::UpdateSectionVisibility() {
 	DetachWindowIfPresent(other_sizer, weight_panel);
 	DetachWindowIfPresent(other_sizer, enable_autoborder_checkbox);
 	DetachWindowIfPresent(other_sizer, preview_border_checkbox);
+	DetachWindowIfPresent(other_sizer, border_variant_panel);
 	DetachWindowIfPresent(other_sizer, draw_below_panel);
 	DetachWindowIfPresent(other_sizer, lock_doors_checkbox);
 	DetachWindowIfPresent(other_sizer, randomize_doodads_checkbox);
@@ -475,6 +490,11 @@ void ToolOptionsSurface::UpdateSectionVisibility() {
 	if (show_autoborder) {
 		AddWindowToSizer(other_sizer, enable_autoborder_checkbox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(6));
 		AddWindowToSizer(other_sizer, preview_border_checkbox, 0, wxEXPAND | wxALL, FromDIP(6));
+	}
+	if (show_border_variant) {
+		AddWindowToSizer(other_sizer, border_variant_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
+	} else {
+		border_variant_panel->Hide();
 	}
 	if (show_draw_on_floor_below) {
 		AddWindowToSizer(other_sizer, draw_below_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
@@ -567,6 +587,46 @@ void ToolOptionsSurface::OnRandomizeDoodadsToggled(wxCommandEvent& WXUNUSED(even
 	}
 	g_settings.setInteger(Config::RANDOMIZE_DOODADS, randomize_doodads_checkbox->GetValue() ? 1 : 0);
 	g_gui.FillDoodadPreviewBuffer();
+	g_gui.RefreshView();
+	g_gui.FocusCurrentMapCanvas();
+}
+
+bool ToolOptionsSurface::HasBorderVariantControl() const {
+	const GroundBrush* ground = active_brush ? active_brush->as<GroundBrush>() : nullptr;
+	return ground && ground->hasBorderVariants();
+}
+
+void ToolOptionsSurface::RefreshBorderVariantChoice() {
+	if (!border_variant_choice) {
+		return;
+	}
+	border_variant_choice->Clear();
+	const GroundBrush* ground = active_brush ? active_brush->as<GroundBrush>() : nullptr;
+	if (!ground || !ground->hasBorderVariants()) {
+		return;
+	}
+	border_variant_choice->Append("Default");
+	for (const GroundBrush::BorderVariant& variant : ground->getBorderVariants()) {
+		border_variant_choice->Append(wxString::FromUTF8(variant.name));
+	}
+	const std::optional<size_t> picked = g_brush_manager.GetGroundBorderVariantIndex();
+	border_variant_choice->SetSelection(picked ? static_cast<int>(*picked) + 1 : 0);
+}
+
+void ToolOptionsSurface::OnBorderVariantChosen(wxCommandEvent& event) {
+	if (IsMutatingUi()) {
+		return;
+	}
+	const int selection = border_variant_choice->GetSelection();
+	g_brush_manager.SetGroundBorderVariant(selection > 0 ? std::optional<size_t>(static_cast<size_t>(selection - 1)) : std::nullopt);
+	if (MapTab* map_tab = g_gui.GetCurrentMapTab()) {
+		if (auto* canvas = map_tab->GetCanvas()) {
+			const Position cursor_pos = canvas->GetCursorPosition();
+			if (cursor_pos.isValid()) {
+				g_gui.UpdateAutoborderPreview(cursor_pos);
+			}
+		}
+	}
 	g_gui.RefreshView();
 	g_gui.FocusCurrentMapCanvas();
 }

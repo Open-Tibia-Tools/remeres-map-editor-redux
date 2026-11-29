@@ -4,6 +4,7 @@
 
 #include "brushes/ground/ground_border_calculator.h"
 #include "brushes/ground/ground_brush.h"
+#include "brushes/ground/border_variant_choice.h"
 #include "brushes/ground/auto_border.h"
 #include "map/basemap.h"
 #include "map/tile.h"
@@ -13,7 +14,7 @@
 #include <algorithm>
 #include <initializer_list>
 
-void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
+void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBorderVariantSelection* variant) {
 	static const auto extractGroundBrushFromTile = [](BaseMap* map, int x, int y, int z) -> GroundBrush* {
 		Tile* tile = map->getTile(x, y, z);
 		if (tile) {
@@ -51,6 +52,39 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 
 		neighbours[i] = { false, extractGroundBrushFromTile(map, nx, ny, z) };
 	}
+
+	// Border sets per brush. Only brushes with variants look at the 3x3 around the tile, and only
+	// once per call, before this tile's old borders are removed below.
+	std::vector<uint32_t> observed_borders;
+	bool observed_collected = false;
+	const auto blocksFor = [&](GroundBrush* brush) -> const GroundBrush::BorderBlocks* {
+		if (!brush) {
+			return nullptr;
+		}
+		if (!brush->hasBorderVariants()) {
+			return &brush->getBorders();
+		}
+		if (variant && variant->brush == brush) {
+			return &brush->getBorderSet(variant->variant);
+		}
+		if (!observed_collected) {
+			observed_collected = true;
+			for (int dy = -1; dy <= 1; ++dy) {
+				for (int dx = -1; dx <= 1; ++dx) {
+					const Tile* sample = (dx == 0 && dy == 0) ? tile : map->getTile(x + dx, y + dy, z);
+					if (!sample) {
+						continue;
+					}
+					for (const auto& item : sample->items) {
+						if (item && item->isBorder()) {
+							observed_borders.push_back(item->getID());
+						}
+					}
+				}
+			}
+		}
+		return &brush->getBorderSet(ChooseBorderVariant(brush->getBorderVariantIdSets(), observed_borders));
+	};
 
 	static std::vector<const GroundBrush::BorderBlock*> specificList;
 	specificList.clear();
@@ -101,7 +135,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 						}
 
 						if (!only_mountain) {
-							const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, other);
+							const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, other, blocksFor(borderBrush), blocksFor(other));
 							if (borderBlock) {
 								bool found = false;
 								for (GroundBrush::BorderCluster& borderCluster : borderList) {
@@ -146,7 +180,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr);
+					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -186,7 +220,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr);
+					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -226,7 +260,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 			}
 
 			if (tiledata != 0) {
-				const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(nullptr, other);
+				const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(nullptr, other, nullptr, blocksFor(other));
 				if (borderBlock) {
 					if (borderBlock->autoborder) {
 						bool found = false;

@@ -8,6 +8,9 @@
 #include "app/main.h"
 #include "brushes/brush_enums.h"
 #include "brushes/brush_footprint.h"
+#include "brushes/ground/border_variant_choice.h"
+
+#include <optional>
 
 class Brush;
 class HouseBrush;
@@ -64,6 +67,17 @@ public:
 	[[nodiscard]] BrushFootprint GetBrushFootprint() const;
 	[[nodiscard]] int GetBrushVariation() const {
 		return brush_variation;
+	}
+
+	// Ground border variant picked for the current ground brush (nullopt: its default borders).
+	// Session-only; cleared whenever another brush is selected, as in BME.
+	void SetGroundBorderVariant(std::optional<size_t> variant);
+	[[nodiscard]] std::optional<size_t> GetGroundBorderVariantIndex() const {
+		return ground_border_variant.brush ? std::optional<size_t>(ground_border_variant.variant) : std::nullopt;
+	}
+	// What painting passes to the border calculator, or nullptr when nothing is picked.
+	[[nodiscard]] const GroundBorderVariantSelection* GetGroundBorderVariant() const {
+		return ground_border_variant.brush ? &ground_border_variant : nullptr;
 	}
 	[[nodiscard]] int GetSpawnTime() const;
 
@@ -162,6 +176,7 @@ private:
 	bool exact_brush_size;
 	bool aspect_ratio_locked;
 	int brush_variation;
+	GroundBorderVariantSelection ground_border_variant;
 	int creature_spawntime;
 	int creature_default_weight = 0;
 

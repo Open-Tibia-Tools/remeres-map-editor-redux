@@ -94,8 +94,8 @@ namespace TileOperations {
 		}
 	}
 
-	void borderize(Tile* tile, BaseMap* map) {
-		GroundBrush::doBorders(map, tile);
+	void borderize(Tile* tile, BaseMap* map, const GroundBorderVariantSelection* variant) {
+		GroundBrush::doBorders(map, tile, variant);
 	}
 
 	void cleanBorders(Tile* tile) {

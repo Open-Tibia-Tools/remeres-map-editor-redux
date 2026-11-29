@@ -20,6 +20,7 @@
 #include "ui/brush_items/brush_items_window.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
+#include "brushes/ground/ground_brush.h"
 #include "ui/main_menubar.h"
 #include "ui/managers/search_manager.h"
 #include "ui/numbertextctrl.h"
@@ -429,6 +430,25 @@ void MainMenuBar::OnToggleAutomagic(wxCommandEvent& event) {
 
 void MainMenuBar::OnBorderizeSelection(wxCommandEvent& event) {
 	mapActionsHandler->OnBorderizeSelection(event);
+}
+
+void MainMenuBar::OnNextGroundBorderVariant(wxCommandEvent& WXUNUSED(event)) {
+	Brush* brush = g_gui.GetCurrentBrush();
+	const GroundBrush* ground = brush ? brush->as<GroundBrush>() : nullptr;
+	if (!ground || !ground->hasBorderVariants()) {
+		g_gui.SetStatusText("The current brush has no ground border variants.");
+		return;
+	}
+	// Default, then each variant, then back to default.
+	const std::optional<size_t> current = g_brush_manager.GetGroundBorderVariantIndex();
+	const size_t next = current ? *current + 1 : 0;
+	const bool wraps = next >= ground->getBorderVariants().size();
+	g_brush_manager.SetGroundBorderVariant(wraps ? std::nullopt : std::optional<size_t>(next));
+	g_gui.SetStatusText(wraps ? wxString("Ground border variant: default") : "Ground border variant: " + wxString::FromUTF8(ground->getBorderVariants()[next].name));
+	if (g_gui.tool_options) {
+		g_gui.tool_options->ReloadSettings();
+	}
+	g_gui.RefreshView();
 }
 
 void MainMenuBar::OnBorderizeMap(wxCommandEvent& event) {

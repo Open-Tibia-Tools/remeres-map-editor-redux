@@ -87,30 +87,34 @@ void GroundBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 }
 
 const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, GroundBrush* second) {
+	return getBrushTo(first, second, first ? &first->borders : nullptr, second ? &second->borders : nullptr);
+}
+
+const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks) {
 	if (first) {
 		if (second) {
 			if (first->getZ() < second->getZ() && second->hasOuterBorder()) {
 				if (first->hasInnerBorder()) {
-					for (const auto& bb : first->borders) {
+					for (const auto& bb : *first_blocks) {
 						if (!bb->outer && bb->matches(second->getID())) {
 							return bb.get();
 						}
 					}
 				}
-				for (const auto& bb : second->borders) {
+				for (const auto& bb : *second_blocks) {
 					if (bb->outer && bb->matches(first->getID())) {
 						return bb.get();
 					}
 				}
 			} else if (first->hasInnerBorder()) {
-				for (const auto& bb : first->borders) {
+				for (const auto& bb : *first_blocks) {
 					if (!bb->outer && bb->matches(second->getID())) {
 						return bb.get();
 					}
 				}
 			}
 		} else if (first->hasInnerZilchBorder()) {
-			for (const auto& bb : first->borders) {
+			for (const auto& bb : *first_blocks) {
 				if (bb->outer) {
 					continue;
 				} else if (bb->to == 0) {
@@ -119,7 +123,7 @@ const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, Grou
 			}
 		}
 	} else if (second && second->hasOuterZilchBorder()) {
-		for (const auto& bb : second->borders) {
+		for (const auto& bb : *second_blocks) {
 			if (!bb->outer) {
 				continue;
 			} else if (bb->to == 0) {
@@ -135,8 +139,54 @@ inline GroundBrush* extractGroundBrushFromTile(BaseMap* map, uint32_t x, uint32_
 	return t ? t->getGroundBrush() : nullptr;
 }
 
-void GroundBrush::doBorders(BaseMap* map, Tile* tile) {
-	GroundBorderCalculator::calculate(map, tile);
+void GroundBrush::doBorders(BaseMap* map, Tile* tile, const GroundBorderVariantSelection* variant) {
+	GroundBorderCalculator::calculate(map, tile, variant);
+}
+
+std::optional<size_t> GroundBrush::findBorderVariant(std::string_view name) const {
+	for (size_t index = 0; index < border_variants.size(); ++index) {
+		if (border_variants[index].name == name) {
+			return index;
+		}
+	}
+	return std::nullopt;
+}
+
+const GroundBrush::BorderBlocks& GroundBrush::getBorderSet(std::optional<size_t> variant) const {
+	if (variant && *variant < border_variants.size()) {
+		return border_variants[*variant].borders;
+	}
+	return borders;
+}
+
+void GroundBrush::rebuildBorderVariantIds() {
+	const auto collect = [](const BorderBlocks& blocks) {
+		std::vector<uint32_t> ids;
+		for (const auto& block : blocks) {
+			if (block->autoborder) {
+				for (const uint32_t id : block->autoborder->tiles) {
+					if (id != 0) {
+						ids.push_back(id);
+					}
+				}
+			}
+			for (const auto& specific : block->specific_cases) {
+				if (specific->to_replace_id != 0) {
+					ids.push_back(specific->to_replace_id);
+				}
+				if (specific->with_id != 0) {
+					ids.push_back(specific->with_id);
+				}
+			}
+		}
+		NormalizeBorderIds(ids);
+		return ids;
+	};
+	border_variant_ids.default_ids = collect(borders);
+	border_variant_ids.variant_ids.clear();
+	for (const BorderVariant& variant : border_variants) {
+		border_variant_ids.variant_ids.push_back(collect(variant.borders));
+	}
 }
 void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) {
 	for (const auto& item_block : border_items) {
@@ -145,22 +195,28 @@ void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) {
 		}
 	}
 
-	for (const auto& bb : borders) {
-		if (bb->autoborder) {
-			for (uint32_t tile_id : bb->autoborder->tiles) {
-				if (tile_id != 0) {
-					items.push_back(static_cast<uint16_t>(tile_id));
+	const auto add_blocks = [&items](const BorderBlocks& blocks) {
+		for (const auto& bb : blocks) {
+			if (bb->autoborder) {
+				for (uint32_t tile_id : bb->autoborder->tiles) {
+					if (tile_id != 0) {
+						items.push_back(static_cast<uint16_t>(tile_id));
+					}
+				}
+			}
+			for (const auto& sc : bb->specific_cases) {
+				if (sc->to_replace_id != 0) {
+					items.push_back(sc->to_replace_id);
+				}
+				if (sc->with_id != 0) {
+					items.push_back(sc->with_id);
 				}
 			}
 		}
-		for (const auto& sc : bb->specific_cases) {
-			if (sc->to_replace_id != 0) {
-				items.push_back(sc->to_replace_id);
-			}
-			if (sc->with_id != 0) {
-				items.push_back(sc->with_id);
-			}
-		}
+	};
+	add_blocks(borders);
+	for (const BorderVariant& variant : border_variants) {
+		add_blocks(variant.borders);
 	}
 }
 
@@ -174,14 +230,25 @@ bool GroundBrush::ownsBorderItem(uint32_t item_id) const {
 	if (in_border(optional_border)) {
 		return true;
 	}
-	for (const auto& block : borders) {
-		if (in_border(block->autoborder)) {
-			return true;
-		}
-		for (const auto& specific : block->specific_cases) {
-			if (specific->to_replace_id == item_id || specific->with_id == item_id) {
+	const auto in_blocks = [&in_border, item_id](const BorderBlocks& blocks) {
+		for (const auto& block : blocks) {
+			if (in_border(block->autoborder)) {
 				return true;
 			}
+			for (const auto& specific : block->specific_cases) {
+				if (specific->to_replace_id == item_id || specific->with_id == item_id) {
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+	if (in_blocks(borders)) {
+		return true;
+	}
+	for (const BorderVariant& variant : border_variants) {
+		if (in_blocks(variant.borders)) {
+			return true;
 		}
 	}
 	return false;

@@ -1,0 +1,35 @@
+# Ground border variants: alternate border sets for one ground brush
+
+## 1. Pattern & Key Files
+
+- `data/<version>/brushes/*.xml` (grounds): `<alternate_border name="...">` inside a ground `<brush>` holds `<border>` blocks, same format as BME. Older editors ignore the element.
+- `source/brushes/ground/border_variant_choice.{h,cpp}`: pure. `BorderVariantIdSets`, `ChooseBorderVariant` (which variant the 3x3 around a tile shows), `GroundBorderVariantSelection` (the variant picked for one brush).
+- `source/brushes/ground/ground_brush.{h,cpp}`: `BorderVariant`, `getBorderSet`, `findBorderVariant`, `rebuildBorderVariantIds`; variant pieces count in `getRelatedItems` and `ownsBorderItem`. `ground_brush_loader.cpp` parses the element.
+- `source/brushes/ground/ground_border_calculator.cpp`: `calculate(map, tile, variant)` resolves the border set per brush. `TileOperations::borderize` and `GroundBrush::doBorders` pass the selection; `DrawOperations` and the autoborder preview pass `g_brush_manager.GetGroundBorderVariant()`.
+- UI: "Border variant" choice in Tool Options (ground brushes with variants), Edit > Border Options > Next Ground Border Variant (Ctrl+Alt+A).
+- Tests: `tests/test_border_variant_choice.cpp` (pure), `tests/test_ground_border_variants.cpp` (real map, in `test_magic_wand_plan`).
+
+## 2. When to Use It
+
+- Pick a variant, then paint: the painted brush's borders use that set. Selecting another brush resets the pick to the default set (session only).
+- Every other recalculation (painting another brush next to it, Borderize Selection/Map, paste, undo) keeps the variant a tile already shows: border pieces around the tile that belong to exactly one variant (and not to the default set) vote; a tie or no vote gives the default set.
+- Names must be unique and not "default"; only `<border>` children are read. `<clear_borders/>` clears the variants too.
+
+## 3. Minimal Usage
+
+```xml
+<brush name="grass" type="ground" server_lookid="4526" z-order="3500">
+	<item id="4526" chance="2500"/>
+	<border align="outer" id="1"/>
+	<alternate_border name="rocky">
+		<border align="outer" id="7"/>
+	</alternate_border>
+</brush>
+```
+
+## 4. Invariants & Pitfalls
+
+- No global state: the selection is passed explicitly, and only `calculate` calls whose selection names the same brush use it.
+- Evidence is collected once per `calculate`, before the tile's old borders are removed, and only when a brush involved has variants; brushes without variants pay nothing.
+- A variant's borders also set the brush's has-outer/inner flags (as in BME), so a ground whose only inner border is in a variant still borders.
+- OTBM is unchanged: borders are ordinary items, the variant is recovered from them on the next recalculation.
