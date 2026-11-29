@@ -81,9 +81,8 @@ namespace rme::app::client_config {
 
                 if (const auto* otbmArr = (*tbl)["otbmVersions"].as_array()) {
                     for (const auto& v : *otbmArr) {
-                        const int ver = static_cast<int>(v.value_or<int64_t>(-1));
-                        if (ver >= 1 && ver <= 5) {
-                            rec.otbmVersions.push_back(ver);
+                        if (const auto ver = v.value<int64_t>(); ver.has_value() && *ver >= 1 && *ver <= 5) {
+                            rec.otbmVersions.push_back(static_cast<int>(*ver));
                         }
                     }
                 }

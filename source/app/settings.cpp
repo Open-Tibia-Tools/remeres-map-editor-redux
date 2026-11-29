@@ -321,22 +321,21 @@ bool Settings::IO(IOMode mode)
 		}                                                                                                                        \
 	} while (false)
 
-#define IntToSave(key, dflt)                                                                                                               \
-    do {                                                                                                                                   \
-        std::string k = toLower(#key);                                                                                                     \
-        if (mode == DEFAULT) {                                                                                                             \
-            setInteger(key, dflt);                                                                                                         \
-            setInteger(key##_TO_SAVE, dflt);                                                                                               \
-        } else if (mode == SAVE) {                                                                                                         \
-            cur_sec->insert_or_assign(k, getInteger(key##_TO_SAVE));                                                                       \
-        } else if (mode == LOAD) {                                                                                                         \
-            const auto bool_val = (*cur_sec)[k].value<bool>();                                                                             \
-            const auto int_val = (*cur_sec)[k].value<int64_t>();                                                                           \
-            const int val = bool_val.has_value() ? (*bool_val ? 1 : 0) : (int_val.has_value() ? static_cast<int>(*int_val) : (int)dflt);   \
-            setInteger(key, val);                                                                                                          \
-            setInteger(key##_TO_SAVE, val);                                                                                                \
-        }                                                                                                                                  \
-    } while (false)
+    auto syncIntToSave = [&](Config::Key liveKey, Config::Key saveKey, std::string_view rawKeyName, int dflt) {
+        std::string k = toLower(std::string(rawKeyName));
+        if (mode == DEFAULT) {
+            setInteger(liveKey, dflt);
+            setInteger(saveKey, dflt);
+        } else if (mode == SAVE) {
+            cur_sec->insert_or_assign(k, getInteger(saveKey));
+        } else if (mode == LOAD) {
+            const auto bool_val = (*cur_sec)[k].value<bool>();
+            const auto int_val = (*cur_sec)[k].value<int64_t>();
+            const int val = bool_val.has_value() ? (*bool_val ? 1 : 0) : (int_val.has_value() ? static_cast<int>(*int_val) : dflt);
+            setInteger(liveKey, val);
+            setInteger(saveKey, val);
+        }
+    };
 
 #define Float(key, dflt)                                               \
 	do {                                                               \
@@ -489,8 +488,8 @@ bool Settings::IO(IOMode mode)
 	Bool(HIDE_ITEMS_WHEN_ZOOMED, true);
 	String(SCREENSHOT_DIRECTORY, "");
 	String(SCREENSHOT_FORMAT, "png");
-	IntToSave(USE_MEMCACHED_SPRITES, 1); // Default to enabled (true)
-	Int(MINIMAP_UPDATE_DELAY, 333);
+    syncIntToSave(USE_MEMCACHED_SPRITES, USE_MEMCACHED_SPRITES_TO_SAVE, "USE_MEMCACHED_SPRITES", 1); // Default to enabled (true)
+    Int(MINIMAP_UPDATE_DELAY, 333);
 	Bool(MINIMAP_VIEW_BOX, true);
 	String(MINIMAP_EXPORT_DIR, "");
 	String(TILESET_EXPORT_DIR, "");
@@ -699,7 +698,6 @@ bool Settings::IO(IOMode mode)
 #undef section
 #undef Bool
 #undef Int
-#undef IntToSave
 #undef Float
 #undef String
     return saved;

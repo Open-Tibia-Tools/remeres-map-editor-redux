@@ -92,11 +92,9 @@ namespace rme::ui::controls {
 
     wxSize SegmentedControl::DoGetBestClientSize() const
     {
-        wxClientDC dc(const_cast<SegmentedControl*>(this));
-        dc.SetFont(GetFont());
         int totalWidth = FromDIP(6);
         for (const auto& seg : m_segments) {
-            const wxSize ext = dc.GetTextExtent(seg.label);
+            const wxSize ext = GetTextExtent(seg.label);
             totalWidth += std::max(ext.GetWidth() + FromDIP(22), FromDIP(54));
         }
         return wxSize(std::max(totalWidth, FromDIP(220)), FromDIP(28));

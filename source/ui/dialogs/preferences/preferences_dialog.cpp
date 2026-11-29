@@ -496,7 +496,7 @@ namespace rme::ui::dialogs {
 
     RgbaBlendDefault PreferencesDialog::ReadRgbaFromRow(const RgbaRowControls& row) const
     {
-        const wxColour rgb = row.swatch ? row.swatch->GetRgb() : wxColour(0, 0, 0);
+        const wxColour rgb = row.swatch ? row.swatch->GetRgb() : Theme::Get(Theme::Role::Background);
         uint8_t alpha = row.loadedAlpha;
         if (row.opacitySpin && row.opacitySpin->GetValue() != row.loadedPercent) {
             alpha = static_cast<uint8_t>(OpacityPercentToAlpha(row.opacitySpin->GetValue()));

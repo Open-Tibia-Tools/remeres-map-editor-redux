@@ -74,6 +74,7 @@ void StartupInfoPanel::UpdateWrapping(bool force)
 {
     const int client_width = GetClientSize().GetWidth();
     if (client_width <= 0) {
+        m_last_wrap_width.reset();
         wxClientDC dc(this);
         dc.SetFont(Theme::GetFont(9, true));
         const int init_width = FromDIP(160);

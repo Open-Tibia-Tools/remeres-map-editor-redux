@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -340,7 +341,7 @@ namespace rme::ui::dialogs {
         m_ignoreTableSelection = true;
         m_table->DeleteAllItems();
 
-        int targetRow = -1;
+        std::optional<size_t> targetRow;
         for (size_t row = 0; row < m_visibleIndices.size(); ++row) {
             const size_t draftIdx = m_visibleIndices[row];
             const auto& d = m_drafts[draftIdx];
@@ -352,7 +353,7 @@ namespace rme::ui::dialogs {
             rowData.push_back(wxVariant(d.isDefault));
             m_table->AppendItem(rowData, static_cast<wxUIntPtr>(draftIdx));
             if (d.draftId == m_currentDraftId) {
-                targetRow = static_cast<int>(row);
+                targetRow = row;
             }
         }
 
@@ -363,18 +364,16 @@ namespace rme::ui::dialogs {
             return;
         }
 
-        if (targetRow < 0) {
-            targetRow = 0;
-        }
-        m_table->SelectRow(static_cast<unsigned int>(targetRow));
-        const wxDataViewItem item = m_table->RowToItem(targetRow);
+        const size_t resolvedRow = targetRow.value_or(0u);
+        m_table->SelectRow(static_cast<unsigned int>(resolvedRow));
+        const wxDataViewItem item = m_table->RowToItem(static_cast<int>(resolvedRow));
         if (item.IsOk()) {
             m_table->EnsureVisible(item);
         }
         ResizeTableColumns();
         m_ignoreTableSelection = false;
 
-        SelectDraftIndex(m_visibleIndices[static_cast<size_t>(targetRow)]);
+        SelectDraftIndex(m_visibleIndices[resolvedRow]);
     }
 
     bool ClientConfigDialog::EnsureDetectionIdleOrWarn()
