@@ -67,6 +67,8 @@ protected:
 	bool has_sort = true;
 	bool show_labels = false;
 	int tile_size = 32;
+	// Writes the icon size / list mode to the keys the other palette pages use.
+	void SaveIconSettings();
 	bool is_list_mode = false;
 	bool indicator_dogear = false;
 	int grid_spacing = 4;

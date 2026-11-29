@@ -29,7 +29,8 @@
 
 BrushItemsGrid::BrushItemsGrid(wxWindow* parent) :
 	VirtualItemGrid(parent, wxID_ANY) {
-	SetIconSize(32);
+	const int saved_icon_size = g_settings.getInteger(Config::BRUSH_ITEMS_ICON_SIZE);
+	SetIconSize((saved_icon_size == 32 || saved_icon_size == 64 || saved_icon_size == 128) ? saved_icon_size : 32);
 	SetShowLabels(g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS));
 	SetBrushIndicators(g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR));
 }
@@ -314,6 +315,7 @@ void BrushItemsWindow::BuildUI() {
 		if (m_grid) {
 			m_grid->SetIconSize(size);
 		}
+		g_settings.setInteger(Config::BRUSH_ITEMS_ICON_SIZE, size);
 	};
 	actions.brush_indicators = [this](bool dogEar) {
 		if (m_grid) {

@@ -176,7 +176,7 @@ void PaletteManager::DestroyPalettes() {
 	spdlog::default_logger()->flush();
 }
 
-PaletteWindow* PaletteManager::CreatePalette() {
+PaletteWindow* PaletteManager::CreatePalette(const wxString& saved_pane_info) {
 	if (!g_version.IsVersionLoaded()) {
 		return nullptr;
 	}
@@ -192,18 +192,26 @@ PaletteWindow* PaletteManager::CreatePalette() {
 		name = wxstr(std::format("Palette_{}", ++palette_creation_counter));
 	} while (g_gui.aui_manager->GetPane(name).IsOk());
 
-	g_gui.aui_manager->AddPane(palette,
-		wxAuiPaneInfo()
-			.Name(name)
-			.Caption("Palette")
-			.Left()
-			.Layer(0)
-			.Position(1)
-			.TopDockable(true)
-			.BottomDockable(true)
-			.BestSize(220, 650)
-			.MinSize(g_gui.root ? g_gui.root->FromDIP(wxSize(PALETTE_HORIZONTAL_LEFT_WIDTH, 100)) : wxSize(PALETTE_HORIZONTAL_LEFT_WIDTH, 100))
-	);
+	const wxSize min_base(PALETTE_HORIZONTAL_LEFT_WIDTH, 100);
+	const wxSize min_size = g_gui.root ? g_gui.root->FromDIP(min_base) : min_base;
+	wxAuiPaneInfo info;
+	info.Name(name)
+		.Caption("Palette")
+		.Left()
+		.Layer(0)
+		.Position(1)
+		.TopDockable(true)
+		.BottomDockable(true)
+		.BestSize(220, 650)
+		.MinSize(min_size);
+	if (!saved_pane_info.empty()) {
+		// The saved name, dock, position and size, before the first layout (see LayoutManager).
+		g_gui.aui_manager->LoadPaneInfo(saved_pane_info, info);
+		if (g_gui.aui_manager->GetPane(info.name).IsOk()) {
+			info.Name(name); // the saved name is taken; keep the free one
+		}
+	}
+	g_gui.aui_manager->AddPane(palette, info);
 	g_gui.aui_manager->Update();
 
 	palettes.push_front(palette);

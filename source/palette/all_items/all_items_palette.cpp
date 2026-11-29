@@ -30,6 +30,11 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 	PalettePanel(parent, id) {
 	tileset_def.name = "All items";
 	indicator_dogear = g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR);
+	// The icon size and list mode the other palette pages keep (Config::PALETTE_TILE_SIZE / _DYNAMIC_STYLE).
+	const int saved_tile_size = g_settings.getInteger(Config::PALETTE_TILE_SIZE);
+	tile_size = (saved_tile_size == 32 || saved_tile_size == 64 || saved_tile_size == 128) ? saved_tile_size : 32;
+	const std::string saved_style = g_settings.getString(Config::PALETTE_DYNAMIC_STYLE);
+	is_list_mode = saved_style == "listbox" || saved_style == "List style";
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	grid_spacing = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
 
@@ -60,6 +65,7 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 		if (grid) {
 			grid->SetDisplayMode(list ? TilesetDisplayMode::List : TilesetDisplayMode::Grid);
 		}
+		SaveIconSettings();
 		if (toolbar) {
 			toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
 		}
@@ -226,6 +232,14 @@ void AllItemsPalette::SetTileSize(int sizePx) {
 	if (grid) {
 		grid->SetTileSize(sizePx);
 	}
+	SaveIconSettings();
+}
+
+void AllItemsPalette::SaveIconSettings() {
+	g_settings.setInteger(Config::PALETTE_TILE_SIZE, tile_size);
+	const std::string size = std::to_string(tile_size);
+	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, is_list_mode ? std::string("List style") : size + "x" + size + " px");
+	g_settings.save();
 }
 
 void AllItemsPalette::ResetFilter() {

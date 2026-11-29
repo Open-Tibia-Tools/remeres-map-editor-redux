@@ -371,7 +371,8 @@ public:
 	const std::list<PaletteWindow*>& GetPalettes();
 
 	void DestroyPalettes();
-	PaletteWindow* CreatePalette();
+	// `saved_pane_info`: a pane info string from the saved layout, applied before the first layout.
+	PaletteWindow* CreatePalette(const wxString& saved_pane_info = wxString());
 
 protected:
 	//=========================================================================

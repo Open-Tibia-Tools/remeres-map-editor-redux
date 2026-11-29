@@ -154,7 +154,9 @@ void LayoutManager::LoadPerspective() {
 			if (index < g_palettes.palettes.size()) {
 				palette = *std::next(g_palettes.palettes.begin(), static_cast<std::ptrdiff_t>(index));
 			} else {
-				palette = g_gui.CreatePalette();
+				// The saved size goes in before the pane is first laid out: wxAUI sizes a new
+				// dock from its panes' best sizes once and keeps that width afterwards.
+				palette = g_gui.CreatePalette(wxstr(name));
 			}
 			if (!palette) {
 				continue;
@@ -349,7 +351,11 @@ void LayoutManager::SavePerspective() {
 			}
 		}
 	}
-	g_settings.setString(Config::PALETTE_LAYOUT, nstr(pinfo));
+	// Without a palette (closed before a client was loaded, or every palette hidden) the saved
+	// layout is kept instead of being replaced by an empty one.
+	if (!pinfo.empty()) {
+		g_settings.setString(Config::PALETTE_LAYOUT, nstr(pinfo));
+	}
 	if (!palette_pages_info.empty()) {
 		g_settings.setString(Config::PALETTE_ACTIVE_PAGE, nstr(palette_pages_info));
 	}
