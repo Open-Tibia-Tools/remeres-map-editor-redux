@@ -255,6 +255,7 @@ namespace rme::ui::dialogs {
 
         m_clientPathRow->Bind(EVT_PATH_PICKER_CHANGED, [this](wxCommandEvent&) {
             if (!m_updatingForm && m_currentDraft) {
+                ClearAutoItemsDbProvenance();
                 MarkFieldEdited(m_clientPathRow->TextCtrl(), "clientPath");
             }
         });
@@ -311,55 +312,45 @@ namespace rme::ui::dialogs {
         });
     }
 
-    void ClientDetailPanel::PopulateVersionCombo(DataSourceKind source, bool includePlaceholder)
+    void ClientDetailPanel::ApplyVersionEntries(std::vector<VersionComboEntry> entries)
     {
         m_versionChoice->Clear();
-        m_versionEntries.clear();
+        m_versionEntries = std::move(entries);
 
-        if (includePlaceholder) {
-            m_versionChoice->Append("Select version...");
-            m_versionEntries.push_back(VersionComboEntry {.version = 0, .isPlaceholder = true});
-        }
-
-        std::vector<ClientConfigDraft> templates;
-        if (m_templatesProvider) {
-            templates = m_templatesProvider();
-        }
-
-        std::vector<ClientConfigDraft> matching;
-        for (const auto& tpl : templates) {
-            if (tpl.version == 0) {
-                continue;
-            }
-            if (ToDataSourceKind(tpl.definitionMode) == source) {
-                matching.push_back(tpl);
+        for (const auto& entry : m_versionEntries) {
+            if (entry.isPlaceholder) {
+                m_versionChoice->Append("Select version...");
+            } else if (entry.isCustomAction) {
+                m_versionChoice->Append("<Custom...>");
+            } else {
+                const std::string verStr = std::to_string(entry.version);
+                const wxString label = (entry.templateName.empty() || entry.templateName == verStr)
+                    ? wxstr(verStr)
+                    : wxstr(std::format("{} ({})", verStr, entry.templateName));
+                m_versionChoice->Append(label);
             }
         }
-        if (matching.empty()) {
-            for (const auto& tpl : templates) {
-                if (tpl.version > 0) {
-                    matching.push_back(tpl);
-                }
-            }
+    }
+
+    void ClientDetailPanel::ClearAutoItemsDbProvenance()
+    {
+        m_autoItemsDbFromClientPath = false;
+        if (!m_currentDraft || m_currentDraft->itemsDbUserOverwritten) {
+            return;
         }
-
-        std::sort(matching.begin(), matching.end(), [](const ClientConfigDraft& a, const ClientConfigDraft& b) {
-            if (a.version != b.version) {
-                return a.version < b.version;
-            }
-            return a.name < b.name;
-        });
-
-        for (const auto& tpl : matching) {
-            const std::string verStr = std::to_string(tpl.version);
-            const wxString label
-                = (tpl.name.empty() || tpl.name == verStr) ? wxstr(verStr) : wxstr(std::format("{} ({})", verStr, tpl.name));
-            m_versionChoice->Append(label);
-            m_versionEntries.push_back(VersionComboEntry {.version = tpl.version, .templateName = tpl.name});
+        m_currentDraft->itemsDbPath.clear();
+        if (m_itemsDbRow && !m_itemsDbRow->GetPath().IsEmpty()) {
+            const bool prevUpdating = m_updatingForm;
+            m_updatingForm = true;
+            m_itemsDbRow->Clear();
+            m_updatingForm = prevUpdating;
         }
+    }
 
-        m_versionChoice->Append("<Custom...>");
-        m_versionEntries.push_back(VersionComboEntry {.version = 0, .isCustomAction = true});
+    void ClientDetailPanel::PopulateVersionCombo(DataSourceKind source, bool includePlaceholder)
+    {
+        const std::vector<ClientConfigDraft> templates = m_templatesProvider ? m_templatesProvider() : std::vector<ClientConfigDraft> {};
+        ApplyVersionEntries(BuildVersionComboEntries(templates, source, includePlaceholder));
     }
 
     void ClientDetailPanel::UpdateParserBadge(uint32_t version, bool isProtobuf)
@@ -416,23 +407,8 @@ namespace rme::ui::dialogs {
 
     int ClientDetailPanel::FindVersionSelectionForDraft(const ClientConfigDraft& draft) const
     {
-        if (draft.isNewWorkflow && draft.version == 0) {
-            return m_versionEntries.empty() ? wxNOT_FOUND : 0;
-        }
-        if (!draft.baseTemplate.empty()) {
-            for (size_t i = 0; i < m_versionEntries.size(); ++i) {
-                if (!m_versionEntries[i].isCustomAction && !m_versionEntries[i].isPlaceholder
-                    && m_versionEntries[i].templateName == draft.baseTemplate) {
-                    return static_cast<int>(i);
-                }
-            }
-        }
-        for (size_t i = 0; i < m_versionEntries.size(); ++i) {
-            if (!m_versionEntries[i].isCustomAction && !m_versionEntries[i].isPlaceholder && m_versionEntries[i].version == draft.version) {
-                return static_cast<int>(i);
-            }
-        }
-        return m_versionEntries.empty() ? wxNOT_FOUND : 0;
+        const int idx = FindVersionSelectionIndex(m_versionEntries, draft.baseTemplate, draft.version, draft.isNewWorkflow);
+        return idx < 0 ? wxNOT_FOUND : idx;
     }
 
     void ClientDetailPanel::OnDataSourceChanged()
@@ -442,10 +418,10 @@ namespace rme::ui::dialogs {
         }
         InvalidatePendingDetection();
         const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
-        const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
-        m_currentDraft->definitionMode = ToItemDefinitionMode(kind, preserveProtoOtb);
-        UpdateDataSourceControls(kind);
+        const std::vector<ClientConfigDraft> templates = m_templatesProvider ? m_templatesProvider() : std::vector<ClientConfigDraft> {};
+        VersionComboResolution resolution = ResolveDataSourceSwitch(templates, *m_currentDraft, kind);
 
+        UpdateDataSourceControls(kind);
         if (kind == DataSourceKind::Proto) {
             m_updatingForm = true;
             m_datSigEdit->ChangeValue("00000000");
@@ -457,25 +433,13 @@ namespace rme::ui::dialogs {
             m_updatingForm = false;
         }
 
-        const uint32_t oldVer = m_currentDraft->version;
         m_updatingForm = true;
-        PopulateVersionCombo(kind, m_currentDraft->isNewWorkflow);
-        int matchIdx = wxNOT_FOUND;
-        for (size_t i = 0; i < m_versionEntries.size(); ++i) {
-            if (!m_versionEntries[i].isPlaceholder && !m_versionEntries[i].isCustomAction && m_versionEntries[i].version == oldVer) {
-                matchIdx = static_cast<int>(i);
-                break;
-            }
-        }
-        if (matchIdx != wxNOT_FOUND) {
-            m_versionChoice->SetSelection(matchIdx);
-        } else if (!m_currentDraft->isNewWorkflow && oldVer > 0) {
-            const int insertPos = std::max(0, static_cast<int>(m_versionEntries.size()) - 1);
-            m_versionChoice->Insert(wxstr(std::to_string(oldVer)), insertPos);
-            m_versionEntries.insert(m_versionEntries.begin() + insertPos, VersionComboEntry {.version = oldVer});
-            m_versionChoice->SetSelection(insertPos);
-        } else if (!m_versionEntries.empty()) {
-            m_versionChoice->SetSelection(0);
+        ApplyVersionEntries(std::move(resolution.entries));
+        if (resolution.selectedIndex >= 0 && resolution.selectedIndex < static_cast<int>(m_versionEntries.size())) {
+            m_versionChoice->SetSelection(resolution.selectedIndex);
+            m_lastNonCustomVersionSelection = resolution.selectedIndex;
+        } else {
+            m_lastNonCustomVersionSelection = wxNOT_FOUND;
         }
         m_updatingForm = false;
 
@@ -525,6 +489,7 @@ namespace rme::ui::dialogs {
                     idx = insertPos;
                 }
                 m_versionChoice->SetSelection(idx);
+                m_lastNonCustomVersionSelection = idx;
                 m_nameEdit->ChangeValue(wxstr(custName));
                 m_currentDraft->version = custVer;
                 m_currentDraft->name = custName;
@@ -551,14 +516,21 @@ namespace rme::ui::dialogs {
                 }
             } else {
                 m_updatingForm = true;
-                const int restoreIdx = FindVersionSelectionForDraft(*m_currentDraft);
+                int restoreIdx = m_lastNonCustomVersionSelection;
+                if (restoreIdx < 0 || restoreIdx >= static_cast<int>(m_versionEntries.size())
+                    || m_versionEntries[restoreIdx].isCustomAction) {
+                    restoreIdx = FindVersionSelectionForDraft(*m_currentDraft);
+                }
                 if (restoreIdx != wxNOT_FOUND) {
                     m_versionChoice->SetSelection(restoreIdx);
+                    m_lastNonCustomVersionSelection = restoreIdx;
                 }
                 m_updatingForm = false;
             }
             return;
         }
+
+        m_lastNonCustomVersionSelection = sel;
 
         if (entry.isPlaceholder || entry.version == 0) {
             UpdateParserBadge(0, m_currentDraft->isProtobuf());
@@ -746,12 +718,14 @@ namespace rme::ui::dialogs {
         if (!m_currentDraft) {
             return;
         }
+        ClearAutoItemsDbProvenance();
         CommitUiToDraft();
         m_highlight->SetState(m_clientPathRow->BrowseButton(), FieldVisualState::None);
 
         const uint64_t draftId = m_currentDraft->draftId;
         const uint64_t requestId = ++m_nextDetectionRequestId;
         m_activeDetectionRequestId = requestId;
+        m_pendingDetection = false;
 
         ClientAssetResolveRequest baseReq;
         baseReq.rawClientPath = nstr(m_clientPathRow->GetPath());
@@ -969,6 +943,7 @@ namespace rme::ui::dialogs {
         if (vIdx != wxNOT_FOUND) {
             m_versionChoice->SetSelection(vIdx);
         }
+        m_lastNonCustomVersionSelection = vIdx;
 
         UpdateParserBadge(draft->version, draft->isProtobuf());
         m_nameEdit->ChangeValue(Utf8ToWx(draft->name));
@@ -1043,7 +1018,9 @@ namespace rme::ui::dialogs {
         m_sourceSeg->SetCurrentIndex(static_cast<int>(kind), false);
         UpdateDataSourceControls(kind);
         PopulateVersionCombo(kind, true);
-        m_versionChoice->SetSelection(FindVersionSelectionForDraft(*draft));
+        const int initSel = FindVersionSelectionForDraft(*draft);
+        m_versionChoice->SetSelection(initSel);
+        m_lastNonCustomVersionSelection = initSel;
 
         UpdateParserBadge(draft->version, draft->isProtobuf());
         m_nameEdit->ChangeValue(Utf8ToWx(draft->name));
@@ -1109,9 +1086,10 @@ namespace rme::ui::dialogs {
         m_currentDraft->metadataFile
             = SanitizeAssetRelativePath(nstr(m_metadataFileRow->GetPath()), m_currentDraft->clientPath, defaultMeta);
         m_currentDraft->spritesFile = SanitizeAssetRelativePath(nstr(m_spritesFileRow->GetPath()), m_currentDraft->clientPath, defaultSpr);
-        m_currentDraft->itemsDbPath = (m_currentDraft->itemsDbUserOverwritten || m_autoItemsDbFromClientPath)
-            ? nstr(m_itemsDbRow->GetPath().Trim(true).Trim(false))
-            : std::string();
+        m_currentDraft->itemsDbPath = ResolveCommittedItemsDbPath(
+            nstr(m_itemsDbRow->GetPath()), m_currentDraft->itemsDbUserOverwritten, m_autoItemsDbFromClientPath, m_pendingDetection,
+            m_currentDraft->clientPath
+        );
 
         m_currentDraft->otbId = ParseUInt(m_otbIdEdit->GetValue());
         m_currentDraft->otbMajor = ParseUInt(m_otbMajorEdit->GetValue());
@@ -1136,6 +1114,7 @@ namespace rme::ui::dialogs {
     {
         InvalidatePendingDetection();
         m_autoItemsDbFromClientPath = false;
+        m_lastNonCustomVersionSelection = wxNOT_FOUND;
         m_updatingForm = true;
         m_currentDraft = nullptr;
         m_highlight->ClearAll();

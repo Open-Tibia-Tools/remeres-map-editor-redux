@@ -147,4 +147,16 @@ namespace rme::app::client_config {
         bool frameGroups = false;
     };
 
+    struct VersionComboEntry {
+        uint32_t version = 0;
+        std::string templateName;
+        bool isCustomAction = false;
+        bool isPlaceholder = false;
+    };
+
+    struct VersionComboResolution {
+        std::vector<VersionComboEntry> entries;
+        int selectedIndex = -1;
+    };
+
 } // namespace rme::app::client_config

@@ -58,15 +58,12 @@ namespace rme::ui::dialogs {
         void RefreshTheme();
 
     private:
-        struct VersionComboEntry {
-            uint32_t version = 0;
-            std::string templateName;
-            bool isCustomAction = false;
-            bool isPlaceholder = false;
-        };
+        using VersionComboEntry = rme::app::client_config::VersionComboEntry;
 
         void BuildUi();
         void PopulateVersionCombo(rme::app::client_config::DataSourceKind source, bool includePlaceholder);
+        void ApplyVersionEntries(std::vector<VersionComboEntry> entries);
+        void ClearAutoItemsDbProvenance();
         void ApplyTemplateToDraft(const rme::app::client_config::ClientConfigDraft& tpl);
         void UpdateDataSourceControls(rme::app::client_config::DataSourceKind source);
         void UpdateParserBadge(uint32_t version, bool isProtobuf);
@@ -85,6 +82,7 @@ namespace rme::ui::dialogs {
         bool m_updatingForm = false;
         bool m_pendingDetection = false;
         bool m_autoItemsDbFromClientPath = false;
+        int m_lastNonCustomVersionSelection = wxNOT_FOUND;
         uint64_t m_nextDetectionRequestId = 0;
         uint64_t m_activeDetectionRequestId = 0;
 

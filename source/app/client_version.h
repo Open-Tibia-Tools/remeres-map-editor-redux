@@ -18,11 +18,12 @@
 #ifndef RME_CLIENT_VERSION_H_
 #define RME_CLIENT_VERSION_H_
 
+#include <wx/filename.h>
+#include <wx/string.h>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
-#include <memory>
-#include <wx/string.h>
-#include <wx/filename.h>
 
 #include "app/main.h"
 #include "app/settings.h"
@@ -224,6 +225,10 @@ struct ClientData {
 class ClientVersion;
 using ClientVersionList = std::vector<ClientVersion*>;
 
+namespace rme::app::client_config {
+    struct ClientProfileRecord;
+} // namespace rme::app::client_config
+
 class ClientVersion : boost::noncopyable {
 public:
 	ClientVersion(OtbVersion otb, std::string versionName, wxString path);
@@ -232,8 +237,10 @@ public:
 	static void loadVersions();
 	static void unloadVersions();
 	static bool saveVersions();
+    static std::vector<rme::app::client_config::ClientProfileRecord> exportProfileRecords();
+    static bool saveProfileRecords(std::span<const rme::app::client_config::ClientProfileRecord> records);
 
-	static void addVersion(std::unique_ptr<ClientVersion> version);
+    static void addVersion(std::unique_ptr<ClientVersion> version);
 	static void removeVersion(const ClientVersionID& id);
 
 	static ClientVersion* get(const ClientVersionID& id);

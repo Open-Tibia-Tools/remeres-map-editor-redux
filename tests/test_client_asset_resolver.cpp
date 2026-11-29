@@ -403,3 +403,62 @@ TEST_CASE("DidLoadedAssetsChange keeps reload warning pending across repeated Ap
     datBaseline.definitionMode = ItemDefinitionMode::DatOnly;
     REQUIRE_FALSE(DidLoadedAssetsChange(datBaseline, datOnly));
 }
+
+TEST_CASE("ResolveCommittedItemsDbPath and CanSwitchOrCommitClientDraft guard pending detection", "[client_config]")
+{
+    REQUIRE(CanSwitchOrCommitClientDraft(false));
+    REQUIRE_FALSE(CanSwitchOrCommitClientDraft(true));
+
+    // User-edited override is preserved verbatim even while detection runs.
+    REQUIRE(ResolveCommittedItemsDbPath("C:\\Custom\\items.otb", true, false, false, "C:\\Clients\\ClientB") == "C:\\Custom\\items.otb");
+    REQUIRE(ResolveCommittedItemsDbPath("C:\\Custom\\items.otb", true, false, true, "C:\\Clients\\ClientB") == "C:\\Custom\\items.otb");
+
+    // Automatic path is rejected while detection is still pending or when it came from a different client folder.
+    REQUIRE(ResolveCommittedItemsDbPath("C:\\Clients\\ClientA\\items.otb", false, true, true, "C:\\Clients\\ClientB").empty());
+    REQUIRE(ResolveCommittedItemsDbPath("C:\\Clients\\ClientA\\items.otb", false, true, false, "C:\\Clients\\ClientB").empty());
+
+    // Automatic path matching current clientRootDir / items.otb succeeds once detection is idle.
+    ScopedTempDir temp;
+    const auto clientDir = temp.root / "ClientB";
+    const auto itemsOtb = clientDir / "items.otb";
+    REQUIRE(ResolveCommittedItemsDbPath(itemsOtb.string(), false, true, false, clientDir.string()) == itemsOtb.string());
+}
+
+TEST_CASE("ResolveDataSourceSwitch preserves unmatched existing version and compatibility fields", "[client_config]")
+{
+    ClientConfigDraft tpl1098;
+    tpl1098.name = "10.98";
+    tpl1098.version = 1098;
+    tpl1098.definitionMode = ItemDefinitionMode::DatOtb;
+
+    ClientConfigDraft tpl1525;
+    tpl1525.name = "15.25";
+    tpl1525.version = 1525;
+    tpl1525.definitionMode = ItemDefinitionMode::ProtobufOnly;
+
+    std::vector<ClientConfigDraft> templates = {tpl1098, tpl1525};
+
+    ClientConfigDraft draft;
+    draft.name = "Custom 15.30";
+    draft.baseTemplate = "15.25";
+    draft.version = 1530;
+    draft.otbId = 65;
+    draft.otbMajor = 3;
+    draft.otbmVersions = {4, 5};
+    draft.definitionMode = ItemDefinitionMode::DatOtb;
+
+    const auto res = ResolveDataSourceSwitch(templates, draft, DataSourceKind::Dat);
+    REQUIRE(draft.definitionMode == ItemDefinitionMode::DatOnly);
+    REQUIRE(draft.version == 1530u);
+    REQUIRE(draft.otbId == 65u);
+    REQUIRE(draft.otbMajor == 3u);
+    REQUIRE(draft.otbmVersions == std::vector<int> {4, 5});
+    REQUIRE(res.selectedIndex >= 0);
+    REQUIRE(res.entries[static_cast<size_t>(res.selectedIndex)].version == 1530u);
+    REQUIRE_FALSE(res.entries[static_cast<size_t>(res.selectedIndex)].isCustomAction);
+
+    // FindVersionSelectionIndex still finds explicit baseTemplate vs fallback version.
+    const auto protoEntries = BuildVersionComboEntries(templates, DataSourceKind::Proto, false);
+    REQUIRE(FindVersionSelectionIndex(protoEntries, "15.25", 1530u, false) == 0);
+    REQUIRE(FindVersionSelectionIndex(protoEntries, "", 1525u, false) == 0);
+}

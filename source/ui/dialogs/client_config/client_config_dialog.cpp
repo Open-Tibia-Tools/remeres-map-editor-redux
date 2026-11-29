@@ -9,6 +9,7 @@
 #include <wx/sizer.h>
 
 #include "app/client_config/client_asset_resolver.h"
+#include "app/client_config/saved_clients_store.h"
 #include "app/client_version.h"
 #include "app/definitions.h"
 #include "app/managers/version_manager.h"
@@ -376,6 +377,18 @@ namespace rme::ui::dialogs {
         SelectDraftIndex(m_visibleIndices[static_cast<size_t>(targetRow)]);
     }
 
+    bool ClientConfigDialog::EnsureDetectionIdleOrWarn()
+    {
+        const bool pending = m_detailPanel && m_detailPanel->HasPendingDetection();
+        if (CanSwitchOrCommitClientDraft(pending)) {
+            return true;
+        }
+        if (m_statusBadge) {
+            m_statusBadge->SetStatus("Wait for client asset detection to finish before switching or saving.", StatusSeverity::Warning);
+        }
+        return false;
+    }
+
     void ClientConfigDialog::SelectDraftIndex(size_t draftIndex)
     {
         if (draftIndex >= m_drafts.size()) {
@@ -383,6 +396,10 @@ namespace rme::ui::dialogs {
             return;
         }
         if (m_currentDraftId != 0 && m_currentDraftId != m_drafts[draftIndex].draftId) {
+            if (!EnsureDetectionIdleOrWarn()) {
+                SelectTableRowForDraftId(m_currentDraftId);
+                return;
+            }
             m_detailPanel->CommitUiToDraft();
         }
         auto& target = m_drafts[draftIndex];
@@ -427,6 +444,9 @@ namespace rme::ui::dialogs {
 
     void ClientConfigDialog::OnAddClient()
     {
+        if (!EnsureDetectionIdleOrWarn()) {
+            return;
+        }
         if (m_currentDraftId != 0 && m_detailPanel) {
             m_detailPanel->CommitUiToDraft();
             m_detailPanel->DetachDraft();
@@ -456,7 +476,7 @@ namespace rme::ui::dialogs {
     void ClientConfigDialog::OnDuplicateClient()
     {
         auto* cur = CurrentDraft();
-        if (!cur) {
+        if (!cur || !EnsureDetectionIdleOrWarn()) {
             return;
         }
         if (m_detailPanel) {
@@ -580,10 +600,7 @@ namespace rme::ui::dialogs {
     bool ClientConfigDialog::CommitDraftsToRegistry(bool saveToDisk)
     {
         m_lastCommitModifiedActiveAssets = false;
-        if (m_detailPanel && m_detailPanel->HasPendingDetection()) {
-            if (m_statusBadge) {
-                m_statusBadge->SetStatus("Wait for client asset detection to finish before applying or saving.", StatusSeverity::Warning);
-            }
+        if (!EnsureDetectionIdleOrWarn()) {
             return false;
         }
 
@@ -617,6 +634,41 @@ namespace rme::ui::dialogs {
             }
         }
 
+        // Persist staged records and default version before mutating the live ClientVersion registry.
+        if (saveToDisk) {
+            const auto staged = StageProfileRecordsFromDrafts(m_drafts);
+            const auto previousRecords = ClientVersion::exportProfileRecords();
+            if (!ClientVersion::saveProfileRecords(staged.records)) {
+                if (m_statusBadge) {
+                    m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
+                }
+                DialogUtil::PopupDialog(
+                    this, "Save Error", "Failed to save client configuration to saved_clients.toml.", wxOK | wxICON_ERROR
+                );
+                return false;
+            }
+            const int prevDefaultVersion = g_settings.getInteger(Config::DEFAULT_CLIENT_VERSION);
+            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, staged.defaultProtocolId);
+            if (!g_settings.save()) {
+                g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, prevDefaultVersion);
+                const bool rolledBack = ClientVersion::saveProfileRecords(previousRecords);
+                if (m_statusBadge) {
+                    m_statusBadge->SetStatus(
+                        rolledBack ? "Failed to update config.toml; reverted saved_clients.toml."
+                                   : "Saved profiles, but failed to update config.toml.",
+                        StatusSeverity::Error
+                    );
+                }
+                DialogUtil::PopupDialog(
+                    this, "Settings Save Error",
+                    rolledBack ? "Failed to update default client in config.toml. Reverted saved_clients.toml to preserve consistency."
+                               : "Saved client profiles, but failed to update default client in config.toml.",
+                    wxOK | wxICON_ERROR
+                );
+                return false;
+            }
+        }
+
         // 1. Remove registry entries that are no longer in drafts (protecting currently loaded version).
         std::unordered_set<std::string> retainedOriginalNames;
         for (const auto& d : m_drafts) {
@@ -631,7 +683,7 @@ namespace rme::ui::dialogs {
             }
         }
 
-        // 2. Snapshot pointers by original name before mutating any names (handles name swaps safely).
+        // 2. Snapshot pointers by original name before mutating any names (handles name swaps and preserves loaded pointers).
         std::unordered_map<std::string, ClientVersion*> existingByOriginalName;
         for (auto* existing : ClientVersion::getAll()) {
             if (existing) {
@@ -670,38 +722,15 @@ namespace rme::ui::dialogs {
         }
 
         ClientVersion::setLatestVersion(newDefault);
-
-        if (saveToDisk) {
-            if (!ClientVersion::saveVersions()) {
-                if (m_statusBadge) {
-                    m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
-                }
-                DialogUtil::PopupDialog(
-                    this, "Save Error", "Failed to save client configuration to saved_clients.toml.", wxOK | wxICON_ERROR
-                );
-                return false;
-            }
+        if (!saveToDisk) {
             g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
-            if (!g_settings.save()) {
-                if (m_statusBadge) {
-                    m_statusBadge->SetStatus("Saved profiles, but failed to update config.toml.", StatusSeverity::Error);
-                }
-                DialogUtil::PopupDialog(
-                    this, "Settings Save Error", "Saved client profiles, but failed to update default client in config.toml.",
-                    wxOK | wxICON_ERROR
-                );
-                return false;
-            }
-            if (m_lastCommitModifiedActiveAssets) {
-                DialogUtil::PopupDialog(
-                    this, "Reload Required",
-                    "Client configuration saved. Asset changes for the currently loaded client will take effect after reloading data or "
-                    "reopening the map.",
-                    wxOK | wxICON_INFORMATION
-                );
-            }
-        } else {
-            g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, newDefault ? newDefault->getProtocolID() : 0);
+        } else if (m_lastCommitModifiedActiveAssets) {
+            DialogUtil::PopupDialog(
+                this, "Reload Required",
+                "Client configuration saved. Asset changes for the currently loaded client will take effect after reloading data or "
+                "reopening the map.",
+                wxOK | wxICON_INFORMATION
+            );
         }
 
         m_detailPanel->MarkSaved();

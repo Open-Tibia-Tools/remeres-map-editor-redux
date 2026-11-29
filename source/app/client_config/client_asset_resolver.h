@@ -47,4 +47,28 @@ namespace rme::app::client_config {
     [[nodiscard]] bool
     DidLoadedAssetsChange(const std::optional<LoadedClientAssetSnapshot>& baseline, const ClientConfigDraft& candidate) noexcept;
 
+    /// Returns the committed `itemsDbPath`, stripping stale automatic client-dir provenance if detection is
+    /// pending or the file does not belong to `clientRootDir / items.otb`.
+    [[nodiscard]] std::string ResolveCommittedItemsDbPath(
+        std::string_view rawItemsDbPath, bool itemsDbUserOverwritten, bool autoItemsDbFromClientPath, bool detectionPending,
+        std::string_view clientRootDir
+    );
+
+    [[nodiscard]] std::vector<VersionComboEntry>
+    BuildVersionComboEntries(std::span<const ClientConfigDraft> templates, DataSourceKind source, bool includePlaceholder);
+
+    [[nodiscard]] int FindVersionSelectionIndex(
+        std::span<const VersionComboEntry> entries, std::string_view baseTemplate, uint32_t version, bool isPlaceholderNew
+    ) noexcept;
+
+    /// Updates `draft.definitionMode` for `nextSource`, rebuilds combo options, and preserves unmatched existing `draft.version`.
+    [[nodiscard]] VersionComboResolution
+    ResolveDataSourceSwitch(std::span<const ClientConfigDraft> templates, ClientConfigDraft& draft, DataSourceKind nextSource);
+
+    /// Returns true when switching, adding, duplicating, or committing drafts is allowed (blocked during active detection).
+    [[nodiscard]] constexpr bool CanSwitchOrCommitClientDraft(bool detectionPending) noexcept
+    {
+        return !detectionPending;
+    }
+
 } // namespace rme::app::client_config

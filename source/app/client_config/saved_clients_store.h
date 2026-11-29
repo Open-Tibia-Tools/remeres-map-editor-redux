@@ -11,6 +11,7 @@
 
 #include <toml++/toml.h>
 
+#include "app/client_config/client_config_types.h"
 #include "item_definitions/core/item_definition_types.h"
 
 namespace rme::app::client_config {
@@ -67,5 +68,13 @@ namespace rme::app::client_config {
 
     [[nodiscard]] std::optional<ClientProfileRecord>
     FindCatalogTemplate(std::span<const ClientProfileRecord> catalog, std::string_view name);
+
+    struct StagedClientProfiles {
+        std::vector<ClientProfileRecord> records;
+        int defaultProtocolId = 0;
+    };
+
+    /// Builds staged persistence records from UI drafts before mutating global registry or disk files.
+    [[nodiscard]] StagedClientProfiles StageProfileRecordsFromDrafts(std::span<const ClientConfigDraft> drafts);
 
 } // namespace rme::app::client_config

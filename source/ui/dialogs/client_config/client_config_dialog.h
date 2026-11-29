@@ -42,6 +42,7 @@ namespace rme::ui::dialogs {
         void OnCloseButton();
 
         bool CommitDraftsToRegistry(bool saveToDisk);
+        [[nodiscard]] bool EnsureDetectionIdleOrWarn();
         void SelectTableRowForDraftId(uint64_t draftId);
         void ResizeTableColumns();
 

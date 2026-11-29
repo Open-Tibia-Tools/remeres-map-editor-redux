@@ -190,6 +190,57 @@ TEST_CASE("SavedClientsStore atomic save preserves destination on error and dist
     REQUIRE(emptyRes.profiles.empty());
 }
 
+TEST_CASE("StageProfileRecordsFromDrafts prepares persistence records and supports rollback on failure", "[client_config][saved_clients]")
+{
+    ScopedTempDir temp;
+    const auto savedPath = temp.root / "saved_clients.toml";
+
+    ClientProfileRecord previousRec;
+    previousRec.name = "Existing";
+    previousRec.version = 1098;
+    previousRec.otbId = 57;
+    previousRec.otbMajor = 3;
+    previousRec.clientPath = "C:\\Clients\\1098";
+    previousRec.isDefault = true;
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {previousRec}));
+
+    ClientConfigDraft d1;
+    d1.name = "Existing";
+    d1.version = 1098;
+    d1.otbId = 57;
+    d1.otbMajor = 3;
+    d1.clientPath = "C:\\Clients\\1098_New";
+    d1.definitionMode = ItemDefinitionMode::DatOnly;
+    d1.itemsDbPath = "ignored/items.otb";
+    d1.isDefault = false;
+
+    ClientConfigDraft d2;
+    d2.name = "New 15.25";
+    d2.version = 1525;
+    d2.otbId = 63;
+    d2.otbMajor = 3;
+    d2.clientPath = "C:\\Clients\\1525";
+    d2.otbmVersions = {4, 5};
+    d2.isDefault = true;
+
+    const auto staged = StageProfileRecordsFromDrafts(std::vector<ClientConfigDraft> {d1, d2});
+    REQUIRE(staged.records.size() == 2);
+    REQUIRE(staged.records[0].itemsDbFile.empty()); // DatOnly drops hidden itemsDbPath
+    REQUIRE(staged.records[1].isDefault == true);
+    REQUIRE(staged.records[1].otbmVersions == std::vector<int> {4, 5});
+    REQUIRE(staged.defaultProtocolId == 63);
+
+    // Failed write to directory leaves previous file intact; rollback restores previous records if secondary write fails.
+    REQUIRE_FALSE(SaveSavedClientsToFile(temp.root, staged.records));
+    REQUIRE(SaveSavedClientsToFile(savedPath, staged.records));
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {previousRec}));
+    const auto afterRollback = LoadSavedClientsFromFile(savedPath);
+    REQUIRE(afterRollback.ok);
+    REQUIRE(afterRollback.profiles.size() == 1);
+    REQUIRE(afterRollback.profiles[0].name == "Existing");
+    REQUIRE(afterRollback.profiles[0].clientPath == "C:\\Clients\\1098");
+}
+
 TEST_CASE("MigrateLegacyClientsFromConfigToml migrates only configured entries and cleans config", "[client_config][saved_clients]")
 {
     std::istringstream catalogStream(kSampleCatalogToml);

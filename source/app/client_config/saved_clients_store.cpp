@@ -339,4 +339,53 @@ namespace rme::app::client_config {
         return std::nullopt;
     }
 
+    StagedClientProfiles StageProfileRecordsFromDrafts(std::span<const ClientConfigDraft> drafts)
+    {
+        StagedClientProfiles staged;
+        staged.records.reserve(drafts.size());
+
+        std::optional<size_t> defaultIndex;
+        for (size_t i = 0; i < drafts.size(); ++i) {
+            const auto& d = drafts[i];
+            ClientProfileRecord rec;
+            rec.name = d.name;
+            rec.baseTemplate = d.baseTemplate;
+            rec.version = d.version;
+            rec.otbId = d.otbId;
+            rec.otbMajor = d.otbMajor;
+            rec.description = d.description;
+            rec.definitionMode = d.definitionMode;
+            rec.metadataFile = d.metadataFile;
+            rec.spritesFile = d.spritesFile;
+            const bool noOtb = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
+            rec.itemsDbFile = noOtb ? std::string() : d.itemsDbPath;
+            rec.dataDirectory = d.dataDirectory;
+            rec.clientPath = d.clientPath;
+            rec.datSignature = d.datSignature;
+            rec.sprSignature = d.sprSignature;
+            rec.transparency = d.transparency;
+            rec.extended = d.extended;
+            rec.frameDurations = d.frameDurations;
+            rec.frameGroups = d.frameGroups;
+            for (const int ver : d.otbmVersions) {
+                if (ver >= 1 && ver <= 5) {
+                    rec.otbmVersions.push_back(ver);
+                }
+            }
+            if (rec.otbmVersions.empty()) {
+                rec.otbmVersions.push_back(4);
+            }
+            if (d.isDefault) {
+                defaultIndex = i;
+                staged.defaultProtocolId = static_cast<int>(d.otbId);
+            }
+            staged.records.push_back(std::move(rec));
+        }
+
+        if (defaultIndex.has_value()) {
+            staged.records[*defaultIndex].isDefault = true;
+        }
+        return staged;
+    }
+
 } // namespace rme::app::client_config

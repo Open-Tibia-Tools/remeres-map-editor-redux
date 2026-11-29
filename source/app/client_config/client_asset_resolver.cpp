@@ -639,4 +639,122 @@ namespace rme::app::client_config {
             || baseline->frameGroups != candidate.frameGroups;
     }
 
+    std::string ResolveCommittedItemsDbPath(
+        std::string_view rawItemsDbPath, bool itemsDbUserOverwritten, bool autoItemsDbFromClientPath, bool detectionPending,
+        std::string_view clientRootDir
+    )
+    {
+        const std::string trimmed = TrimCopy(rawItemsDbPath);
+        if (itemsDbUserOverwritten) {
+            return trimmed;
+        }
+        if (!autoItemsDbFromClientPath || detectionPending || trimmed.empty()) {
+            return {};
+        }
+        if (!clientRootDir.empty()) {
+            const std::filesystem::path expected = NormalizeAbsolute(PathFromUtf8(TrimCopy(clientRootDir)) / "items.otb");
+            const std::filesystem::path actual = NormalizeAbsolute(PathFromUtf8(trimmed));
+            if (actual != expected) {
+                return {};
+            }
+        }
+        return trimmed;
+    }
+
+    std::vector<VersionComboEntry>
+    BuildVersionComboEntries(std::span<const ClientConfigDraft> templates, DataSourceKind source, bool includePlaceholder)
+    {
+        std::vector<VersionComboEntry> entries;
+        if (includePlaceholder) {
+            entries.push_back(VersionComboEntry {.version = 0, .isPlaceholder = true});
+        }
+
+        std::vector<const ClientConfigDraft*> matching;
+        for (const auto& tpl : templates) {
+            if (tpl.version > 0 && ToDataSourceKind(tpl.definitionMode) == source) {
+                matching.push_back(&tpl);
+            }
+        }
+        if (matching.empty()) {
+            for (const auto& tpl : templates) {
+                if (tpl.version > 0) {
+                    matching.push_back(&tpl);
+                }
+            }
+        }
+
+        std::sort(matching.begin(), matching.end(), [](const ClientConfigDraft* a, const ClientConfigDraft* b) {
+            if (a->version != b->version) {
+                return a->version < b->version;
+            }
+            return a->name < b->name;
+        });
+
+        for (const auto* tpl : matching) {
+            entries.push_back(VersionComboEntry {.version = tpl->version, .templateName = tpl->name});
+        }
+
+        entries.push_back(VersionComboEntry {.version = 0, .isCustomAction = true});
+        return entries;
+    }
+
+    int FindVersionSelectionIndex(
+        std::span<const VersionComboEntry> entries, std::string_view baseTemplate, uint32_t version, bool isPlaceholderNew
+    ) noexcept
+    {
+        if (isPlaceholderNew && version == 0) {
+            return entries.empty() ? -1 : 0;
+        }
+        if (!baseTemplate.empty()) {
+            for (size_t i = 0; i < entries.size(); ++i) {
+                if (!entries[i].isCustomAction && !entries[i].isPlaceholder && entries[i].templateName == baseTemplate) {
+                    return static_cast<int>(i);
+                }
+            }
+        }
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (!entries[i].isCustomAction && !entries[i].isPlaceholder && entries[i].version == version) {
+                return static_cast<int>(i);
+            }
+        }
+        return entries.empty() ? -1 : 0;
+    }
+
+    VersionComboResolution
+    ResolveDataSourceSwitch(std::span<const ClientConfigDraft> templates, ClientConfigDraft& draft, DataSourceKind nextSource)
+    {
+        const bool preserveProtoOtb = (draft.definitionMode == ItemDefinitionMode::ProtobufOtb);
+        draft.definitionMode = ToItemDefinitionMode(nextSource, preserveProtoOtb);
+        if (nextSource == DataSourceKind::Proto) {
+            draft.datSignature = 0;
+            draft.sprSignature = 0;
+            draft.transparency = true;
+            draft.extended = true;
+            draft.frameDurations = true;
+            draft.frameGroups = true;
+        }
+
+        const uint32_t oldVer = draft.version;
+        VersionComboResolution out;
+        out.entries = BuildVersionComboEntries(templates, nextSource, draft.isNewWorkflow);
+
+        int matchIdx = -1;
+        for (size_t i = 0; i < out.entries.size(); ++i) {
+            if (!out.entries[i].isPlaceholder && !out.entries[i].isCustomAction && out.entries[i].version == oldVer) {
+                matchIdx = static_cast<int>(i);
+                break;
+            }
+        }
+        if (matchIdx >= 0) {
+            out.selectedIndex = matchIdx;
+        } else if (!draft.isNewWorkflow && oldVer > 0) {
+            const size_t insertPos = out.entries.empty() ? 0 : (out.entries.size() - 1);
+            out.entries.insert(out.entries.begin() + static_cast<ptrdiff_t>(insertPos), VersionComboEntry {.version = oldVer});
+            out.selectedIndex = static_cast<int>(insertPos);
+        } else if (!out.entries.empty()) {
+            out.selectedIndex = 0;
+        }
+        return out;
+    }
+
 } // namespace rme::app::client_config

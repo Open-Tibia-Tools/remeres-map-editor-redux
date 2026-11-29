@@ -310,7 +310,7 @@ bool ClientVersion::isDefaultPath() const
     return clientPath.GetFullPath() == dataPath.GetFullPath();
 }
 
-bool ClientVersion::saveVersions()
+std::vector<rme::app::client_config::ClientProfileRecord> ClientVersion::exportProfileRecords()
 {
     std::vector<rme::app::client_config::ClientProfileRecord> records;
     records.reserve(client_versions.size());
@@ -319,13 +319,22 @@ bool ClientVersion::saveVersions()
             records.push_back(ToClientProfileRecord(*version, latest_version));
         }
     }
+    return records;
+}
 
+bool ClientVersion::saveProfileRecords(std::span<const rme::app::client_config::ClientProfileRecord> records)
+{
     const auto savePath = FileSystem::GetSavedClientsSavePath();
     if (!rme::app::client_config::SaveSavedClientsToFile(savePath, records)) {
         spdlog::error("Failed to write saved_clients.toml: {}", FileSystem::PathToUtf8(savePath));
         return false;
     }
     return true;
+}
+
+bool ClientVersion::saveVersions()
+{
+    return saveProfileRecords(exportProfileRecords());
 }
 
 // Client version class
