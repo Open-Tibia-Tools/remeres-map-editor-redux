@@ -106,6 +106,12 @@ public:
 	~TilePropertiesListBox();
 
 	void SetTile(Tile* tile);
+	void SetAggregate(std::vector<InspectorAggregateRow> source);
+	[[nodiscard]] bool IsAggregate() const {
+		return aggregate;
+	}
+	void SelectGroup(int group);
+	[[nodiscard]] int GroupAt(int index) const;
 	void SetFilter(std::string filter);
 	void SelectItem(Item* item);
 	void UpdateItems();
@@ -122,7 +128,8 @@ public:
 	// Client point a context menu for `row` opens at: the left edge of the row, vertically centred.
 	wxPoint RowMenuAnchor(int row) const;
 
-	void SetOnRowAction(std::function<void(int /*stack_row*/, TileInspector::RowAction)> cb) {
+	// The key is the stack row, or the group in aggregate mode.
+	void SetOnRowAction(std::function<void(int /*key*/, TileInspector::RowAction)> cb) {
 		on_row_action = std::move(cb);
 	}
 	// Runs before a click or key changes anything, so a form can commit what was typed first.
@@ -134,6 +141,8 @@ protected:
 	struct RowEntry {
 		Item* item = nullptr;
 		int stack_row = -1;
+		int group = -1;
+		int key = -1; // what row actions address: stack_row, or group in aggregate mode
 		bool can_move_up = false;
 		bool can_move_down = false;
 		std::string name;
@@ -149,6 +158,8 @@ protected:
 
 	std::vector<RowEntry> rows;
 	Tile* current_tile;
+	bool aggregate = false;
+	std::vector<InspectorAggregateRow> aggregate_source;
 	std::string filter;
 	TileInspector::RowAction tip_action = TileInspector::RowAction::None;
 	std::function<void(int, TileInspector::RowAction)> on_row_action;
@@ -169,7 +180,30 @@ TilePropertiesListBox::~TilePropertiesListBox() {
 
 void TilePropertiesListBox::SetTile(Tile* tile) {
 	current_tile = tile;
+	aggregate = false;
+	aggregate_source.clear();
 	UpdateItems();
+}
+
+void TilePropertiesListBox::SetAggregate(std::vector<InspectorAggregateRow> source) {
+	current_tile = nullptr;
+	aggregate = true;
+	aggregate_source = std::move(source);
+	UpdateItems();
+}
+
+void TilePropertiesListBox::SelectGroup(int group) {
+	for (size_t i = 0; i < rows.size(); ++i) {
+		if (group >= 0 && rows[i].group == group) {
+			SetSelection(static_cast<int>(i));
+			return;
+		}
+	}
+	SetSelection(wxNOT_FOUND);
+}
+
+int TilePropertiesListBox::GroupAt(int index) const {
+	return (index >= 0 && static_cast<size_t>(index) < rows.size()) ? rows[index].group : -1;
 }
 
 void TilePropertiesListBox::SetFilter(std::string new_filter) {
@@ -195,7 +229,27 @@ void TilePropertiesListBox::SelectItem(Item* item) {
 
 void TilePropertiesListBox::UpdateItems() {
 	rows.clear();
-	if (current_tile) {
+	if (aggregate) {
+		rows.reserve(aggregate_source.size());
+		for (const InspectorAggregateRow& source : aggregate_source) {
+			Item* item = source.sample;
+			if (!item) {
+				continue;
+			}
+			const std::string name(item->getName());
+			if (!TileInspector::MatchesFilter(filter, item->getID(), name)) {
+				continue;
+			}
+			RowEntry row;
+			row.item = item;
+			row.group = source.group;
+			row.key = source.group;
+			row.name = name.empty() ? std::string("(unnamed)") : name;
+			row.subtitle = TileInspector::RowSubtitle(item->getID(), TileInspector::KindLabel(KindFacts(*item)));
+			row.count = std::format("\xC3\x97{}", source.places);
+			rows.push_back(std::move(row));
+		}
+	} else if (current_tile) {
 		const bool has_ground = current_tile->ground != nullptr;
 		const size_t item_count = current_tile->items.size();
 		rows.reserve(TileStackRows::RowCount(has_ground, item_count));
@@ -210,6 +264,7 @@ void TilePropertiesListBox::UpdateItems() {
 			RowEntry row;
 			row.item = item;
 			row.stack_row = stack_row;
+			row.key = stack_row;
 			row.can_move_up = TileStackRows::CanMoveUp(stack_row, has_ground, item_count);
 			row.can_move_down = TileStackRows::CanMoveDown(stack_row, has_ground, item_count);
 			row.name = name.empty() ? std::string("(unnamed)") : name;
@@ -369,8 +424,8 @@ void TilePropertiesListBox::OnLeftDown(wxMouseEvent& event) {
 	}
 	// Disabled actions swallow the click too, so a miss never changes the selection.
 	if (IsActionEnabled(rows[index], action) && on_row_action) {
-		const int stack_row = rows[index].stack_row;
-		on_row_action(stack_row, action); // may rebuild the rows: nothing below touches them
+		const int key = rows[index].key;
+		on_row_action(key, action); // may rebuild the rows: nothing below touches them
 	}
 }
 
@@ -391,8 +446,8 @@ void TilePropertiesListBox::OnKey(wxKeyEvent& event) {
 		return;
 	}
 	if (IsActionEnabled(rows[index], action) && on_row_action) {
-		const int stack_row = rows[index].stack_row;
-		on_row_action(stack_row, action); // may rebuild the rows: nothing below touches them
+		const int key = rows[index].key;
+		on_row_action(key, action); // may rebuild the rows: nothing below touches them
 	}
 }
 
@@ -453,6 +508,19 @@ void BrowseFieldList::SetTile(Tile* tile, Map* map) {
 	item_list->SetTile(tile);
 }
 
+void BrowseFieldList::ShowAggregate(std::vector<InspectorAggregateRow> rows) {
+	current_tile = nullptr;
+	item_list->SetAggregate(std::move(rows));
+}
+
+void BrowseFieldList::SelectGroup(int group) {
+	item_list->SelectGroup(group);
+}
+
+bool BrowseFieldList::IsAggregate() const {
+	return item_list->IsAggregate();
+}
+
 void BrowseFieldList::SelectItem(Item* item) {
 	item_list->SelectItem(item);
 }
@@ -469,6 +537,13 @@ void BrowseFieldList::OnItemSelected(wxCommandEvent& event) {
 
 void BrowseFieldList::ApplyListSelection() {
 	const int selection = item_list->GetSelection();
+	if (item_list->IsAggregate()) {
+		// Picking a kind keeps the map selection: the form then edits all its places.
+		if (on_group_selected_cb) {
+			on_group_selected_cb(item_list->GroupAt(selection));
+		}
+		return;
+	}
 	Item* selected_item = selection != wxNOT_FOUND ? item_list->GetItem(selection) : nullptr;
 
 	if (on_item_selected_cb) {
@@ -484,6 +559,9 @@ void BrowseFieldList::ApplyListSelection() {
 }
 
 void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
+	if (item_list->IsAggregate()) {
+		return; // the item menu acts on one item; a kind spans many
+	}
 	Editor* editor = g_gui.GetCurrentEditor();
 	if (!editor || !current_tile || current_map != &editor->map) {
 		return;
@@ -534,7 +612,14 @@ void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
 	editor->actionQueue->resetTimer();
 }
 
-void BrowseFieldList::RunRowAction(int stack_row, TileInspector::RowAction action) {
+void BrowseFieldList::RunRowAction(int key, TileInspector::RowAction action) {
+	if (item_list->IsAggregate()) {
+		if (action == TileInspector::RowAction::Delete && on_group_delete_cb) {
+			on_group_delete_cb(key);
+		}
+		return;
+	}
+	const int stack_row = key;
 	switch (action) {
 		case TileInspector::RowAction::Delete: {
 			Editor* editor = g_gui.GetCurrentEditor();

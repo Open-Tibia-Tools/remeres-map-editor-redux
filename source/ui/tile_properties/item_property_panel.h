@@ -7,6 +7,7 @@
 
 #include "ui/tile_properties/custom_property_panel.h"
 #include "map/position.h"
+#include "editor/operations/inspector_targets.h"
 #include <wx/spinctrl.h>
 #include <wx/textctrl.h>
 #include <wx/choice.h>
@@ -20,11 +21,16 @@ public:
 	virtual ~ItemPropertyPanel();
 
 	void SetItem(Item* item, Tile* tile, Map* map) override;
+	// Several places at once (all items of one kind in a multi-tile selection). Shows Action ID,
+	// Unique ID and the count; a value the targets do not share shows as an empty "mixed" field.
+	// An edit is written to every target in one undoable action, only for the fields typed in.
+	void SetTargets(Item* sample, std::vector<InspectorItemTarget> targets, Map* map);
 
 	void OnCountChange(wxSpinEvent& event);
 	// Commits typed action/unique ids that were not applied yet (see CommitIds).
 	void CommitPendingEdits() {
 		CommitIds();
+		CommitCount();
 	}
 	void OnSplashTypeChange(wxCommandEvent& event);
 	void OnTextChange(wxEvent& event);
@@ -44,10 +50,27 @@ protected:
 	Map* current_map;
 	Position current_position;
 
+	// Several targets (SetTargets) instead of one item on one tile.
+	bool IsMulti() const {
+		return !targets.empty();
+	}
+	bool AreTargetsLive() const;
+	// NumberTextCtrl writes its last value into an empty field when it loses focus; a "mixed"
+	// field that was not typed in is emptied again right after.
+	void KeepMixedEmpty(NumberTextCtrl* field);
+	// Several targets: the count is written on Enter or focus loss, not per keystroke.
+	void CommitCount();
+
 	NumberTextCtrl* action_id_field = nullptr;
 	NumberTextCtrl* unique_id_field = nullptr;
 	wxStaticText* id_error_label = nullptr;
-	bool ids_edited = false;
+	// Per field, so an untouched "mixed" field is never written.
+	bool action_id_edited = false;
+	bool unique_id_edited = false;
+	bool action_id_mixed = false;
+	bool unique_id_mixed = false;
+	bool count_edited = false;
+	std::vector<InspectorItemTarget> targets;
 
 	wxStaticBoxSizer* count_sizer;
 	wxSpinCtrl* count_spin;

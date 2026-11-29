@@ -22,6 +22,8 @@
 #include "map/tile.h"
 #include "game/spawn.h"
 #include "game/creature.h"
+#include "ui/tile_properties/tile_inspector_model.h"
+#include "ui/gui.h"
 
 #include <wx/collheaderctrl.h>
 #include <wx/scrolwin.h>
@@ -69,11 +71,32 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 			}
 		}
 	});
+	browse_field_list->SetOnGroupSelectedCallback([this](int group) {
+		OnGroupSelected(group);
+	});
+	browse_field_list->SetOnGroupDeleteCallback([this](int group) {
+		OnGroupDelete(group);
+	});
 	AddSection(column, "Contents", browse_field_list, 1);
 
 	// Properties: the form of the selected entry.
 	properties_body = new wxPanel(scroll);
 	properties_sizer = new wxBoxSizer(wxVERTICAL);
+	bulk_actions = new wxPanel(properties_body);
+	auto* bulk_sizer = new wxBoxSizer(wxHORIZONTAL);
+	select_group_button = new wxButton(bulk_actions, wxID_ANY, "Select on map");
+	select_group_button->SetToolTip("Make the places of this kind the map selection");
+	delete_group_button = new wxButton(bulk_actions, wxID_ANY, "Delete");
+	bulk_sizer->Add(select_group_button, wxSizerFlags(0).Border(wxRIGHT, FromDIP(4)));
+	bulk_sizer->Add(delete_group_button, wxSizerFlags(0));
+	bulk_actions->SetSizer(bulk_sizer);
+	properties_sizer->Add(bulk_actions, wxSizerFlags(0).Expand().Border(wxALL, FromDIP(4)));
+	select_group_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+		OnSelectGroupOnMap();
+	});
+	delete_group_button->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
+		OnGroupDelete(selected_group);
+	});
 	item_property_panel = new ItemPropertyPanel(properties_body);
 	properties_sizer->Add(item_property_panel, wxSizerFlags(0).Expand().Border(wxALL, 2));
 	container_property_panel = new ContainerPropertyPanel(properties_body);
@@ -102,6 +125,16 @@ TilePropertiesPanel::TilePropertiesPanel(wxWindow* parent) :
 	main_sizer->Add(scroll, wxSizerFlags(1).Expand());
 	SetSizer(main_sizer);
 	RelayoutColumn();
+
+	aggregate_timer.SetOwner(this);
+	Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+		Editor* editor = g_gui.GetCurrentEditor();
+		// Only the editor that asked, and only while it is still the current one (a closed
+		// editor is never current, so the pointer is not dereferenced then).
+		if (editor && editor == aggregate_editor && editor->selection.size() > 1) {
+			ShowAggregate(*editor);
+		}
+	}, aggregate_timer.GetId());
 }
 
 wxCollapsibleHeaderCtrl* TilePropertiesPanel::AddSection(wxSizer* sizer, const wxString& title, wxWindow* body, int proportion) {
@@ -124,6 +157,7 @@ void TilePropertiesPanel::RelayoutColumn() {
 }
 
 TilePropertiesPanel::~TilePropertiesPanel() {
+	aggregate_timer.Stop();
 }
 
 void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
@@ -133,6 +167,7 @@ void TilePropertiesPanel::SetTile(Tile* tile, Map* map) {
 	browse_field_list->SetTile(tile, map);
 	spawn_creature_panel->SetTile(tile);
 	map_flags_panel->SetTile(tile, map);
+	placeholder_text->SetLabelText("Select an item to view properties");
 
 	if (tile) {
 		position_label->SetLabelText(wxstr(std::format("Position: {}, {}, {}", tile->getX(), tile->getY(), tile->getZ())));
@@ -202,6 +237,7 @@ void TilePropertiesPanel::OnCreatureSelected() {
 }
 
 void TilePropertiesPanel::HideAllPropertyPanels() {
+	bulk_actions->Hide();
 	item_property_panel->Hide();
 	container_property_panel->Hide();
 	depot_property_panel->Hide();
@@ -212,10 +248,38 @@ void TilePropertiesPanel::HideAllPropertyPanels() {
 	placeholder_text->Hide();
 }
 
-void TilePropertiesPanel::UpdateFromEditor(Editor* editor) {
+void TilePropertiesPanel::UpdateFromEditor(Editor* editor, bool immediate) {
 	if (!editor) {
 		return;
 	}
+
+	if (editor->selection.size() > 1) {
+		// Drop every pointer into the old selection now; the kinds are collected after a pause.
+		// While a rebuild is already pending (a drag), the rows are empty: only the count changes.
+		const size_t tiles = editor->selection.size();
+		if (!aggregate_pending || aggregate_editor != editor) {
+			SetTile(nullptr, nullptr);
+			group_targets.clear();
+			group_ids.clear();
+			selected_group = -1;
+			aggregate_pending = true;
+		}
+		aggregate_editor = editor;
+		position_label->SetLabelText(wxstr(std::format("Selection: {} tiles", tiles)));
+		if (immediate) {
+			aggregate_timer.Stop();
+			ShowAggregate(*editor);
+		} else {
+			aggregate_timer.StartOnce(150);
+		}
+		return;
+	}
+	aggregate_timer.Stop();
+	aggregate_pending = false;
+	aggregate_editor = nullptr;
+	group_targets.clear();
+	group_ids.clear();
+	selected_group = -1;
 
 	if (editor->selection.size() == 1) {
 		Tile* tile = editor->selection.getSelectedTile();
@@ -236,4 +300,135 @@ void TilePropertiesPanel::UpdateFromEditor(Editor* editor) {
 	} else {
 		SetTile(nullptr, nullptr);
 	}
+}
+
+void TilePropertiesPanel::RefreshAfterPanelEdit() {
+	Editor* editor = g_gui.GetCurrentEditor();
+	if (editor && editor->selection.size() > 1) {
+		UpdateFromEditor(editor, true);
+	}
+}
+
+void TilePropertiesPanel::ShowAggregate(Editor& editor) {
+	aggregate_pending = false;
+	const std::vector<Tile*>& tiles = editor.selection.getTiles();
+	current_tile = nullptr;
+	current_map = &editor.map;
+	HideAllPropertyPanels();
+	spawn_creature_panel->SetTile(nullptr);
+	group_targets.clear();
+	group_ids.clear();
+	selected_group = -1;
+
+	if (!TileInspector::CanAggregate(tiles.size())) {
+		position_label->SetLabelText(wxstr(std::format("Selection: {} tiles (too many to list, up to {})", tiles.size(), TileInspector::kMaxAggregateTiles)));
+		map_flags_panel->SetTiles({}, nullptr);
+		browse_field_list->ShowAggregate({});
+		placeholder_text->SetLabelText("Select fewer tiles to edit them here");
+		placeholder_text->Show();
+		RelayoutColumn();
+		return;
+	}
+	map_flags_panel->SetTiles(tiles, &editor.map);
+
+	// The selected items of every tile, with their stack row (ground first).
+	std::vector<uint32_t> keys;
+	std::vector<InspectorItemTarget> entries;
+	std::vector<Item*> samples;
+	for (Tile* tile : tiles) {
+		if (!tile) {
+			continue;
+		}
+		const int ground_rows = tile->ground ? 1 : 0;
+		const auto add = [&](Item* item, int stack_row) {
+			if (item && item->isSelected()) {
+				keys.push_back(item->getID());
+				entries.push_back({ tile->getPosition(), stack_row, item->getID() });
+				samples.push_back(item);
+			}
+		};
+		add(tile->ground.get(), 0);
+		for (size_t i = 0; i < tile->items.size(); ++i) {
+			add(tile->items[i].get(), static_cast<int>(i) + ground_rows);
+		}
+	}
+
+	const auto groups = TileInspector::GroupByKey(keys);
+	std::vector<InspectorAggregateRow> rows;
+	rows.reserve(groups.size());
+	group_targets.reserve(groups.size());
+	for (size_t g = 0; g < groups.size(); ++g) {
+		std::vector<InspectorItemTarget> targets;
+		targets.reserve(groups[g].size());
+		for (const size_t index : groups[g]) {
+			targets.push_back(entries[index]);
+		}
+		rows.push_back({ samples[groups[g].front()], groups[g].size(), static_cast<int>(g) });
+		group_ids.push_back(keys[groups[g].front()]);
+		group_targets.push_back(std::move(targets));
+	}
+
+	position_label->SetLabelText(wxstr(TileInspector::SelectionSummary(tiles.size(), entries.size(), groups.size())));
+	browse_field_list->ShowAggregate(std::move(rows));
+
+	// Keep the kind that was being edited, so an edit does not lose its place.
+	int restore = -1;
+	for (size_t g = 0; g < group_ids.size(); ++g) {
+		if (selected_group_id != 0 && group_ids[g] == selected_group_id) {
+			restore = static_cast<int>(g);
+			break;
+		}
+	}
+	browse_field_list->SelectGroup(restore);
+	OnGroupSelected(restore);
+}
+
+void TilePropertiesPanel::OnGroupSelected(int group) {
+	HideAllPropertyPanels();
+	if (group < 0 || static_cast<size_t>(group) >= group_targets.size() || !current_map) {
+		selected_group = -1;
+		placeholder_text->SetLabelText("Select an item kind to edit all its places");
+		placeholder_text->Show();
+		RelayoutColumn();
+		return;
+	}
+	selected_group = group;
+	selected_group_id = group_ids[group];
+	const std::vector<InspectorItemTarget>& targets = group_targets[group];
+	Item* sample = InspectorTargets::Resolve(current_map->getTile(targets.front().position), targets.front());
+	if (!sample) {
+		placeholder_text->Show();
+		RelayoutColumn();
+		return;
+	}
+	delete_group_button->SetLabelText(wxstr(std::format("Delete from {} places", targets.size())));
+	bulk_actions->Show();
+	item_property_panel->SetTargets(sample, targets, current_map);
+	item_property_panel->Show();
+	RelayoutColumn();
+}
+
+void TilePropertiesPanel::OnGroupDelete(int group) {
+	Editor* editor = g_gui.GetCurrentEditor();
+	if (!editor || current_map != &editor->map || group < 0 || static_cast<size_t>(group) >= group_targets.size()) {
+		return;
+	}
+	// The targets are copied: the action rebuilds this panel.
+	const std::vector<InspectorItemTarget> targets = group_targets[group];
+	if (InspectorTargets::Delete(*editor, targets)) {
+		RefreshAfterPanelEdit();
+	}
+}
+
+void TilePropertiesPanel::OnSelectGroupOnMap() {
+	Editor* editor = g_gui.GetCurrentEditor();
+	if (!editor || current_map != &editor->map || selected_group < 0 || static_cast<size_t>(selected_group) >= group_targets.size()) {
+		return;
+	}
+	const std::vector<InspectorItemTarget> targets = group_targets[selected_group];
+	InspectorTargets::Select(*editor, targets);
+	// An internal selection session does not notify: rebuild from the new selection now, or the
+	// panel would keep editing the old, wider one.
+	UpdateFromEditor(editor, true);
+	g_gui.RefreshView();
 }

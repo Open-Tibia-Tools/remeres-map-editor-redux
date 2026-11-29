@@ -2,6 +2,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+#include <vector>
+
 using namespace TileInspector;
 
 TEST_CASE("row kind follows the first matching item kind", "[tile_inspector]") {
@@ -62,6 +65,40 @@ TEST_CASE("action and unique ids follow the server ranges", "[tile_inspector]") 
 	CHECK_FALSE(TierError(0));
 	CHECK_FALSE(TierError(255));
 	CHECK(TierError(256));
+}
+
+TEST_CASE("map flags over several tiles", "[tile_inspector]") {
+	CHECK(FlagStateOf(0, 10) == FlagState::Off);
+	CHECK(FlagStateOf(10, 10) == FlagState::On);
+	CHECK(FlagStateOf(3, 10) == FlagState::Mixed);
+	CHECK(FlagStateOf(0, 0) == FlagState::Off);
+	CHECK(FlagLabel("No PvP", 3, 10, true) == "No PvP 3/10");
+	CHECK(FlagLabel("No PvP", 3, 10, false) == "No PvP");
+}
+
+TEST_CASE("common value of several targets", "[tile_inspector]") {
+	const std::array<long, 3> same { 1000, 1000, 1000 };
+	const std::array<long, 3> mixed { 1000, 0, 1000 };
+	CHECK(CommonValue(same) == 1000);
+	CHECK_FALSE(CommonValue(mixed).has_value());
+	CHECK_FALSE(CommonValue(std::span<const long> {}).has_value());
+}
+
+TEST_CASE("grouping keeps first-seen order among equal sizes, largest first", "[tile_inspector]") {
+	const std::array<uint32_t, 7> keys { 5, 7, 5, 9, 7, 5, 4 };
+	const auto groups = GroupByKey(keys);
+	REQUIRE(groups.size() == 4);
+	CHECK(groups[0] == std::vector<std::size_t> { 0, 2, 5 }); // 5 x3
+	CHECK(groups[1] == std::vector<std::size_t> { 1, 4 }); // 7 x2
+	CHECK(groups[2] == std::vector<std::size_t> { 3 }); // 9 first seen before 4
+	CHECK(groups[3] == std::vector<std::size_t> { 6 });
+	CHECK(GroupByKey(std::span<const uint32_t> {}).empty());
+}
+
+TEST_CASE("aggregate limits and caption", "[tile_inspector]") {
+	CHECK(CanAggregate(kMaxAggregateTiles));
+	CHECK_FALSE(CanAggregate(kMaxAggregateTiles + 1));
+	CHECK(SelectionSummary(12, 40, 7) == "Selection: 12 tiles, 40 items, 7 kinds");
 }
 
 TEST_CASE("count limit depends on the item", "[tile_inspector]") {

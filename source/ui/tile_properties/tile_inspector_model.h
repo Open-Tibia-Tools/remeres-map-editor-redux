@@ -5,10 +5,13 @@
 #ifndef RME_UI_TILE_PROPERTIES_TILE_INSPECTOR_MODEL_H_
 #define RME_UI_TILE_PROPERTIES_TILE_INSPECTOR_MODEL_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Pure decisions of the Tile Properties inspector: row captions, the contents filter, the inline
 // row actions and the value rules shared with the property dialogs. No wx, Tile or Item access;
@@ -63,6 +66,31 @@ namespace TileInspector {
 	};
 	// Highest count/charges value the Count field accepts.
 	[[nodiscard]] int MaxCount(const CountFacts& facts) noexcept;
+
+	// ---- Several tiles selected (like BME's inspector) ----
+
+	// Selections above this many tiles are summarised, not listed: collecting them would stall
+	// the UI on every selection change.
+	inline constexpr std::size_t kMaxAggregateTiles = 50000;
+	[[nodiscard]] bool CanAggregate(std::size_t tile_count) noexcept;
+
+	// A map flag over several tiles: on when every tile has it, off when none has, else mixed.
+	enum class FlagState : uint8_t { Off, On, Mixed };
+	[[nodiscard]] FlagState FlagStateOf(std::size_t set_count, std::size_t total) noexcept;
+	// "Protection Zone 3/10" while aggregating, the plain name otherwise.
+	[[nodiscard]] std::string FlagLabel(std::string_view name, std::size_t set_count, std::size_t total, bool aggregate);
+
+	// The value every target shares, or nothing when they differ (the field then shows "mixed")
+	// or when there are no targets.
+	[[nodiscard]] std::optional<long> CommonValue(std::span<const long> values) noexcept;
+
+	// Groups entries with the same key (an item id). Groups are ordered by size, largest first;
+	// equal sizes keep the order in which their key first appeared. Each group lists the entry
+	// indices in input order.
+	[[nodiscard]] std::vector<std::vector<std::size_t>> GroupByKey(std::span<const uint32_t> keys);
+
+	// Caption of an aggregated selection, e.g. "Selection: 12 tiles, 40 items, 7 kinds".
+	[[nodiscard]] std::string SelectionSummary(std::size_t tiles, std::size_t items, std::size_t kinds);
 
 } // namespace TileInspector
 

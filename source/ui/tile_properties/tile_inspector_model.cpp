@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <numeric>
+#include <unordered_map>
 
 namespace TileInspector {
 
@@ -140,6 +142,57 @@ namespace TileInspector {
 			return std::nullopt;
 		}
 		return "Item tier must be between 0 and 255.";
+	}
+
+	bool CanAggregate(std::size_t tile_count) noexcept {
+		return tile_count <= kMaxAggregateTiles;
+	}
+
+	FlagState FlagStateOf(std::size_t set_count, std::size_t total) noexcept {
+		if (set_count == 0 || total == 0) {
+			return FlagState::Off;
+		}
+		return set_count >= total ? FlagState::On : FlagState::Mixed;
+	}
+
+	std::string FlagLabel(std::string_view name, std::size_t set_count, std::size_t total, bool aggregate) {
+		if (!aggregate) {
+			return std::string(name);
+		}
+		return std::format("{} {}/{}", name, set_count, total);
+	}
+
+	std::optional<long> CommonValue(std::span<const long> values) noexcept {
+		if (values.empty()) {
+			return std::nullopt;
+		}
+		const long first = values.front();
+		for (const long value : values) {
+			if (value != first) {
+				return std::nullopt;
+			}
+		}
+		return first;
+	}
+
+	std::vector<std::vector<std::size_t>> GroupByKey(std::span<const uint32_t> keys) {
+		std::vector<std::vector<std::size_t>> groups;
+		std::unordered_map<uint32_t, std::size_t> group_of_key;
+		for (std::size_t index = 0; index < keys.size(); ++index) {
+			const auto [it, inserted] = group_of_key.try_emplace(keys[index], groups.size());
+			if (inserted) {
+				groups.emplace_back();
+			}
+			groups[it->second].push_back(index);
+		}
+		std::stable_sort(groups.begin(), groups.end(), [](const auto& a, const auto& b) {
+			return a.size() > b.size();
+		});
+		return groups;
+	}
+
+	std::string SelectionSummary(std::size_t tiles, std::size_t items, std::size_t kinds) {
+		return std::format("Selection: {} tiles, {} items, {} kinds", tiles, items, kinds);
 	}
 
 	int MaxCount(const CountFacts& facts) noexcept {

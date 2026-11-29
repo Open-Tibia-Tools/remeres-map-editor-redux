@@ -15,6 +15,7 @@
 #include "ui/numbertextctrl.h"
 #include "ui/theme.h"
 #include "ui/tile_properties/tile_inspector_model.h"
+#include "ui/tile_properties/tile_properties_panel.h"
 
 ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	CustomPropertyPanel(parent), current_item(nullptr), current_tile(nullptr), current_map(nullptr) {
@@ -50,7 +51,7 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	main_sizer->Add(action_sizer, wxSizerFlags().Expand().Border(wxALL, 5));
 
 	count_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Quantity");
-	count_spin = new wxSpinCtrl(count_sizer->GetStaticBox(), wxID_ANY);
+	count_spin = new wxSpinCtrl(count_sizer->GetStaticBox(), wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS | wxTE_PROCESS_ENTER);
 	count_sizer->Add(count_spin, wxSizerFlags().Expand().Border(wxALL, 5));
 	splash_type_choice = new wxChoice(count_sizer->GetStaticBox(), wxID_ANY);
 	count_sizer->Add(splash_type_choice, wxSizerFlags().Expand().Border(wxALL, 5));
@@ -63,21 +64,35 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 
 	SetSizer(main_sizer);
 
+	action_id_field->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+		action_id_edited = true;
+		event.Skip();
+	});
+	unique_id_field->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+		unique_id_edited = true;
+		event.Skip();
+	});
 	for (NumberTextCtrl* field : { action_id_field, unique_id_field }) {
-		field->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
-			ids_edited = true;
-			event.Skip();
-		});
-		field->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent& event) {
+		field->Bind(wxEVT_TEXT_ENTER, [this, field](wxCommandEvent& event) {
 			event.Skip();
 			CommitIds();
+			KeepMixedEmpty(field);
 		});
-		field->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
+		field->Bind(wxEVT_KILL_FOCUS, [this, field](wxFocusEvent& event) {
 			event.Skip();
 			CommitIds();
+			KeepMixedEmpty(field);
 		});
 	}
 	count_spin->Bind(wxEVT_SPINCTRL, &ItemPropertyPanel::OnCountChange, this);
+	count_spin->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
+		event.Skip();
+		CommitCount();
+	});
+	count_spin->Bind(wxEVT_TEXT_ENTER, [this](wxCommandEvent& event) {
+		event.Skip();
+		CommitCount();
+	});
 	splash_type_choice->Bind(wxEVT_CHOICE, &ItemPropertyPanel::OnSplashTypeChange, this);
 	text_ctrl->Bind(wxEVT_KILL_FOCUS, &ItemPropertyPanel::OnTextChange, this);
 }
@@ -89,6 +104,15 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	current_tile = tile;
 	current_map = map;
 	current_position = tile ? tile->getPosition() : Position();
+	targets.clear();
+	action_id_mixed = false;
+	unique_id_mixed = false;
+	count_edited = false;
+	action_id_field->SetHint(wxEmptyString);
+	unique_id_field->SetHint(wxEmptyString);
+	unique_id_field->UnsetToolTip();
+	unique_id_field->SetToolTip("0 or 1000-65535. Enter or leaving the field applies it.");
+	item_info_label->UnsetToolTip();
 	id_error_label->SetLabelText(wxEmptyString);
 
 	if (item) {
@@ -182,9 +206,103 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 		text_ctrl->Show(false);
 	}
 	// SetIntValue sends wxEVT_TEXT; loading an item is not an edit.
-	ids_edited = false;
+	action_id_edited = false;
+	unique_id_edited = false;
 	Layout();
 	GetParent()->Layout();
+}
+
+void ItemPropertyPanel::SetTargets(Item* sample, std::vector<InspectorItemTarget> new_targets, Map* map) {
+	// The single-item form first (header, which groups apply), then multi-target values on top.
+	SetItem(sample, nullptr, map);
+	targets = std::move(new_targets);
+	if (!sample || targets.empty() || !map) {
+		return;
+	}
+	item_info_label->SetLabelText(wxstr(std::format("{} - {} \xC2\xB7 {} places", sample->getID(), sample->getName(), targets.size())));
+	item_info_label->SetToolTip(item_info_label->GetLabelText());
+
+	std::vector<long> action_ids;
+	std::vector<long> unique_ids;
+	std::vector<long> counts;
+	action_ids.reserve(targets.size());
+	unique_ids.reserve(targets.size());
+	counts.reserve(targets.size());
+	for (const InspectorItemTarget& target : targets) {
+		if (Item* item = InspectorTargets::Resolve(map->getTile(target.position), target)) {
+			action_ids.push_back(item->getActionID());
+			unique_ids.push_back(item->getUniqueID());
+			counts.push_back(item->getSubtype());
+		}
+	}
+	const auto show = [](NumberTextCtrl* field, std::optional<long> value) {
+		if (value) {
+			field->SetIntValue(*value);
+			field->SetHint(wxEmptyString);
+		} else {
+			field->ChangeValue(wxEmptyString);
+			field->SetHint("mixed");
+		}
+		return !value.has_value();
+	};
+	action_id_mixed = show(action_id_field, TileInspector::CommonValue(action_ids));
+	unique_id_mixed = show(unique_id_field, TileInspector::CommonValue(unique_ids));
+	// A unique id written to several places would no longer be unique.
+	if (targets.size() > 1) {
+		unique_id_field->Enable(false);
+		unique_id_field->SetToolTip("Unique IDs must stay unique: set them one place at a time.");
+	}
+
+	// Fluids and texts stay single-item edits; the count applies to every place.
+	splash_type_choice->Show(false);
+	GetSizer()->Show(text_sizer, false);
+	text_ctrl->Show(false);
+	if (count_spin->IsShown()) {
+		const std::optional<long> count = TileInspector::CommonValue(counts);
+		count_spin->SetValue(count ? static_cast<int>(*count) : 0);
+		const wxString base = sample->isCharged() ? "Charges" : "Count";
+		count_sizer->GetStaticBox()->SetLabelText(count ? base : base + " (mixed)");
+	} else {
+		GetSizer()->Show(count_sizer, false);
+	}
+
+	action_id_edited = false;
+	unique_id_edited = false;
+	Layout();
+	GetParent()->Layout();
+}
+
+void ItemPropertyPanel::KeepMixedEmpty(NumberTextCtrl* field) {
+	CallAfter([this, field]() {
+		const bool mixed = field == action_id_field ? action_id_mixed : unique_id_mixed;
+		const bool edited = field == action_id_field ? action_id_edited : unique_id_edited;
+		if (IsMulti() && mixed && !edited) {
+			field->ChangeValue(wxEmptyString);
+		}
+	});
+}
+
+void ItemPropertyPanel::CommitCount() {
+	if (!IsMulti() || !count_edited || !AreTargetsLive()) {
+		return;
+	}
+	count_edited = false;
+	const int value = count_spin->GetValue();
+	const bool changed = InspectorTargets::Apply(*g_gui.GetCurrentEditor(), targets, [value](Item& item) {
+		if (item.getSubtype() == value) {
+			return false;
+		}
+		item.setSubtype(static_cast<uint16_t>(value));
+		return true;
+	});
+	if (changed && g_gui.tile_properties_panel) {
+		g_gui.tile_properties_panel->RefreshAfterPanelEdit();
+	}
+}
+
+bool ItemPropertyPanel::AreTargetsLive() const {
+	const Editor* editor = g_gui.GetCurrentEditor();
+	return editor && current_map == &editor->map && !targets.empty();
 }
 
 bool ItemPropertyPanel::IsCurrentItemLive() const {
@@ -193,7 +311,61 @@ bool ItemPropertyPanel::IsCurrentItemLive() const {
 }
 
 void ItemPropertyPanel::CommitIds() {
-	if (!ids_edited || !IsCurrentItemLive()) {
+	if (!action_id_edited && !unique_id_edited) {
+		return;
+	}
+	if (IsMulti()) {
+		if (!AreTargetsLive()) {
+			return;
+		}
+		// An emptied or untouched field leaves that id alone on every place.
+		std::optional<long> action_id;
+		std::optional<long> unique_id;
+		if (action_id_edited && !action_id_field->GetValue().IsEmpty()) {
+			action_id_field->CheckRange();
+			action_id = action_id_field->GetIntValue();
+		} else {
+			action_id_edited = false; // emptied again: same as untouched
+		}
+		if (unique_id_edited && unique_id_field->IsEnabled() && !unique_id_field->GetValue().IsEmpty()) {
+			unique_id_field->CheckRange();
+			unique_id = unique_id_field->GetIntValue();
+		} else {
+			unique_id_edited = false;
+		}
+		std::optional<std::string> error = action_id ? TileInspector::ActionIdError(*action_id) : std::nullopt;
+		if (!error && unique_id) {
+			error = TileInspector::UniqueIdError(*unique_id);
+		}
+		id_error_label->SetLabelText(error ? wxstr(*error) : wxString());
+		if (error) {
+			return;
+		}
+		action_id_edited = false;
+		unique_id_edited = false;
+		if (!action_id && !unique_id) {
+			return;
+		}
+		action_id_mixed = action_id_mixed && !action_id;
+		unique_id_mixed = unique_id_mixed && !unique_id;
+		const bool changed = InspectorTargets::Apply(*g_gui.GetCurrentEditor(), targets, [action_id, unique_id](Item& item) {
+			bool changed = false;
+			if (action_id && item.getActionID() != *action_id) {
+				item.setActionID(static_cast<uint16_t>(*action_id));
+				changed = true;
+			}
+			if (unique_id && item.getUniqueID() != *unique_id) {
+				item.setUniqueID(static_cast<uint16_t>(*unique_id));
+				changed = true;
+			}
+			return changed;
+		});
+		if (changed && g_gui.tile_properties_panel) {
+			g_gui.tile_properties_panel->RefreshAfterPanelEdit();
+		}
+		return;
+	}
+	if (!IsCurrentItemLive()) {
 		return;
 	}
 
@@ -215,7 +387,8 @@ void ItemPropertyPanel::CommitIds() {
 	if (error) {
 		return;
 	}
-	ids_edited = false;
+	action_id_edited = false;
+	unique_id_edited = false;
 	if (!action_changed && !unique_changed) {
 		return;
 	}
@@ -236,6 +409,10 @@ void ItemPropertyPanel::CommitIds() {
 }
 
 void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
+	if (IsMulti()) {
+		count_edited = true; // written on Enter or focus loss (CommitCount)
+		return;
+	}
 	if (current_item && current_tile && current_map) {
 		Editor* editor = g_gui.GetCurrentEditor();
 		if (!editor) {

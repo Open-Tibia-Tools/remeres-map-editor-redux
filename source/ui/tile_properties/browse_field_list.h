@@ -10,13 +10,23 @@
 #include <wx/wx.h>
 #include <wx/panel.h>
 
+#include <cstddef>
 #include <functional>
+#include <vector>
 
 class Tile;
 class Map;
 class Item;
 class TilePropertiesListBox;
 class wxSearchCtrl;
+
+// One row of the Contents list while several tiles are selected: an item kind (all items with
+// one id) and on how many places it is.
+struct InspectorAggregateRow {
+	Item* sample = nullptr;
+	std::size_t places = 0;
+	int group = -1;
+};
 
 // The "Contents" section of the Tile Properties inspector: a search box and the tile's stack
 // (ground first). Each row shows the item, "id · kind" and the count, with inline delete, move up
@@ -29,6 +39,18 @@ public:
 
 	void SetTile(Tile* tile, Map* map);
 	void SelectItem(Item* item);
+	// Several tiles: lists item kinds instead of a stack. Leaves the mode on the next SetTile.
+	void ShowAggregate(std::vector<InspectorAggregateRow> rows);
+	void SelectGroup(int group);
+	[[nodiscard]] bool IsAggregate() const;
+
+	// Aggregate mode: a row was picked (-1: none) or its delete glyph/Delete key was used.
+	void SetOnGroupSelectedCallback(std::function<void(int)> cb) {
+		on_group_selected_cb = std::move(cb);
+	}
+	void SetOnGroupDeleteCallback(std::function<void(int)> cb) {
+		on_group_delete_cb = std::move(cb);
+	}
 
 	void SetOnItemSelectedCallback(std::function<void(Item*)> cb) {
 		on_item_selected_cb = cb;
@@ -42,8 +64,9 @@ public:
 protected:
 	// Reports the list row to the owner and makes it the editor selection (left click and context menu).
 	void ApplyListSelection();
-	// Runs an inline row action on a stack row (not a filtered list index).
-	void RunRowAction(int stack_row, TileInspector::RowAction action);
+	// Runs an inline row action on a stack row, or on a group in aggregate mode (never a
+	// filtered list index).
+	void RunRowAction(int key, TileInspector::RowAction action);
 	void MoveRow(int stack_row, int direction);
 	void OnSearchText(wxCommandEvent& event);
 
@@ -54,6 +77,8 @@ protected:
 	Map* current_map;
 
 	std::function<void(Item*)> on_item_selected_cb;
+	std::function<void(int)> on_group_selected_cb;
+	std::function<void(int)> on_group_delete_cb;
 };
 
 #endif
