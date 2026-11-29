@@ -13,19 +13,15 @@ TEST_CASE("the same tile measures zero", "[ruler]") {
 	CHECK(distance.dz == 0);
 	CHECK(distance.width == 1);
 	CHECK(distance.height == 1);
-	CHECK(distance.chebyshev == 0);
-	CHECK(distance.manhattan == 0);
 	CHECK(distance.euclid == 0.0);
 }
 
-TEST_CASE("a 3-4 diagonal gives Chebyshev 4, Manhattan 7 and Euclid 5", "[ruler]") {
+TEST_CASE("a 3-4 diagonal gives Euclid 5", "[ruler]") {
 	const TileDistance distance = MeasureTiles(Position(10, 10, 7), Position(13, 14, 7));
 	CHECK(distance.dx == 3);
 	CHECK(distance.dy == 4);
 	CHECK(distance.width == 4);
 	CHECK(distance.height == 5);
-	CHECK(distance.chebyshev == 4);
-	CHECK(distance.manhattan == 7);
 	CHECK(distance.euclid == Catch::Approx(5.0));
 }
 
@@ -38,15 +34,12 @@ TEST_CASE("measuring backwards flips the signs but not the sizes", "[ruler]") {
 	CHECK(forward.dz == -1);
 	CHECK(backward.width == forward.width);
 	CHECK(backward.height == forward.height);
-	CHECK(backward.chebyshev == forward.chebyshev);
-	CHECK(backward.manhattan == forward.manhattan);
 	CHECK(backward.euclid == Catch::Approx(forward.euclid));
 }
 
 TEST_CASE("adjacent tiles", "[ruler]") {
-	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 5, 7)).chebyshev == 1);
-	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 6, 7)).chebyshev == 1);
-	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 6, 7)).manhattan == 2);
+	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 5, 7)).width == 2);
+	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 5, 7)).height == 1);
 	CHECK(MeasureTiles(Position(5, 5, 7), Position(6, 6, 7)).width == 2);
 }
 

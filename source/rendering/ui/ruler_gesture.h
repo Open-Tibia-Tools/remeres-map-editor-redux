@@ -43,10 +43,6 @@ public:
 			has_points_ = false;
 		}
 	}
-	void Toggle() noexcept {
-		SetEnabled(!enabled_);
-	}
-
 	// Returns true when the ruler consumed the press (it is on).
 	bool OnButtonDown(const Position& at) noexcept {
 		if (!enabled_) {
@@ -83,15 +79,6 @@ public:
 	// Focus loss swallows the button release: keep the measurement as it is.
 	void OnFocusLost() noexcept {
 		measuring_ = false;
-	}
-
-	// Esc turns the ruler off. Returns true when it was on, so the key is consumed.
-	bool OnEscape() noexcept {
-		if (!enabled_) {
-			return false;
-		}
-		SetEnabled(false);
-		return true;
 	}
 
 private:

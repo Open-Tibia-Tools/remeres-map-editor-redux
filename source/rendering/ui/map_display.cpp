@@ -639,6 +639,8 @@ void MapCanvas::OnKillFocus(wxFocusEvent& event) {
 	SetWandHeld(false);
 	// The release of a ruler drag never arrives without focus; keep what was measured so far.
 	EndRulerDrag();
+	// Nor does the release that would clear the swallow flag.
+	swallow_action_release = false;
 	event.Skip();
 }
 
@@ -661,6 +663,7 @@ void MapCanvas::ToggleRuler() {
 	}
 	ruler.SetEnabled(true);
 	g_gui.SetStatusText("Ruler on: drag on the map to measure. Esc or Ctrl+R turns it off.");
+	g_gui.UpdateMenubar();
 	RequestLocalRefresh();
 }
 
@@ -679,6 +682,7 @@ void MapCanvas::TurnRulerOff() {
 		ReleaseMouse();
 	}
 	g_gui.SetStatusText("Ruler off.");
+	g_gui.UpdateMenubar();
 	RequestLocalRefresh();
 }
 
@@ -699,6 +703,7 @@ void MapCanvas::ReportRulerMeasurement() {
 void MapCanvas::OnMouseCaptureLost(wxMouseCaptureLostEvent& event) {
 	CancelLasso();
 	ruler.OnFocusLost();
+	swallow_action_release = false;
 }
 
 void MapCanvas::OnSize(wxSizeEvent& event) {
@@ -708,6 +713,10 @@ void MapCanvas::OnSize(wxSizeEvent& event) {
 }
 
 void MapCanvas::OnMouseMove(wxMouseEvent& event) {
+	// The swallowed release happened outside the canvas: the next press is a new one.
+	if (swallow_action_release && !event.LeftIsDown()) {
+		swallow_action_release = false;
+	}
 	if (selection_controller && selection_controller->HandleLassoMotion(ToLassoPoint(event), ToLassoModifiers(event), event.LeftIsDown())) {
 		// Navigation is frozen while the lasso is active.
 		cursor_x = event.GetX();

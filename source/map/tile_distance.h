@@ -21,9 +21,6 @@ struct TileDistance {
 	// Tiles covered by the bounding box of both tiles, both ends included.
 	int width = 1;
 	int height = 1;
-	// Steps with diagonal moves (max of |dx|, |dy|) and without them (|dx| + |dy|).
-	int chebyshev = 0;
-	int manhattan = 0;
 	double euclid = 0.0;
 };
 
@@ -36,8 +33,6 @@ struct TileDistance {
 	const int ay = std::abs(distance.dy);
 	distance.width = ax + 1;
 	distance.height = ay + 1;
-	distance.chebyshev = ax > ay ? ax : ay;
-	distance.manhattan = ax + ay;
 	distance.euclid = std::sqrt(static_cast<double>(ax) * ax + static_cast<double>(ay) * ay);
 	return distance;
 }

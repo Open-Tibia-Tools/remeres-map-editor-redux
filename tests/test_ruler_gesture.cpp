@@ -8,13 +8,12 @@ TEST_CASE("an off ruler consumes nothing", "[ruler]") {
 	CHECK_FALSE(ruler.OnButtonDown(Position(1, 1, 7)));
 	CHECK_FALSE(ruler.OnMotion(Position(2, 2, 7)));
 	CHECK_FALSE(ruler.OnButtonUp(Position(2, 2, 7)));
-	CHECK_FALSE(ruler.OnEscape());
 	CHECK_FALSE(ruler.Current());
 }
 
 TEST_CASE("press, drag and release measure from A to B and keep the result", "[ruler]") {
 	RulerGesture ruler;
-	ruler.Toggle();
+	ruler.SetEnabled(true);
 	REQUIRE(ruler.IsEnabled());
 	CHECK_FALSE(ruler.Current());
 
@@ -51,20 +50,20 @@ TEST_CASE("the next press starts a new measurement", "[ruler]") {
 	CHECK(ruler.Current()->to == Position(30, 30, 6));
 }
 
-TEST_CASE("Esc and toggling off forget the measurement", "[ruler]") {
+TEST_CASE("turning the ruler off forgets the measurement", "[ruler]") {
 	RulerGesture ruler;
 	ruler.SetEnabled(true);
 	ruler.OnButtonDown(Position(1, 1, 7));
 	ruler.OnButtonUp(Position(5, 5, 7));
-	CHECK(ruler.OnEscape());
+	ruler.SetEnabled(false);
 	CHECK_FALSE(ruler.IsEnabled());
 	CHECK_FALSE(ruler.Current());
 
-	ruler.Toggle();
+	ruler.SetEnabled(true);
 	CHECK(ruler.IsEnabled());
 	CHECK_FALSE(ruler.Current()); // a fresh ruler shows nothing until the first press
 	ruler.OnButtonDown(Position(2, 2, 7));
-	ruler.Toggle();
+	ruler.SetEnabled(false);
 	CHECK_FALSE(ruler.IsMeasuring());
 	CHECK_FALSE(ruler.Current());
 }

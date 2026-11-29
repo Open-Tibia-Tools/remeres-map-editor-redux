@@ -2,7 +2,7 @@
 
 ## 1. Pattern & Key Files
 
-- `source/map/tile_distance.h`: pure measurement. `MeasureTiles(a, b)` gives dx/dy/dz, the inclusive bounding box (`width` x `height` tiles), Chebyshev and Manhattan steps and the straight-line distance. `FormatRulerLabel` writes the label into a caller buffer with `std::format_to_n`, so a frame allocates nothing.
+- `source/map/tile_distance.h`: pure measurement. `MeasureTiles(a, b)` gives dx/dy/dz, the inclusive bounding box (`width` x `height` tiles) and the straight-line distance. `FormatRulerLabel` writes the label into a caller buffer with `std::format_to_n`, so a frame allocates nothing.
 - `source/rendering/ui/ruler_gesture.h`: pure state machine `RulerGesture` (off, armed, measuring, shown). One per `MapCanvas`, so each map view keeps its own ruler.
 - `source/rendering/drawers/overlays/ruler_overlay_drawer.{h,cpp}`: NanoVG drawer. Both end tiles outlined, a line between their centres, a label box next to the end tile kept inside the view. Theme colors (`Accent`, `TooltipBg`, `TooltipBodyText`) over a dark halo.
 - `source/rendering/ui/map_display.cpp`: `ToggleRuler`, `CancelRuler`, the action-button hooks (press, double click, motion, release), `OnKillFocus`, and the draw call in `DrawOverlays` (screen positions with the renderer's floor offset rule, see `ChunkCacheManager`).
