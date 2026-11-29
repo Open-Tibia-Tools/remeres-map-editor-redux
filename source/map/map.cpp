@@ -124,10 +124,12 @@ bool Map::convert(const ConversionMap& rm, bool showdialog) {
 
 void Map::cleanInvalidTiles(bool showdialog) {
 	MapConverter::cleanInvalidTiles(*this, showdialog);
+	change_tracker.markMapContentChanged();
 }
 
 void Map::cleanInvalidZones(bool showdialog) {
 	MapConverter::cleanInvalidZones(*this, showdialog);
+	change_tracker.markMapContentChanged();
 }
 
 void Map::convertHouseTiles(uint32_t fromId, uint32_t toId) {

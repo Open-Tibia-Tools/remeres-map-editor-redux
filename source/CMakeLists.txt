@@ -129,6 +129,11 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_canvas.h
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_manager.h
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/live_map_sync.h
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/live_patch.h
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/test_session.h
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/test_server_launcher.h
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/tile_patch_writer.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_chooser_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_preview_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_selection_grid.h
@@ -633,6 +638,11 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_canvas.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ingame_preview/ingame_preview_manager.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/live_map_sync.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/live_patch.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/test_session.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/test_server_launcher.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/test_server/tile_patch_writer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_chooser_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_preview_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/outfit_selection_grid.cpp

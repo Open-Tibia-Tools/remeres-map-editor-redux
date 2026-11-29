@@ -388,3 +388,13 @@ rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cp
 
 # --- Unit tests for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
 rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
+
+# --- Unit tests for Test in Server: launch checks, session file, live patches ---
+rme_add_catch2_test(test_test_server_session tests/test_test_server_session.cpp source/test_server/test_session.cpp)
+rme_add_catch2_test(test_test_server_live_patch tests/test_test_server_live_patch.cpp source/test_server/live_patch.cpp)
+rme_add_full_editor_test(test_tile_patch_writer tests/test_tile_patch_writer.cpp)
+target_link_libraries(test_tile_patch_writer PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_tile_patch_writer COMMAND test_tile_patch_writer)
+
+# --- Unit test for the change tracker's exact-area listeners ---
+rme_add_catch2_test(test_spatial_change_tracker tests/test_spatial_change_tracker.cpp source/map/spatial_change_tracker.cpp)

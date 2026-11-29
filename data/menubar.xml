@@ -116,6 +116,8 @@
 		<item name="Properties..." hotkey="Ctrl+P" action="MAP_PROPERTIES" help="Show and change the map properties."/>
 		<item name="Statistics" hotkey="F8" action="MAP_STATISTICS" help="Show map statistics."/>
 		<item name="Validate Spawns..." action="MAP_VALIDATE_SPAWNS" help="Validate spawns for invalid times, unknown creatures, and wall/unwalkable collisions."/>
+		<separator/>
+		<item name="Test in Server" hotkey="F9" action="TEST_IN_SERVER" help="Start the game client and the offline server with a copy of the open map and log in."/>
 	</menu>
 	<menu name="Selection">
 		<item name="Replace Items on Selection" action="REPLACE_ON_SELECTION_ITEMS" help="Replace items on selected area."/>

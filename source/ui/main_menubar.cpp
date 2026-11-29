@@ -51,6 +51,7 @@
 #include "ui/menubar/palette_menu_handler.h"
 #include "ui/menubar/menubar_action_manager.h"
 #include "ingame_preview/ingame_preview_manager.h"
+#include "test_server/test_server_launcher.h"
 
 #include <wx/chartype.h>
 
@@ -74,6 +75,7 @@ MainMenuBar::MainMenuBar(MainFrame* frame) :
 	navigationMenuHandler = new NavigationMenuHandler(frame, this);
 	paletteMenuHandler = new PaletteMenuHandler(frame, this);
 	scriptMenuHandler = new ScriptMenuHandler(frame);
+	testServerLauncher = std::make_unique<TestServerLauncher>();
 
 	MenuBarActionManager::RegisterActions(this, actions);
 
@@ -501,6 +503,14 @@ void MainMenuBar::OnMapStatistics(wxCommandEvent& WXUNUSED(event)) {
 
 void MainMenuBar::OnMapValidateSpawns(wxCommandEvent& event) {
 	mapActionsHandler->OnMapValidateSpawns(event);
+}
+
+void MainMenuBar::OnTestInServer(wxCommandEvent& WXUNUSED(event)) {
+	Editor* editor = g_gui.GetCurrentEditor();
+	if (!editor) {
+		return;
+	}
+	testServerLauncher->Launch(frame, *editor);
 }
 
 void MainMenuBar::OnMapCleanup(wxCommandEvent& event) {

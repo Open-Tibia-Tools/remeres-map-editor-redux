@@ -108,6 +108,7 @@ void Editor::borderizeSelection() {
 
 void Editor::borderizeMap(bool showdialog) {
 	MapProcessor::borderizeMap(*this, showdialog);
+	map.getChangeTracker().markMapContentChanged();
 }
 
 void Editor::randomizeSelection() {
@@ -116,10 +117,12 @@ void Editor::randomizeSelection() {
 
 void Editor::randomizeMap(bool showdialog) {
 	MapProcessor::randomizeMap(*this, showdialog);
+	map.getChangeTracker().markMapContentChanged();
 }
 
 void Editor::clearInvalidHouseTiles(bool showdialog) {
 	MapProcessor::clearInvalidHouseTiles(*this, showdialog);
+	map.getChangeTracker().markMapContentChanged();
 }
 
 void Editor::clearModifiedTileState(bool showdialog) {

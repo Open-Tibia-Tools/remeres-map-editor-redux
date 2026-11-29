@@ -22,6 +22,10 @@ namespace rme::app::preferences {
         int undoMemSize = 1024;
         int minimapUpdateDelay = 333;
         int copyPositionFormat = 0;
+        // Map > Test in Server; empty server paths are found next to the client.
+        std::string testServerClientExecutable;
+        std::string testServerServerExecutable;
+        std::string testServerServerDirectory;
 
         // Editor
         int floorVisibilityMode = 0;

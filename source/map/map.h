@@ -346,6 +346,7 @@ inline int64_t RemoveItemOnMap(Map& map, RemoveIfType& condition, bool selectedO
 			return;
 		}
 
+		const int64_t removed_before = removed;
 		if (tile->ground) {
 			if (condition(map, tile->ground.get(), removed, done)) {
 				tile->ground.reset();
@@ -361,6 +362,10 @@ inline int64_t RemoveItemOnMap(Map& map, RemoveIfType& condition, bool selectedO
 			}
 			return false;
 		});
+
+		if (removed != removed_before) {
+			map.getChangeTracker().markTileContentDirty(tile->getPosition());
+		}
 	});
 	return removed;
 }
