@@ -1,12 +1,10 @@
 #include "rendering/drawers/overlays/blocking_overlay_rules.h"
 #include "ui/icons/sprite_icon_bounds.h"
-#include "item_definitions/formats/protobuf/protobuf_shift_bounds.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
 #include <cstdint>
-#include <limits>
 #include <vector>
 
 using namespace rme::rendering;
@@ -94,19 +92,4 @@ TEST_CASE("ComputeBoundedIconDimension rejects invalid sizes and caps extreme sh
     REQUIRE(ComputeBoundedIconDimension(32, 64) == 64);
     REQUIRE(ComputeBoundedIconDimension(70000, 32) == kMaxSpriteIconDimension);
     REQUIRE(ComputeBoundedIconDimension(64, 99999, 512) == 512);
-}
-
-TEST_CASE("ClampProtobufShiftToUint16 preserves valid offsets and clamps overflow", "[protobuf_shift_bounds]")
-{
-    const auto small = ClampProtobufShiftToUint16(64);
-    REQUIRE(small.value == 64);
-    REQUIRE_FALSE(small.clamped);
-
-    const auto exact_max = ClampProtobufShiftToUint16(std::numeric_limits<uint16_t>::max());
-    REQUIRE(exact_max.value == std::numeric_limits<uint16_t>::max());
-    REQUIRE_FALSE(exact_max.clamped);
-
-    const auto overflow = ClampProtobufShiftToUint16(static_cast<uint32_t>(std::numeric_limits<uint16_t>::max()) + 1);
-    REQUIRE(overflow.value == std::numeric_limits<uint16_t>::max());
-    REQUIRE(overflow.clamped);
 }

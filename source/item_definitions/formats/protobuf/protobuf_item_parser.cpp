@@ -1,5 +1,5 @@
 #include "item_definitions/formats/protobuf/protobuf_item_parser.h"
-#include "item_definitions/formats/protobuf/protobuf_shift_bounds.h"
+#include "item_definitions/formats/dat/draw_offset.h"
 
 #include "appearances.pb.h"
 #include "app/client_version.h"
@@ -144,16 +144,16 @@ namespace {
 		return metadata.empty() ? std::string {} : metadata.dump();
 	}
 
-    uint16_t clampShiftAxis(uint32_t value, uint32_t client_id, std::string_view axis)
+    int16_t resolveShiftAxis(uint32_t raw, uint32_t client_id, std::string_view axis)
     {
-        const ProtobufShiftClampResult clamped = ClampProtobufShiftToUint16(value);
-        if (clamped.clamped) {
+        const DrawOffsetResult offset = ResolveProtobufShift(raw);
+        if (offset.out_of_range) {
             spdlog::warn(
-                "Protobuf item {} shift.{} ({}) exceeds uint16_t max {}; clamping to {}", client_id, axis, value,
-                std::numeric_limits<uint16_t>::max(), clamped.value
+                "Protobuf item {} shift.{} ({}) is outside the renderer range [{}, {}]; using 0", client_id, axis,
+                static_cast<int32_t>(raw), std::numeric_limits<int16_t>::min(), std::numeric_limits<int16_t>::max()
             );
         }
-        return clamped.value;
+        return offset.value;
     }
 
     void applyShiftFlags(const AppearanceFlags& flags, DatCatalogEntry& entry)
@@ -161,8 +161,8 @@ namespace {
         if (!flags.has_shift()) {
             return;
         }
-        entry.drawoffset_x = clampShiftAxis(flags.shift().x(), entry.client_id, "x");
-        entry.drawoffset_y = clampShiftAxis(flags.shift().y(), entry.client_id, "y");
+        entry.drawoffset_x = resolveShiftAxis(flags.shift().x(), entry.client_id, "x");
+        entry.drawoffset_y = resolveShiftAxis(flags.shift().y(), entry.client_id, "y");
     }
 
     void applyCommonFlags(const AppearanceFlags& flags, DatCatalogEntry& entry)
