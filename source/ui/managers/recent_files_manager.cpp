@@ -4,36 +4,53 @@
 #include "app/settings.h"
 
 RecentFilesManager::RecentFilesManager() :
-	recentFiles(10) {
+    m_store(rme::ui::welcome::kWelcomeRecentMapsLimit), recentFiles(rme::ui::welcome::kMenuRecentFilesLimit)
+{
 }
 
 RecentFilesManager::~RecentFilesManager() {
 }
 
+void RecentFilesManager::SyncFileHistoryMenu()
+{
+    while (recentFiles.GetCount() > 0) {
+        recentFiles.RemoveFileFromHistory(recentFiles.GetCount() - 1);
+    }
+
+    std::vector<wxString> existingMenuPaths;
+    existingMenuPaths.reserve(rme::ui::welcome::kMenuRecentFilesLimit);
+    for (const std::string& raw : m_store.Entries()) {
+        const wxString path = wxstr(raw);
+        if (wxFileName::FileExists(path)) {
+            existingMenuPaths.push_back(path);
+            if (existingMenuPaths.size() >= rme::ui::welcome::kMenuRecentFilesLimit) {
+                break;
+            }
+        }
+    }
+
+    // AddFileToHistory prepends to index 0, so iterate in reverse to keep MRU order.
+    for (size_t i = existingMenuPaths.size(); i > 0; --i) {
+        recentFiles.AddFileToHistory(existingMenuPaths[i - 1]);
+    }
+}
+
 void RecentFilesManager::Load() {
 	toml::table& table = g_settings.getTable();
-	bool changed = false;
+    std::vector<std::string> stored;
 	if (auto editor = table["editor"].as_table()) {
 		if (auto files = (*editor)["recent_files"].as_array()) {
-			// Add in reverse order to preserve history ranking
-			for (size_t i = files->size(); i > 0; --i) {
-				auto& node = (*files)[i - 1];
+            stored.reserve(files->size());
+            for (const auto& node : *files) {
 				if (auto val = node.as_string()) {
-					wxString path = wxstr(val->get());
-					if (wxFileName::FileExists(path)) {
-						recentFiles.AddFileToHistory(path);
-					} else {
-						files->erase(files->begin() + (i - 1));
-						changed = true;
-					}
+                    stored.push_back(val->get());
 				}
 			}
 		}
 	}
 
-	if (changed) {
-		g_settings.save();
-	}
+    m_store.Load(stored);
+    SyncFileHistoryMenu();
 }
 
 void RecentFilesManager::Save() {
@@ -45,8 +62,8 @@ void RecentFilesManager::Save() {
 	}
 
 	toml::array files_array;
-	for (size_t i = 0; i < recentFiles.GetCount(); ++i) {
-		files_array.push_back(recentFiles.GetHistoryFile(i).ToStdString());
+    for (const std::string& path : m_store.Entries()) {
+        files_array.push_back(path);
 	}
 
 	editor->insert_or_assign("recent_files", std::move(files_array));
@@ -54,7 +71,28 @@ void RecentFilesManager::Save() {
 }
 
 void RecentFilesManager::AddFile(const FileName& file) {
-	recentFiles.AddFileToHistory(file.GetFullPath());
+    m_store.Touch(nstr(file.GetFullPath()));
+    SyncFileHistoryMenu();
+}
+
+bool RecentFilesManager::RemoveFile(const wxString& path)
+{
+    if (!m_store.Remove(nstr(path))) {
+        return false;
+    }
+    SyncFileHistoryMenu();
+    Save();
+    return true;
+}
+
+std::size_t RecentFilesManager::ClearMissingFiles()
+{
+    const std::size_t removed = m_store.ClearMissing([](const std::string& rawPath) { return wxFileName::FileExists(wxstr(rawPath)); });
+    if (removed > 0) {
+        SyncFileHistoryMenu();
+        Save();
+    }
+    return removed;
 }
 
 void RecentFilesManager::UseMenu(wxMenu* menu) {
@@ -63,9 +101,11 @@ void RecentFilesManager::UseMenu(wxMenu* menu) {
 }
 
 std::vector<wxString> RecentFilesManager::GetFiles() const {
-	std::vector<wxString> files(recentFiles.GetCount());
-	for (size_t i = 0; i < recentFiles.GetCount(); ++i) {
-		files[i] = recentFiles.GetHistoryFile(i);
+    std::vector<wxString> files;
+    const auto& entries = m_store.Entries();
+    files.reserve(entries.size());
+    for (const std::string& path : entries) {
+        files.push_back(wxstr(path));
 	}
 	return files;
 }

@@ -174,6 +174,25 @@ std::filesystem::path FileSystem::GetConfigFilePath() {
 	return own;
 }
 
+std::filesystem::path FileSystem::GetSavedClientsSavePath()
+{
+    return GetConfigSavePath().parent_path() / "saved_clients.toml";
+}
+
+std::filesystem::path FileSystem::GetSavedClientsFilePath()
+{
+    std::error_code ec;
+    const auto own = GetSavedClientsSavePath();
+    if (std::filesystem::exists(own, ec)) {
+        return own;
+    }
+    const auto legacy = std::filesystem::current_path(ec) / "saved_clients.toml";
+    if (!ec && std::filesystem::exists(legacy, ec)) {
+        return legacy;
+    }
+    return own;
+}
+
 std::string FileSystem::PathToUtf8(const std::filesystem::path& path) {
 	const auto u8 = path.u8string();
 	return std::string(u8.begin(), u8.end());

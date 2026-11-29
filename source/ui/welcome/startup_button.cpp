@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ui/theme.h"
+#include "util/image_manager.h"
 
 namespace {
 struct ButtonPalette {
@@ -21,14 +22,7 @@ ButtonPalette resolveButtonPalette(StartupButtonVariant variant, bool hovered, b
 	}
 
 	if (variant == StartupButtonVariant::Primary) {
-		if (pressed) {
-			return {
-				Theme::Get(Theme::Role::PrimaryButtonHover),
-				Theme::Get(Theme::Role::PrimaryButtonHover),
-				Theme::Get(Theme::Role::TextOnAccent),
-			};
-		}
-		if (hovered) {
+        if (pressed || hovered) {
 			return {
 				Theme::Get(Theme::Role::PrimaryButtonHover),
 				Theme::Get(Theme::Role::PrimaryButtonHover),
@@ -42,14 +36,7 @@ ButtonPalette resolveButtonPalette(StartupButtonVariant variant, bool hovered, b
 		};
 	}
 
-	if (pressed) {
-		return {
-			Theme::Get(Theme::Role::SecondaryButtonHover),
-			Theme::Get(Theme::Role::Border),
-			Theme::Get(Theme::Role::Text),
-		};
-	}
-	if (hovered) {
+    if (pressed || hovered) {
 		return {
 			Theme::Get(Theme::Role::SecondaryButtonHover),
 			Theme::Get(Theme::Role::Border),
@@ -67,6 +54,9 @@ ButtonPalette resolveButtonPalette(StartupButtonVariant variant, bool hovered, b
 StartupButton::StartupButton(wxWindow* parent, wxWindowID id, const wxString& label, StartupButtonVariant variant, const wxPoint& pos, const wxSize& size) :
 	wxControl(parent, id, pos, size, wxBORDER_NONE),
 	m_variant(variant) {
+#ifdef __WXMSW__
+    SetDoubleBuffered(true);
+#endif
 	SetLabel(label);
 	SetFont(Theme::GetFont(9, true));
 	SetForegroundColour(Theme::Get(Theme::Role::Text));
@@ -80,65 +70,96 @@ StartupButton::StartupButton(wxWindow* parent, wxWindowID id, const wxString& la
 	Bind(wxEVT_MOUSE_CAPTURE_LOST, &StartupButton::OnMouseCaptureLost, this);
 }
 
-void StartupButton::SetBitmap(const wxBitmapBundle& bundle) {
-	m_bundle = bundle;
-	m_icon = bundle.IsOk() ? bundle.GetBitmapFor(this) : wxBitmap();
+void StartupButton::SetIconAsset(std::string_view asset_id)
+{
+    m_icon_asset_id.assign(asset_id);
+    m_cached_tint_rgba = 0;
+    m_cached_tinted_icon = wxBitmap();
 	InvalidateBestSize();
 	Refresh();
 }
 
-void StartupButton::SetBitmap(const wxBitmap& bitmap) {
-	m_bundle = wxBitmapBundle::FromBitmap(bitmap);
-	m_icon = bitmap;
+void StartupButton::RefreshTheme()
+{
+    m_cached_tint_rgba = 0;
+    m_cached_tinted_icon = wxBitmap();
+    SetForegroundColour(Theme::Get(Theme::Role::Text));
 	InvalidateBestSize();
 	Refresh();
 }
 
-void StartupButton::SetVariant(StartupButtonVariant variant) {
-	m_variant = variant;
-	Refresh();
+wxBitmap StartupButton::ResolveIconBitmap(const wxColour& tint) const
+{
+    if (m_icon_asset_id.empty()) {
+        return wxBitmap();
+    }
+    const std::uint32_t rgba = tint.GetRGBA();
+    if (m_cached_tinted_icon.IsOk() && m_cached_tint_rgba == rgba) {
+        return m_cached_tinted_icon;
+    }
+    m_cached_tinted_icon = IMAGE_MANAGER.GetBitmap(m_icon_asset_id, FromDIP(wxSize(16, 16)), tint);
+    m_cached_tint_rgba = rgba;
+    return m_cached_tinted_icon;
 }
 
 wxSize StartupButton::DoGetBestClientSize() const {
 	wxClientDC dc(const_cast<StartupButton*>(this));
 	dc.SetFont(GetFont());
 
-	const wxSize text_size = dc.GetTextExtent(GetLabel());
-	const wxBitmap icon = m_bundle.IsOk() ? m_bundle.GetBitmapFor(this) : m_icon;
-	const int icon_width = icon.IsOk() ? icon.GetWidth() + FromDIP(8) : 0;
-	const int width = text_size.x + icon_width + FromDIP(30);
-	const int height = std::max(text_size.y, icon.IsOk() ? icon.GetHeight() : 0) + FromDIP(16);
-	return { std::max(width, FromDIP(120)), std::max(height, FromDIP(42)) };
+    const ButtonPalette palette = resolveButtonPalette(m_variant, false, false, IsEnabled());
+    const wxBitmap icon = ResolveIconBitmap(palette.text);
+    const wxString label = GetLabel();
+    if (label.empty()) {
+        const int side = std::max(FromDIP(26), (icon.IsOk() ? std::max(icon.GetWidth(), icon.GetHeight()) : 0) + FromDIP(10));
+        return {side, side};
+    }
+
+    const wxSize text_size = dc.GetTextExtent(label);
+    const int icon_width = icon.IsOk() ? icon.GetWidth() + FromDIP(7) : 0;
+    const int width = text_size.x + icon_width + FromDIP(26);
+    const int height = std::max(text_size.y, icon.IsOk() ? icon.GetHeight() : 0) + FromDIP(14);
+    return {std::max(width, FromDIP(100)), std::max(height, FromDIP(36))};
 }
 
 void StartupButton::OnPaint(wxPaintEvent& WXUNUSED(event)) {
 	wxAutoBufferedPaintDC dc(this);
-	dc.SetBackground(wxBrush(GetParent()->GetBackgroundColour()));
+    const wxColour parent_bg = GetParent() ? GetParent()->GetBackgroundColour() : Theme::Get(Theme::Role::PanelBackground);
+    dc.SetBackground(wxBrush(parent_bg));
 	dc.Clear();
 
 	const ButtonPalette palette = resolveButtonPalette(m_variant, m_hovered, m_pressed, IsEnabled());
 	const wxRect rect = GetClientRect().Deflate(1);
+    const wxString label = GetLabel();
 
 	dc.SetPen(wxPen(palette.border));
 	dc.SetBrush(wxBrush(palette.background));
-	dc.DrawRoundedRectangle(rect, FromDIP(8));
+    dc.DrawRoundedRectangle(rect, label.empty() ? FromDIP(6) : FromDIP(8));
 
 	dc.SetFont(GetFont());
 	dc.SetTextForeground(palette.text);
 
-	const wxSize text_size = dc.GetTextExtent(GetLabel());
-	const wxBitmap icon = m_bundle.IsOk() ? m_bundle.GetBitmapFor(this) : m_icon;
-	const int content_width = text_size.x + (icon.IsOk() ? icon.GetWidth() + FromDIP(8) : 0);
+    const wxBitmap icon = ResolveIconBitmap(palette.text);
+    if (label.empty()) {
+        if (icon.IsOk()) {
+            const int icon_x = rect.x + (rect.width - icon.GetWidth()) / 2;
+            const int icon_y = rect.y + (rect.height - icon.GetHeight()) / 2;
+            dc.DrawBitmap(icon, icon_x, icon_y, true);
+        }
+        return;
+    }
+
+    const wxSize text_size = dc.GetTextExtent(label);
+    const int content_width = text_size.x + (icon.IsOk() ? icon.GetWidth() + FromDIP(7) : 0);
 	int x = rect.x + (rect.width - content_width) / 2;
 	const int y = rect.y + (rect.height - text_size.y) / 2;
 
 	if (icon.IsOk()) {
 		const int icon_y = rect.y + (rect.height - icon.GetHeight()) / 2;
 		dc.DrawBitmap(icon, x, icon_y, true);
-		x += icon.GetWidth() + FromDIP(8);
+        x += icon.GetWidth() + FromDIP(7);
 	}
 
-	dc.DrawText(GetLabel(), x, y);
+    dc.DrawText(label, x, y);
 }
 
 void StartupButton::OnMouse(wxMouseEvent& event) {

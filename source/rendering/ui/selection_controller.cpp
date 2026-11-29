@@ -26,6 +26,7 @@
 #include "editor/lasso_geometry.h"
 
 #include <optional>
+#include <thread>
 
 namespace {
 
@@ -618,7 +619,8 @@ SelectionFloorScope SelectionController::ComputeFloorScope(const SelectionTileRe
 
 std::vector<std::unique_ptr<SelectionThread>> SelectionController::CreateSelectionThreads(const SelectionFloorScope& scope, const LassoPolygon* polygon, int polygon_offset, bool deselect) const {
 	std::vector<std::unique_ptr<SelectionThread>> threads;
-	for (const SelectionBand& band : ComputeSelectionBands(scope, g_settings.getInteger(Config::WORKER_THREADS))) {
+    const int worker_count = ResolveSelectionWorkerCount(std::thread::hardware_concurrency());
+    for (const SelectionBand& band : ComputeSelectionBands(scope, worker_count)) {
 		const Position band_start(band.start_x, scope.start_y, scope.start_z);
 		const Position band_end(band.end_x, scope.end_y, scope.end_z);
 		if (polygon) {

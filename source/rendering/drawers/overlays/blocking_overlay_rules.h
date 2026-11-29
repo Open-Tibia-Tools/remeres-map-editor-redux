@@ -48,9 +48,9 @@ namespace rme::rendering {
         return flags;
     }
 
-    [[nodiscard]] constexpr uint32_t MakeBlockingBorderPassFlags(uint32_t tile_zone_flags) noexcept
+    [[nodiscard]] constexpr uint32_t MakeBlockingBorderPassFlags(uint32_t tile_zone_flags, int border_blend_mode = 0) noexcept
     {
-        return (tile_zone_flags & ~ZONE_FLAG_MULTIPLICATIVE) | ZONE_FLAG_BORDER_PASS;
+        return MakeZoneBorderPassFlags(tile_zone_flags, border_blend_mode);
     }
 
     inline void FillBlockingSpan(std::span<uint8_t> row, int row_start_x, int span_start_x, int span_end_x, uint8_t value) noexcept

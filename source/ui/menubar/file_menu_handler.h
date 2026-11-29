@@ -6,7 +6,11 @@
 
 class MainFrame;
 class MainMenuBar;
-class PreferencesWindow;
+
+namespace rme::ui::dialogs {
+    class ClientConfigDialog;
+    class PreferencesDialog;
+} // namespace rme::ui::dialogs
 
 class FileMenuHandler : public wxEvtHandler {
 public:
@@ -31,14 +35,16 @@ public:
 	void OnReloadDataFiles(wxCommandEvent& event);
 	void OnMissingItemsReport(wxCommandEvent& event);
 	void OnPreferences(wxCommandEvent& event);
-	void OnListExtensions(wxCommandEvent& event);
+    void OnClientConfig(wxCommandEvent& event);
+    void OnListExtensions(wxCommandEvent& event);
 	void OnGotoWebsite(wxCommandEvent& event);
 	void OnAbout(wxCommandEvent& event);
 
 protected:
 	MainFrame* frame;
 	MainMenuBar* menubar;
-	wxWeakRef<PreferencesWindow> preferences_dialog_;
+    wxWeakRef<rme::ui::dialogs::PreferencesDialog> preferences_dialog_;
+    wxWeakRef<rme::ui::dialogs::ClientConfigDialog> client_config_dialog_;
 };
 
 #endif

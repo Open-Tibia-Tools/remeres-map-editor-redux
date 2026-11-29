@@ -4,18 +4,19 @@
 
 #include "util/image_manager.h"
 #include "util/file_system.h"
-#include <wx/stdpaths.h>
+#include <wx/dcmemory.h>
 #include <wx/filename.h>
 #include <wx/image.h>
-#include <wx/dcmemory.h>
-#include <nanovg.h>
-#include <glad/glad.h>
-#include <spdlog/spdlog.h>
-#include <vector>
+#include <wx/stdpaths.h>
+#include <wx/vector.h>
 #include <cstdint>
-#include <string_view>
-#include <span>
+#include <glad/glad.h>
+#include <nanovg.h>
 #include <ranges>
+#include <span>
+#include <spdlog/spdlog.h>
+#include <string_view>
+#include <vector>
 
 ImageManager& ImageManager::GetInstance() {
 	static ImageManager instance;
@@ -62,15 +63,38 @@ wxBitmapBundle ImageManager::GetBitmapBundle(std::string_view assetPath, const w
 	}
 
 	wxBitmapBundle bundle;
+    auto tintBitmap = [this](const wxBitmap& src, const wxColour& c) -> wxBitmap {
+        if (!src.IsOk()) {
+            return wxNullBitmap;
+        }
+        wxImage img = src.ConvertToImage();
+        return img.IsOk() ? wxBitmap(TintImage(img, c)) : wxNullBitmap;
+    };
+
 	if (wxFileName::FileExists(fullPath)) {
 		if (assetPath.ends_with(".svg")) {
-			bundle = wxBitmapBundle::FromSVGFile(fullPath, wxSize(16, 16));
-			if (!bundle.IsOk()) {
+            wxBitmapBundle rawBundle = wxBitmapBundle::FromSVGFile(fullPath, wxSize(16, 16));
+            if (!rawBundle.IsOk()) {
 				spdlog::error("ImageManager: Failed to load SVG bundle: {}", fullPath);
+            } else if (tint.IsOk()) {
+                wxVector<wxBitmap> bitmaps;
+                for (int sz : {16, 20, 24, 32}) {
+                    if (wxBitmap tinted = tintBitmap(rawBundle.GetBitmap(wxSize(sz, sz)), tint); tinted.IsOk()) {
+                        bitmaps.push_back(std::move(tinted));
+                    }
+                }
+                bundle = !bitmaps.empty() ? wxBitmapBundle::FromBitmaps(bitmaps) : rawBundle;
+            } else {
+                bundle = std::move(rawBundle);
 			}
 		} else {
 			wxBitmap bmp(fullPath, wxBITMAP_TYPE_PNG);
 			if (bmp.IsOk()) {
+                if (tint.IsOk()) {
+                    if (wxBitmap tinted = tintBitmap(bmp, tint); tinted.IsOk()) {
+                        bmp = std::move(tinted);
+                    }
+                }
 				bundle = wxBitmapBundle::FromBitmap(bmp);
 			} else {
 				spdlog::error("ImageManager: Failed to load PNG bitmap: {}", fullPath);
@@ -78,13 +102,6 @@ wxBitmapBundle ImageManager::GetBitmapBundle(std::string_view assetPath, const w
 		}
 	} else {
 		spdlog::error("ImageManager: Asset file not found: {}", fullPath);
-	}
-
-	if (bundle.IsOk() && tint.IsOk()) {
-		// If we need a tinted bundle, we might need to recreate it from tinted images
-		// For simplicity now, let's just cache it. SVGs can be tinted via XML manipulation
-		// but wxBitmapBundle doesn't expose that easily.
-		// We could use GetBitmap and create a bundle from that.
 	}
 
 	m_bitmapBundleCache[cacheKey] = bundle;
@@ -112,8 +129,7 @@ wxBitmap ImageManager::GetBitmap(std::string_view assetPath, const wxSize& size,
 
 	wxImage img = bundle.GetBitmap(actualSize).ConvertToImage();
 	if (img.IsOk()) {
-		img = TintImage(img, tint);
-		wxBitmap tintedBmp(img);
+        wxBitmap tintedBmp(TintImage(img, tint));
 		m_tintedBitmapCache[cacheKey] = tintedBmp;
 		return tintedBmp;
 	}

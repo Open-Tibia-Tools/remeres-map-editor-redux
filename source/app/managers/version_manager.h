@@ -5,8 +5,11 @@
 #ifndef RME_VERSION_MANAGER_H_
 #define RME_VERSION_MANAGER_H_
 
-#include "app/main.h"
+#include <optional>
+
+#include "app/client_config/client_config_types.h"
 #include "app/client_version.h"
+#include "app/main.h"
 #include "item_definitions/core/missing_item_report.h"
 
 struct MaterialManifestFiles;
@@ -48,7 +51,12 @@ public:
 		return last_load_has_otb;
 	}
 
-	[[nodiscard]] wxString GetModularDataPath() const;
+    [[nodiscard]] const std::optional<rme::app::client_config::LoadedClientAssetSnapshot>& getLoadedAssetSnapshot() const noexcept
+    {
+        return loaded_asset_snapshot;
+    }
+
+    [[nodiscard]] wxString GetModularDataPath() const;
 	[[nodiscard]] wxString GetModularDataPath(const ClientVersion& client_version) const;
 
 private:
@@ -61,6 +69,7 @@ private:
 	ClientVersionID loaded_version;
 	MissingItemReport last_missing_items;
 	bool last_load_has_otb = true;
+    std::optional<rme::app::client_config::LoadedClientAssetSnapshot> loaded_asset_snapshot;
 };
 
 extern VersionManager g_version;

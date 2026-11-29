@@ -24,6 +24,41 @@
 
 namespace rme::rendering {
 
+    namespace {
+
+        template <typename VecT>
+        void drawZoneBorderPassBatch(
+            SpriteBatch& sprite_batch, const AtlasManager& atlas, const AtlasRegion& white_pixel, const VecT& quads, int blend_mode,
+            float default_alpha
+        )
+        {
+            if (quads.empty()) {
+                return;
+            }
+            const bool multiplicative = (blend_mode == 1);
+            if (multiplicative) {
+                sprite_batch.setBlendFunc(GL_DST_COLOR, GL_ZERO, atlas);
+            } else {
+                sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
+            }
+            for (const auto& q : quads) {
+                if constexpr (requires {
+                                  q.w;
+                                  q.h;
+                                  q.alpha;
+                              }) {
+                    sprite_batch.draw(q.x, q.y, q.w, q.h, white_pixel, 1.0f, 1.0f, 1.0f, q.alpha, 0.0f, q.flags, q.depth);
+                } else {
+                    sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, white_pixel, 1.0f, 1.0f, 1.0f, default_alpha, 0.0f, q.flags, q.depth);
+                }
+            }
+            if (multiplicative) {
+                sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
+            }
+        }
+
+    } // namespace
+
 bool IsTilePathBlocking(const Tile* t) noexcept {
 	if (!t || !t->isBlocking() || !t->ground) {
 		return false;
@@ -191,8 +226,9 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 				}
 
 				if (options.show_zone_borders && (tile_zone_flags & (ZONE_FLAG_ZONE_BORDER_N | ZONE_FLAG_ZONE_BORDER_S | ZONE_FLAG_ZONE_BORDER_W | ZONE_FLAG_ZONE_BORDER_E))) {
-					uint32_t border_flags = (tile_zone_flags & ~ZONE_FLAG_MULTIPLICATIVE) | ZONE_FLAG_BORDER_PASS;
-					border_zone_quads_.push_back({ draw_x, draw_y, border_flags, depth });
+                    border_zone_quads_.push_back(
+                        {draw_x, draw_y, MakeZoneBorderPassFlags(tile_zone_flags, options.zone_border_blend_mode), depth}
+                    );
 				}
 			}
 
@@ -203,27 +239,19 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 		if (!alpha_zone_quads_.empty()) {
 			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
 			for (const auto& q : alpha_zone_quads_) {
-				sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha,
-				                  0.0f, q.flags, q.depth);
+                sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha, 0.0f, q.flags, q.depth);
 			}
 		}
 
 		if (!mult_zone_quads_.empty()) {
 			sprite_batch.setBlendFunc(GL_DST_COLOR, GL_ZERO, atlas);
 			for (const auto& q : mult_zone_quads_) {
-				sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha,
-				                  0.0f, q.flags, q.depth);
+                sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha, 0.0f, q.flags, q.depth);
 			}
 			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
 		}
 
-		if (!border_zone_quads_.empty()) {
-			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
-			for (const auto& q : border_zone_quads_) {
-				sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha,
-				                  0.0f, q.flags, q.depth);
-			}
-		}
+        drawZoneBorderPassBatch(sprite_batch, atlas, *white_pixel, border_zone_quads_, options.zone_border_blend_mode, floor_alpha);
 	}
 
 	// 2. Pre-calculate Cluster Badges
@@ -310,16 +338,18 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 			// LOD Detail level: borders and flame badges are omitted when zoomed beyond 15% zoom
 			if (show_spawn_details) {
 				if (options.show_zone_borders) {
-					uint32_t border_flags = (spawn_flags & ~ZONE_FLAG_MULTIPLICATIVE) | ZONE_FLAG_BORDER_PASS;
-					spawn_borders_.push_back({ static_cast<float>(draw_x0), static_cast<float>(draw_y0),
-					                           spawn_w, spawn_h, box_alpha, border_flags, spawn_depth });
+                    spawn_borders_.push_back(
+                        {static_cast<float>(draw_x0), static_cast<float>(draw_y0), spawn_w, spawn_h, box_alpha,
+                         MakeZoneBorderPassFlags(spawn_flags, options.zone_border_blend_mode), spawn_depth}
+                    );
 				}
 
 				int center_draw_x, center_draw_y;
 				view.getScreenPosition(spos.x, spos.y, z, center_draw_x, center_draw_y);
 				const float badge_depth = calculateTileDepth(spos.x, spos.y, RenderSublayer::Overlay);
-				spawn_badges_.push_back({ static_cast<float>(center_draw_x), static_cast<float>(center_draw_y),
-				                          32.0f, 32.0f, box_alpha, 0, badge_depth });
+                spawn_badges_.push_back(
+                    {static_cast<float>(center_draw_x), static_cast<float>(center_draw_y), 32.0f, 32.0f, box_alpha, 0, badge_depth}
+                );
 			}
 		}
 
@@ -327,27 +357,19 @@ void ZoneOverlayDrawer::drawFloor(SpriteBatch& sprite_batch,
 		if (!alpha_spawn_quads_.empty()) {
 			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
 			for (const auto& sq : alpha_spawn_quads_) {
-				sprite_batch.draw(sq.x, sq.y, sq.w, sq.h, *white_pixel, 1.0f, 1.0f, 1.0f, sq.alpha,
-				                  0.0f, sq.flags, sq.depth);
+                sprite_batch.draw(sq.x, sq.y, sq.w, sq.h, *white_pixel, 1.0f, 1.0f, 1.0f, sq.alpha, 0.0f, sq.flags, sq.depth);
 			}
 		}
 
 		if (!mult_spawn_quads_.empty()) {
 			sprite_batch.setBlendFunc(GL_DST_COLOR, GL_ZERO, atlas);
 			for (const auto& sq : mult_spawn_quads_) {
-				sprite_batch.draw(sq.x, sq.y, sq.w, sq.h, *white_pixel, 1.0f, 1.0f, 1.0f, sq.alpha,
-				                  0.0f, sq.flags, sq.depth);
+                sprite_batch.draw(sq.x, sq.y, sq.w, sq.h, *white_pixel, 1.0f, 1.0f, 1.0f, sq.alpha, 0.0f, sq.flags, sq.depth);
 			}
 			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
 		}
 
-		if (!spawn_borders_.empty()) {
-			sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
-			for (const auto& sb : spawn_borders_) {
-				sprite_batch.draw(sb.x, sb.y, sb.w, sb.h, *white_pixel, 1.0f, 1.0f, 1.0f, sb.alpha,
-				                  0.0f, sb.flags, sb.depth);
-			}
-		}
+        drawZoneBorderPassBatch(sprite_batch, atlas, *white_pixel, spawn_borders_, options.zone_border_blend_mode, floor_alpha);
 	}
 }
 
@@ -448,7 +470,9 @@ void ZoneOverlayDrawer::drawFloorBlocking(SpriteBatch& sprite_batch,
             sprite_batch.draw(fx, fy, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha, 0.0f, tile_zone_flags, depth);
 
             if (options.show_zone_borders && border_flags != 0) {
-                blocking_border_quads_.push_back({fx, fy, MakeBlockingBorderPassFlags(tile_zone_flags), depth});
+                blocking_border_quads_.push_back(
+                    {fx, fy, MakeBlockingBorderPassFlags(tile_zone_flags, options.zone_border_blend_mode), depth}
+                );
             }
         }
 
@@ -460,12 +484,7 @@ void ZoneOverlayDrawer::drawFloorBlocking(SpriteBatch& sprite_batch,
         sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
     }
 
-    if (!blocking_border_quads_.empty()) {
-        sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
-        for (const auto& q : blocking_border_quads_) {
-            sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha, 0.0f, q.flags, q.depth);
-        }
-    }
+    drawZoneBorderPassBatch(sprite_batch, atlas, *white_pixel, blocking_border_quads_, options.zone_border_blend_mode, floor_alpha);
 }
 
 void ZoneOverlayDrawer::drawFloorHouses(SpriteBatch& sprite_batch,
@@ -557,11 +576,19 @@ void ZoneOverlayDrawer::drawFloorHouses(SpriteBatch& sprite_batch,
 			const bool bE = (house_row_curr_[idx + 1] != house_id);
 
 			if (options.show_zone_borders && (bN || bS || bW || bE)) {
-				uint32_t border_flags = ZONE_FLAG_BORDER_PASS | ZONE_FLAG_HOUSE;
-				if (bN) border_flags |= ZONE_FLAG_ZONE_BORDER_N;
-				if (bS) border_flags |= ZONE_FLAG_ZONE_BORDER_S;
-				if (bW) border_flags |= ZONE_FLAG_ZONE_BORDER_W;
-				if (bE) border_flags |= ZONE_FLAG_ZONE_BORDER_E;
+                uint32_t border_flags = MakeZoneBorderPassFlags(ZONE_FLAG_HOUSE, options.zone_border_blend_mode);
+                if (bN) {
+                    border_flags |= ZONE_FLAG_ZONE_BORDER_N;
+                }
+                if (bS) {
+                    border_flags |= ZONE_FLAG_ZONE_BORDER_S;
+                }
+                if (bW) {
+                    border_flags |= ZONE_FLAG_ZONE_BORDER_W;
+                }
+                if (bE) {
+                    border_flags |= ZONE_FLAG_ZONE_BORDER_E;
+                }
 
 				const float draw_x = static_cast<float>(x * TILE_SIZE + base_screen_x);
 				const float depth = calculateTileDepth(x, y, RenderSublayer::GroundOverlay);
@@ -573,13 +600,7 @@ void ZoneOverlayDrawer::drawFloorHouses(SpriteBatch& sprite_batch,
 		std::swap(house_row_curr_, house_row_next_);
 	}
 
-	if (!house_border_quads_.empty()) {
-		sprite_batch.setBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, atlas);
-		for (const auto& q : house_border_quads_) {
-			sprite_batch.draw(q.x, q.y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, floor_alpha,
-			                  0.0f, q.flags, q.depth);
-		}
-	}
+    drawZoneBorderPassBatch(sprite_batch, atlas, *white_pixel, house_border_quads_, options.zone_border_blend_mode, floor_alpha);
 }
 
 namespace {

@@ -1,10 +1,9 @@
 #include "ui/menubar/view_settings_handler.h"
 #include "editor/operations/magic_wand_plan.h"
-#include "rendering/core/floor_visibility_mode.h"
-#include "ui/main_menubar.h"
-#include "ui/gui.h"
-#include "app/preferences.h"
 #include "map/map.h"
+#include "rendering/core/floor_visibility_mode.h"
+#include "ui/gui.h"
+#include "ui/main_menubar.h"
 #include <format>
 
 ViewSettingsHandler::ViewSettingsHandler(MainMenuBar* menuBar) :

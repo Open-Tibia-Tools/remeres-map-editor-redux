@@ -21,8 +21,8 @@
 #include <cstdint>
 #include <numbers>
 
-#define __W_RME_APPLICATION_NAME__ wxString("OTAcademy Map Editor")
-#define __RME_APPLICATION_NAME__ std::string("OTAcademy Map Editor")
+#define __W_RME_APPLICATION_NAME__ wxString("Redux Map Editor")
+#define __RME_APPLICATION_NAME__ std::string("Redux Map Editor")
 
 // Version info
 // xxyyzzt (major, minor, subversion)
