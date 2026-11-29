@@ -58,6 +58,17 @@ namespace rme::app::client_config {
     ParseSavedClientsFromToml(std::istream& in, std::string_view sourceLabel = "saved_clients.toml");
     [[nodiscard]] SavedClientsLoadResult LoadSavedClientsFromFile(const std::filesystem::path& path);
 
+    struct SavedFileBackup {
+        bool existed = false;
+        std::string contents;
+    };
+
+    /// Captures the on-disk state of `path` prior to writing; returns std::nullopt if reading an existing file fails.
+    [[nodiscard]] std::optional<SavedFileBackup> CaptureSavedFileBackup(const std::filesystem::path& path);
+
+    /// Restores a previously captured backup atomically, or removes `path` if it did not exist prior to saving.
+    [[nodiscard]] bool RestoreSavedFileBackup(const std::filesystem::path& path, const SavedFileBackup& backup);
+
     [[nodiscard]] toml::table SerializeSavedClientsToToml(std::span<const ClientProfileRecord> records);
     [[nodiscard]] bool SaveSavedClientsToFile(const std::filesystem::path& path, std::span<const ClientProfileRecord> records);
 

@@ -273,6 +273,92 @@ namespace rme::app::client_config {
         return true;
     }
 
+    std::optional<SavedFileBackup> CaptureSavedFileBackup(const std::filesystem::path& path)
+    {
+        if (path.empty()) {
+            return std::nullopt;
+        }
+        std::error_code ec;
+        const bool exists = std::filesystem::exists(path, ec);
+        if (ec) {
+            return std::nullopt;
+        }
+        if (!exists) {
+            return SavedFileBackup {.existed = false, .contents = {}};
+        }
+
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        if (!in.is_open()) {
+            return std::nullopt;
+        }
+        const std::ifstream::pos_type endPos = in.tellg();
+        if (endPos < 0) {
+            return std::nullopt;
+        }
+        SavedFileBackup backup {.existed = true, .contents = {}};
+        backup.contents.resize(static_cast<size_t>(endPos));
+        in.seekg(0, std::ios::beg);
+        if (!backup.contents.empty()) {
+            in.read(backup.contents.data(), static_cast<std::streamsize>(backup.contents.size()));
+            if (!in.good() && !in.eof()) {
+                return std::nullopt;
+            }
+            if (static_cast<size_t>(in.gcount()) != backup.contents.size()) {
+                return std::nullopt;
+            }
+        }
+        return backup;
+    }
+
+    bool RestoreSavedFileBackup(const std::filesystem::path& path, const SavedFileBackup& backup)
+    {
+        if (path.empty()) {
+            return false;
+        }
+        std::error_code ec;
+        if (!backup.existed) {
+            std::filesystem::remove(path, ec);
+            if (ec) {
+                return false;
+            }
+            std::error_code existsEc;
+            return !std::filesystem::exists(path, existsEc) && !existsEc;
+        }
+
+        if (path.has_parent_path()) {
+            std::filesystem::create_directories(path.parent_path(), ec);
+            if (ec) {
+                return false;
+            }
+        }
+
+        const std::filesystem::path tmpPath = path.parent_path() / (path.filename().string() + ".tmp");
+        {
+            std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+            if (!out.is_open()) {
+                return false;
+            }
+            if (!backup.contents.empty()) {
+                out.write(backup.contents.data(), static_cast<std::streamsize>(backup.contents.size()));
+            }
+            out.flush();
+            out.close();
+            if (!out.good()) {
+                std::error_code removeEc;
+                std::filesystem::remove(tmpPath, removeEc);
+                return false;
+            }
+        }
+
+        std::filesystem::rename(tmpPath, path, ec);
+        if (ec) {
+            std::error_code removeEc;
+            std::filesystem::remove(tmpPath, removeEc);
+            return false;
+        }
+        return true;
+    }
+
     LegacyMigrationResult MigrateLegacyClientsFromConfigToml(toml::table& configTable, std::span<const ClientProfileRecord> catalog)
     {
         LegacyMigrationResult result;

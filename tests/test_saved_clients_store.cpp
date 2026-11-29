@@ -4,6 +4,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <system_error>
 
@@ -288,4 +289,40 @@ default = false
 
     REQUIRE(migrated.migratedProfiles[2].name == "UnknownCustom");
     REQUIRE(migrated.migratedProfiles[2].clientPath == "D:\\Custom\\OldClient");
+}
+
+TEST_CASE("CaptureSavedFileBackup and RestoreSavedFileBackup restore disk state atomically", "[client_config][saved_clients]")
+{
+    ScopedTempDir temp;
+    const auto savedPath = temp.root / "saved_clients.toml";
+
+    // When the file did not exist prior to saving, restoring removes the newly created file.
+    const auto absentBackup = CaptureSavedFileBackup(savedPath);
+    REQUIRE(absentBackup.has_value());
+    REQUIRE_FALSE(absentBackup->existed);
+
+    ClientProfileRecord tempRec;
+    tempRec.name = "Temporary";
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {tempRec}));
+    REQUIRE(std::filesystem::exists(savedPath));
+
+    REQUIRE(RestoreSavedFileBackup(savedPath, *absentBackup));
+    REQUIRE_FALSE(std::filesystem::exists(savedPath));
+
+    // When the file existed, restoring writes exact pre-save contents (preserving disk state even if registry diverged).
+    const std::string originalBytes = "# custom header\n[[clients]]\nname = 'DiskOriginal'\n";
+    {
+        std::ofstream out(savedPath, std::ios::binary | std::ios::trunc);
+        out.write(originalBytes.data(), static_cast<std::streamsize>(originalBytes.size()));
+    }
+    const auto existingBackup = CaptureSavedFileBackup(savedPath);
+    REQUIRE(existingBackup.has_value());
+    REQUIRE(existingBackup->existed);
+
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {tempRec}));
+    REQUIRE(RestoreSavedFileBackup(savedPath, *existingBackup));
+
+    std::ifstream in(savedPath, std::ios::binary);
+    const std::string restoredBytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(restoredBytes == originalBytes);
 }

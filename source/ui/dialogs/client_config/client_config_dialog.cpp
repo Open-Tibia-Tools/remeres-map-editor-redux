@@ -24,6 +24,7 @@
 #include "ui/dialogs/client_config/client_detail_panel.h"
 #include "ui/theme.h"
 #include "util/common.h"
+#include "util/file_system.h"
 #include "util/image_manager.h"
 
 namespace rme::ui::dialogs {
@@ -858,7 +859,8 @@ namespace rme::ui::dialogs {
         // Persist staged records and default version before mutating the live ClientVersion registry.
         if (saveToDisk) {
             const auto staged = StageProfileRecordsFromDrafts(m_drafts);
-            const auto previousRecords = ClientVersion::exportProfileRecords();
+            const auto savePath = FileSystem::GetSavedClientsSavePath();
+            const auto diskBackup = CaptureSavedFileBackup(savePath);
             if (!ClientVersion::saveProfileRecords(staged.records)) {
                 if (m_statusBadge) {
                     m_statusBadge->SetStatus("Save failed. Check write permissions.", StatusSeverity::Error);
@@ -872,7 +874,7 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, staged.defaultProtocolId);
             if (!g_settings.save()) {
                 g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, prevDefaultVersion);
-                const bool rolledBack = ClientVersion::saveProfileRecords(previousRecords);
+                const bool rolledBack = diskBackup.has_value() && RestoreSavedFileBackup(savePath, *diskBackup);
                 if (m_statusBadge) {
                     m_statusBadge->SetStatus(
                         rolledBack ? "Failed to update config.toml; reverted saved_clients.toml."

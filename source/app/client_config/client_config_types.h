@@ -141,6 +141,7 @@ namespace rme::app::client_config {
         std::string spritesFile;
         std::string itemsDbFile;
         ItemDefinitionMode definitionMode = ItemDefinitionMode::DatOtb;
+        DatFormat datFormat = DAT_FORMAT_UNKNOWN;
         bool transparency = false;
         bool extended = false;
         bool frameDurations = false;

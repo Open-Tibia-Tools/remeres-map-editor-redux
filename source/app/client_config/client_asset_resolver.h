@@ -27,6 +27,7 @@ namespace rme::app::client_config {
     [[nodiscard]] std::optional<uint32_t> ParseHex32(std::string_view raw);
     [[nodiscard]] std::optional<uint32_t> ParseUInt32(std::string_view raw);
     [[nodiscard]] const char* GetParserDisplayName(uint32_t version, bool isProtobuf) noexcept;
+    [[nodiscard]] DatFormat ResolveDatFormatForVersion(uint32_t version) noexcept;
 
     [[nodiscard]] std::vector<int> ParseOtbmVersions(std::string_view raw);
     [[nodiscard]] std::string FormatOtbmVersions(std::span<const int> versions);

@@ -402,6 +402,32 @@ TEST_CASE("DidLoadedAssetsChange keeps reload warning pending across repeated Ap
     LoadedClientAssetSnapshot datBaseline = baseline;
     datBaseline.definitionMode = ItemDefinitionMode::DatOnly;
     REQUIRE_FALSE(DidLoadedAssetsChange(datBaseline, datOnly));
+
+    // Version change crossing DatFormat boundary (860 -> 780) requires reload, whereas same DatFormat (860 -> 870) does not.
+    REQUIRE(ResolveDatFormatForVersion(1098) == DAT_FORMAT_1057);
+    REQUIRE(ResolveDatFormatForVersion(860) == DAT_FORMAT_86);
+    REQUIRE(ResolveDatFormatForVersion(870) == DAT_FORMAT_86);
+    REQUIRE(ResolveDatFormatForVersion(854) == DAT_FORMAT_78);
+    REQUIRE(ResolveDatFormatForVersion(780) == DAT_FORMAT_78);
+
+    LoadedClientAssetSnapshot dat860Baseline = baseline;
+    dat860Baseline.datFormat = DAT_FORMAT_86;
+    ClientConfigDraft dat870 = unchanged;
+    dat870.version = 870;
+    REQUIRE_FALSE(DidLoadedAssetsChange(dat860Baseline, dat870));
+
+    ClientConfigDraft dat780 = unchanged;
+    dat780.version = 780;
+    REQUIRE(DidLoadedAssetsChange(dat860Baseline, dat780));
+
+    // Protobuf profiles do not use legacy DAT parser format.
+    LoadedClientAssetSnapshot protoBaseline = baseline;
+    protoBaseline.definitionMode = ItemDefinitionMode::ProtobufOnly;
+    protoBaseline.datFormat = DAT_FORMAT_UNKNOWN;
+    ClientConfigDraft protoCandidate = unchanged;
+    protoCandidate.definitionMode = ItemDefinitionMode::ProtobufOnly;
+    protoCandidate.version = 1525;
+    REQUIRE_FALSE(DidLoadedAssetsChange(protoBaseline, protoCandidate));
 }
 
 TEST_CASE("ResolveCommittedItemsDbPath and CanSwitchOrCommitClientDraft guard pending detection", "[client_config]")

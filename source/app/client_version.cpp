@@ -28,6 +28,7 @@
 #include "ui/gui.h"
 
 #include "app/client_asset_detector.h"
+#include "app/client_config/client_asset_resolver.h"
 #include "app/client_config/client_version_selector.h"
 #include "app/client_config/saved_clients_store.h"
 #include "app/client_version.h"
@@ -279,18 +280,7 @@ void ClientVersion::removeVersion(const ClientVersionID& id)
 
 DatFormat ClientVersion::getDatFormatForVersion(int version)
 {
-    // Using a map makes this more data-driven and easier to maintain.
-    static const std::map<int, DatFormat, std::greater<int>> version_to_format = {
-        {1057, DAT_FORMAT_1057}, {1050, DAT_FORMAT_1050}, {1010, DAT_FORMAT_1010}, {960, DAT_FORMAT_96},
-        {860, DAT_FORMAT_86},    {780, DAT_FORMAT_78},    {750, DAT_FORMAT_755},   {710, DAT_FORMAT_74},
-    };
-
-    auto it = version_to_format.lower_bound(version);
-    if (it != version_to_format.end()) {
-        return it->second;
-    }
-
-    return DAT_FORMAT_UNKNOWN;
+    return rme::app::client_config::ResolveDatFormatForVersion(version > 0 ? static_cast<uint32_t>(version) : 0u);
 }
 
 bool ClientVersion::isDefaultPath() const

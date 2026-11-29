@@ -266,6 +266,7 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
             .spritesFile = loaded->getSpritesFile(),
             .itemsDbFile = loaded->getItemsDbFile(),
             .definitionMode = loaded->getItemDefinitionMode(),
+            .datFormat = loaded->getDatFormat(),
             .transparency = loaded->isTransparent(),
             .extended = loaded->isExtended(),
             .frameDurations = loaded->hasFrameDurations(),

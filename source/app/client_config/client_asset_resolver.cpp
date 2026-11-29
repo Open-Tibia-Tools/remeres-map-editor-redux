@@ -310,6 +310,35 @@ namespace rme::app::client_config {
         return "Unknown Parser";
     }
 
+    DatFormat ResolveDatFormatForVersion(uint32_t version) noexcept
+    {
+        if (version >= 1057) {
+            return DAT_FORMAT_1057;
+        }
+        if (version >= 1050) {
+            return DAT_FORMAT_1050;
+        }
+        if (version >= 1010) {
+            return DAT_FORMAT_1010;
+        }
+        if (version >= 960) {
+            return DAT_FORMAT_96;
+        }
+        if (version >= 860) {
+            return DAT_FORMAT_86;
+        }
+        if (version >= 780) {
+            return DAT_FORMAT_78;
+        }
+        if (version >= 750) {
+            return DAT_FORMAT_755;
+        }
+        if (version >= 710) {
+            return DAT_FORMAT_74;
+        }
+        return DAT_FORMAT_UNKNOWN;
+    }
+
     std::vector<int> ParseOtbmVersions(std::string_view raw)
     {
         std::vector<int> versions;
@@ -641,12 +670,13 @@ namespace rme::app::client_config {
         const bool noOtb
             = (candidate.definitionMode == ItemDefinitionMode::DatOnly || candidate.definitionMode == ItemDefinitionMode::ProtobufOnly);
         const std::string nextItemsDb = noOtb ? std::string() : candidate.itemsDbPath;
+        const bool datFormatChanged = !candidate.isProtobuf() && baseline->datFormat != ResolveDatFormatForVersion(candidate.version);
         return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
             || baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
             || baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb
-            || baseline->definitionMode != candidate.definitionMode || baseline->transparency != candidate.transparency
-            || baseline->extended != candidate.extended || baseline->frameDurations != candidate.frameDurations
-            || baseline->frameGroups != candidate.frameGroups;
+            || baseline->definitionMode != candidate.definitionMode || datFormatChanged
+            || baseline->transparency != candidate.transparency || baseline->extended != candidate.extended
+            || baseline->frameDurations != candidate.frameDurations || baseline->frameGroups != candidate.frameGroups;
     }
 
     std::string ResolveCommittedItemsDbPath(
