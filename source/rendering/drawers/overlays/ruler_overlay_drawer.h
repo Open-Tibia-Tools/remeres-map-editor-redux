@@ -30,7 +30,10 @@ struct RulerOverlayStyle {
 // centres and a label box next to the end tile, kept inside the view. Theme colors, no allocations.
 class RulerOverlayDrawer {
 public:
-	void draw(NVGcontext* vg, RulerScreenTile from, RulerScreenTile to, std::string_view label, float view_width, float view_height, const RulerOverlayStyle& style) const;
+	void draw(
+		NVGcontext* vg, RulerScreenTile from, RulerScreenTile to, std::string_view label, float view_width, float view_height,
+		const RulerOverlayStyle& style
+	) const;
 };
 
 #endif

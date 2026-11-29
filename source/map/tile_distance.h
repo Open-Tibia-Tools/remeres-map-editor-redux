@@ -45,9 +45,12 @@ struct TileDistance {
 		return {};
 	}
 	const auto size = static_cast<std::ptrdiff_t>(buffer.size());
-	const auto result = distance.dz != 0
-		? std::format_to_n(buffer.data(), size, "dx {}  dy {}  dz {}  |  {} x {} tiles  |  {:.2f}", distance.dx, distance.dy, distance.dz, distance.width, distance.height, distance.euclid)
-		: std::format_to_n(buffer.data(), size, "dx {}  dy {}  |  {} x {} tiles  |  {:.2f}", distance.dx, distance.dy, distance.width, distance.height, distance.euclid);
+	const auto& d = distance;
+	const auto result = d.dz != 0
+		? std::format_to_n(
+			  buffer.data(), size, "dx {}  dy {}  dz {}  |  {} x {} tiles  |  {:.2f}", d.dx, d.dy, d.dz, d.width, d.height, d.euclid
+		  )
+		: std::format_to_n(buffer.data(), size, "dx {}  dy {}  |  {} x {} tiles  |  {:.2f}", d.dx, d.dy, d.width, d.height, d.euclid);
 	const auto written = result.size < size ? result.size : size;
 	return std::string_view(buffer.data(), static_cast<size_t>(written));
 }

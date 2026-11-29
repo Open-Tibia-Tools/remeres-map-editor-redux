@@ -23,7 +23,10 @@ namespace {
 
 } // namespace
 
-void RulerOverlayDrawer::draw(NVGcontext* vg, RulerScreenTile from, RulerScreenTile to, std::string_view label, float view_width, float view_height, const RulerOverlayStyle& style) const {
+void RulerOverlayDrawer::draw(
+	NVGcontext* vg, RulerScreenTile from, RulerScreenTile to, std::string_view label, float view_width, float view_height,
+	const RulerOverlayStyle& style
+) const {
 	if (!vg) {
 		return;
 	}

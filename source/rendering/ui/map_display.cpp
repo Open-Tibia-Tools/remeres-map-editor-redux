@@ -316,7 +316,8 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 		// Each end is drawn where the renderer shows its floor: above ground the fixed offset
 		// toward floor 7, underground relative to the viewed floor (see ChunkCacheManager).
 		const auto to_screen = [&vp, scale, tile_size](const Position& position) {
-			const int floor_offset = position.z <= GROUND_LAYER ? (GROUND_LAYER - position.z) * TILE_SIZE : TILE_SIZE * (vp.floor - position.z);
+			const int floor_offset =
+				position.z <= GROUND_LAYER ? (GROUND_LAYER - position.z) * TILE_SIZE : TILE_SIZE * (vp.floor - position.z);
 			const double raw_x = static_cast<double>(position.x) * TILE_SIZE - floor_offset - vp.view_scroll_x;
 			const double raw_y = static_cast<double>(position.y) * TILE_SIZE - floor_offset - vp.view_scroll_y;
 			return RulerScreenTile { static_cast<float>(raw_x / scale), static_cast<float>(raw_y / scale), tile_size };
@@ -658,6 +659,8 @@ void MapCanvas::ToggleRuler() {
 	if (drawing_controller) {
 		drawing_controller->Reset();
 	}
+	// The ruler takes the stroke's release, which would have cleared the Alt replacement brush.
+	editor.replace_brush = nullptr;
 	if (HasCapture()) {
 		ReleaseMouse();
 	}
@@ -861,6 +864,8 @@ void MapCanvas::OnMouseRightRelease(wxMouseEvent& event) {
 }
 
 void MapCanvas::OnMouseActionClick(wxMouseEvent& event) {
+	// A new press means the cancelled one was already released somewhere else.
+	swallow_action_release = false;
 	SetFocus();
 	if (auto* map_window = GetMapWindow()) {
 		map_window->ResumeMinimapTrackingToCurrentView();
