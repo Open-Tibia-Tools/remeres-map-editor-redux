@@ -295,6 +295,7 @@ rme_add_catch2_test(test_subtype_pattern tests/test_subtype_pattern.cpp)
 
 # --- Unit test for tile stack row mapping (Tile Properties item list) ---
 rme_add_catch2_test(test_tile_stack_rows tests/test_tile_stack_rows.cpp)
+rme_add_catch2_test(test_brush_definition_check tests/test_brush_definition_check.cpp source/brushes/brush_definition_check.cpp)
 
 # --- Unit test for lasso polygon/tile geometry ---
 rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)

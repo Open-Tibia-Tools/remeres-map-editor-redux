@@ -16,6 +16,12 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "app/main.h"
+#include "brushes/brush_definition_check.h"
+#include "brushes/carpet/carpet_brush.h"
+#include "brushes/doodad/doodad_brush.h"
+#include "brushes/ground/ground_brush.h"
+#include "brushes/table/table_brush.h"
+#include "brushes/wall/wall_brush.h"
 
 #include "editor/editor.h"
 #include "item_definitions/core/item_definition_store.h"
@@ -76,6 +82,45 @@ MaterialsExtensionList Materials::getExtensionsByVersion(const ClientVersionID& 
 	return ret_list;
 }
 
+namespace {
+
+	// Facts of every XML brush for BrushDefinitionCheck; RAW, creature, house and the other tool
+	// brushes are built in and skipped.
+	void CheckBrushDefinitions(std::vector<std::string>& warnings) {
+		std::vector<uint16_t> items;
+		for (const auto& [name, owned] : g_brushes.getMap()) {
+			Brush* brush = owned.get();
+			if (!brush) {
+				continue;
+			}
+			std::string_view type;
+			std::size_t extra = 0;
+			if (GroundBrush* ground = brush->as<GroundBrush>()) {
+				type = "ground";
+				extra = ground->hasOptionalBorder() ? 1 : 0; // a border-only brush (e.g. mountain)
+			} else if (brush->is<WallDecorationBrush>()) {
+				type = "wall decoration";
+			} else if (brush->is<WallBrush>()) {
+				type = "wall";
+			} else if (brush->is<DoodadBrush>()) {
+				type = "doodad";
+			} else if (brush->is<TableBrush>()) {
+				type = "table";
+			} else if (brush->is<CarpetBrush>()) {
+				type = "carpet";
+			} else {
+				continue;
+			}
+			items.clear();
+			brush->getRelatedItems(items);
+			if (auto warning = BrushDefinitionCheck::EmptyBrushWarning({ name, type, items.size() + extra })) {
+				warnings.push_back(std::move(*warning));
+			}
+		}
+	}
+
+} // namespace
+
 bool Materials::loadMaterials(const FileName& identifier, wxString& error, std::vector<std::string>& warnings) {
 	pugi::xml_document doc;
 	pugi::xml_parse_result result = doc.load_file(identifier.GetFullPath().ToStdString().c_str());
@@ -95,6 +140,8 @@ bool Materials::loadMaterials(const FileName& identifier, wxString& error, std::
 	if (!unserializeMaterials(identifier, node, error, warnings)) {
 		return false;
 	}
+	// Every brush file is loaded now, so a brush that still places nothing was never defined.
+	CheckBrushDefinitions(warnings);
 	database.paletteCatalog().prepareCreatureImportTargets();
 	return true;
 }
