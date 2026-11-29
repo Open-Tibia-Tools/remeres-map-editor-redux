@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
-#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,7 +15,8 @@ namespace rme::ui::welcome {
 	inline constexpr std::size_t kMenuRecentFilesLimit = 10;
 	inline constexpr std::size_t kWelcomeRecentMapsLimit = 100;
 
-	/// Normalizes a filesystem path into a canonical comparison key for recent-map deduplication.
+	/// Normalizes a filesystem path into a canonical comparison key for recent-map deduplication
+	/// without collapsing `..` segments across potential symlinks.
 	[[nodiscard]] inline std::string NormalizeRecentPathKey(
 		std::string_view rawPath,
 #ifdef _WIN32
@@ -30,13 +30,59 @@ namespace rme::ui::welcome {
 			return {};
 		}
 
-		std::filesystem::path parsed(rawPath);
-		std::string normalized = parsed.lexically_normal().generic_string();
-		while (normalized.size() > 1 && normalized.back() == '/') {
-			if (normalized.size() == 3 && normalized[1] == ':') {
+		std::string slashed(rawPath);
+		for (char& ch : slashed) {
+			if (ch == '\\') {
+				ch = '/';
+			}
+		}
+
+		std::string prefix;
+		std::size_t pos = 0;
+		if (slashed.size() >= 2 && std::isalpha(static_cast<unsigned char>(slashed[0])) && slashed[1] == ':') {
+			if (slashed.size() >= 3 && slashed[2] == '/') {
+				prefix = slashed.substr(0, 3);
+				pos = 3;
+			} else {
+				prefix = slashed.substr(0, 2);
+				pos = 2;
+			}
+		} else if (slashed.size() >= 2 && slashed[0] == '/' && slashed[1] == '/' && (slashed.size() == 2 || slashed[2] != '/')) {
+			prefix = "//";
+			pos = 2;
+		} else if (slashed[0] == '/') {
+			prefix = "/";
+			pos = 1;
+		}
+
+		std::vector<std::string_view> segments;
+		while (pos < slashed.size()) {
+			while (pos < slashed.size() && slashed[pos] == '/') {
+				++pos;
+			}
+			if (pos >= slashed.size()) {
 				break;
 			}
-			normalized.pop_back();
+			const std::size_t nextSlash = slashed.find('/', pos);
+			const std::string_view seg = (nextSlash == std::string::npos)
+				? std::string_view(slashed).substr(pos)
+				: std::string_view(slashed).substr(pos, nextSlash - pos);
+			pos = (nextSlash == std::string::npos) ? slashed.size() : nextSlash + 1;
+
+			if (!seg.empty() && seg != ".") {
+				segments.push_back(seg);
+			}
+		}
+
+		std::string normalized = prefix;
+		for (std::size_t i = 0; i < segments.size(); ++i) {
+			if (i > 0) {
+				normalized.push_back('/');
+			}
+			normalized.append(segments[i]);
+		}
+		if (normalized.empty()) {
+			normalized = ".";
 		}
 
 		if (caseInsensitive) {

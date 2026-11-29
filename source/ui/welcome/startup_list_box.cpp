@@ -211,7 +211,8 @@ void StartupListBox::OnDrawItem(wxDC& dc, const wxRect& rect, size_t index) cons
         primary_colour = item.accent_colour;
     }
 	dc.SetTextForeground(primary_colour);
-    const wxString primary_text = wxControl::Ellipsize(item.primary_text, dc, wxELLIPSIZE_MIDDLE, primary_available_width);
+    const wxString primary_text
+        = wxControl::Ellipsize(item.primary_text, dc, wxELLIPSIZE_MIDDLE, primary_available_width, wxELLIPSIZE_FLAGS_EXPAND_TABS);
     dc.DrawText(primary_text, text_x, rect.y + FromDIP(7));
 
 	dc.SetFont(Theme::GetFont(8, false));
@@ -225,7 +226,8 @@ void StartupListBox::OnDrawItem(wxDC& dc, const wxRect& rect, size_t index) cons
         secondary_colour = wxColour(warn_rgb.r, warn_rgb.g, warn_rgb.b);
     }
     dc.SetTextForeground(secondary_colour);
-    const wxString secondary_text = wxControl::Ellipsize(item.secondary_text, dc, wxELLIPSIZE_MIDDLE, secondary_available_width);
+    const wxString secondary_text
+        = wxControl::Ellipsize(item.secondary_text, dc, wxELLIPSIZE_MIDDLE, secondary_available_width, wxELLIPSIZE_FLAGS_EXPAND_TABS);
 	dc.DrawText(secondary_text, text_x, rect.y + FromDIP(26));
 }
 

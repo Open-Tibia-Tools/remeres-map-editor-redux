@@ -409,6 +409,9 @@ void WelcomeDialog::OnRecentFilterChanged(wxCommandEvent& WXUNUSED(event))
 {
     RebuildRecentFilter();
     RefreshRecentMapList();
+    if (ModelIndexToVisibleIndex(m_selected_map_index) == wxNOT_FOUND) {
+        SetSelectedMapIndex(!m_filtered_map_indices.empty() ? m_filtered_map_indices.front() : wxNOT_FOUND);
+    }
 }
 
 void WelcomeDialog::OnRecentContextMenu(wxContextMenuEvent& WXUNUSED(event))
@@ -701,10 +704,14 @@ void WelcomeDialog::SetSelectedMapIndex(int model_index)
 		m_recent_list->SetSelection(wxNOT_FOUND);
 	} else {
         m_selected_map_index = model_index;
-        const int visible_index = ModelIndexToVisibleIndex(model_index);
-        m_recent_list->SetSelection(visible_index);
-        if (m_recent_maps[static_cast<size_t>(model_index)].exists) {
-            EnsurePeeked(m_recent_maps[static_cast<size_t>(model_index)].path);
+        auto& entry = m_recent_maps[static_cast<size_t>(model_index)];
+        if (RefreshRecentEntryDiskState(entry)) {
+            RefreshRecentMapList();
+        } else {
+            m_recent_list->SetSelection(ModelIndexToVisibleIndex(model_index));
+        }
+        if (entry.exists) {
+            EnsurePeeked(entry.path);
         }
 	}
 
@@ -887,6 +894,9 @@ void WelcomeDialog::RemoveRecentMapAt(int model_index)
 
 void WelcomeDialog::ClearMissingRecentMaps()
 {
+    for (auto& entry : m_recent_maps) {
+        RefreshRecentEntryDiskState(entry);
+    }
     std::erase_if(m_recent_maps, [this](const StartupRecentMapEntry& entry) {
         if (!entry.exists) {
             m_peek_cache.erase(NormalizePathKey(entry.path));
@@ -1054,6 +1064,18 @@ int WelcomeDialog::FindRecentMapIndex(const wxString& path) const {
 		}
 	}
 	return wxNOT_FOUND;
+}
+
+bool WelcomeDialog::RefreshRecentEntryDiskState(StartupRecentMapEntry& entry)
+{
+    const bool existsNow = wxFileName::FileExists(entry.path);
+    if (existsNow == entry.exists) {
+        return false;
+    }
+    entry.exists = existsNow;
+    entry.modified_label = FormatModifiedLabel(entry.path);
+    m_peek_cache.erase(NormalizePathKey(entry.path));
+    return true;
 }
 
 wxString WelcomeDialog::FormatModifiedLabel(const wxString& path) {

@@ -113,3 +113,19 @@ TEST_CASE("Startup compatibility highlights and auto/manual client selection beh
         REQUIRE(SelectStartupClientIndex(clients, 2, 7, 0, ClientMatchMode::Auto) == 1);
     }
 }
+
+TEST_CASE("NormalizeRecentPathKey preserves parent traversal across symlinks and root/UNC prefixes", "[welcome]")
+{
+    REQUIRE(NormalizeRecentPathKey("", false).empty());
+    REQUIRE(NormalizeRecentPathKey("a/./b//c.otbm/", false) == "a/b/c.otbm");
+    REQUIRE(NormalizeRecentPathKey("/maps/link/../town.otbm", false) != NormalizeRecentPathKey("/maps/town.otbm", false));
+    REQUIRE(NormalizeRecentPathKey("/maps/link/../town.otbm", false) == "/maps/link/../town.otbm");
+    REQUIRE(NormalizeRecentPathKey("/", false) == "/");
+    REQUIRE(NormalizeRecentPathKey("/.", false) == "/");
+    REQUIRE(NormalizeRecentPathKey("///.", false) == "/");
+    REQUIRE(NormalizeRecentPathKey(".", false) == ".");
+    REQUIRE(NormalizeRecentPathKey("./.", false) == ".");
+    REQUIRE(NormalizeRecentPathKey("C:\\", false) == "C:/");
+    REQUIRE(NormalizeRecentPathKey("C:\\", true) == "c:/");
+    REQUIRE(NormalizeRecentPathKey("\\\\server\\share\\maps\\./a.otbm", false) == "//server/share/maps/a.otbm");
+}

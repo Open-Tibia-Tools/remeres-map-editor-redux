@@ -80,6 +80,7 @@ private:
     [[nodiscard]] int ModelIndexToVisibleIndex(int model_index) const;
 
 	[[nodiscard]] int FindRecentMapIndex(const wxString& path) const;
+	bool RefreshRecentEntryDiskState(StartupRecentMapEntry& entry);
 	[[nodiscard]] static wxString FormatModifiedLabel(const wxString& path);
 	[[nodiscard]] static std::string NormalizePathKey(const wxString& path);
 
