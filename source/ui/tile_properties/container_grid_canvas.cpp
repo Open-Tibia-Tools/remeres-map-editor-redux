@@ -13,16 +13,16 @@
 #include "ui/gui.h"
 #include "ui/theme.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "ui/tile_properties/tile_properties_width.h"
 
 #include <algorithm>
 
 namespace {
-	constexpr int kLargeColumns = 6;
-	constexpr int kSmallColumns = 12;
-	constexpr float kLargeSlotSize = 38.0f;
-	constexpr float kSmallSlotSize = 22.0f;
-	// Both icon sizes fit in this width, so switching them never needs a wider pane.
-	constexpr float kWidestRow = std::max(kLargeColumns * kLargeSlotSize, kSmallColumns * kSmallSlotSize);
+	using TilePropertiesWidth::kLargeColumns;
+	using TilePropertiesWidth::kLargeSlotSize;
+	using TilePropertiesWidth::kSmallColumns;
+	using TilePropertiesWidth::kSmallSlotSize;
+	using TilePropertiesWidth::kWidestRow;
 } // namespace
 
 ContainerGridCanvas::ContainerGridCanvas(wxWindow* parent, bool large) :
@@ -91,8 +91,9 @@ void ContainerGridCanvas::RecalculateLayout() {
 }
 
 wxSize ContainerGridCanvas::DoGetBestClientSize() const {
-	// Before the first layout, report the widest row so the Tile Properties pane can reserve it.
-	int width = static_cast<int>(std::ceil(m_cols == 0 ? kWidestRow : m_cols * m_slot_size));
+	// Without a container, report the widest row so the Tile Properties pane can reserve it.
+	const bool has_container = m_container && m_container->asContainer();
+	int width = static_cast<int>(std::ceil(TilePropertiesWidth::ContainerGridWidth(has_container, m_cols, m_slot_size, kWidestRow)));
 	int height = static_cast<int>(std::ceil(m_rows * m_slot_size));
 	return FromDIP(wxSize(width, height));
 }

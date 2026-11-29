@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <span>
 
+using TilePropertiesWidth::ContainerGridWidth;
 using TilePropertiesWidth::SplitterMinWidth;
 using TilePropertiesWidth::WidestSection;
 
@@ -19,6 +20,15 @@ TEST_CASE("an empty section does not lower the width", "[tile_properties]") {
 
 TEST_CASE("no sections means no width", "[tile_properties]") {
 	STATIC_REQUIRE(WidestSection(std::span<const int> {}) == 0);
+}
+
+TEST_CASE("the container grid reserves its widest row until a container is shown", "[tile_properties]") {
+	using namespace TilePropertiesWidth;
+	STATIC_REQUIRE(ContainerGridWidth(false, 1, kLargeSlotSize, kWidestRow) == kWidestRow);
+	// The reserved width fits a full row of either icon size.
+	STATIC_REQUIRE(kWidestRow >= ContainerGridWidth(true, kLargeColumns, kLargeSlotSize, kWidestRow));
+	STATIC_REQUIRE(kWidestRow >= ContainerGridWidth(true, kSmallColumns, kSmallSlotSize, kWidestRow));
+	STATIC_REQUIRE(ContainerGridWidth(true, kLargeColumns, kLargeSlotSize, kWidestRow) == kLargeColumns * kLargeSlotSize);
 }
 
 TEST_CASE("splitter width keeps both panes at their minimum", "[tile_properties]") {
