@@ -442,3 +442,23 @@ TEST_CASE("specific case matching looks past clip items and needs every conditio
 		REQUIRE(ids(items) == std::vector<uint32_t> { 101, 3000 });
 	}
 }
+
+TEST_CASE("each specific-case condition needs its own border", "[border_update]") {
+	SECTION("two copies of one id do not satisfy a second condition") {
+		auto items = tile(border(10), border(10), normal(3000));
+		const FakeSpecificCase block { .items_to_match = { 10, 20 }, .delete_all = true };
+		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t) { return true; });
+		REQUIRE(ids(items) == std::vector<uint32_t> { 10, 10, 3000 });
+	}
+
+	SECTION("a protected border matched by its group keeps the whole case from applying") {
+		auto items = tile(border(201), border(101), normal(3000));
+		items.front()->group = 4;
+		items.front()->alignment = 2;
+		const FakeSpecificCase block {
+			.items_to_match = { 4, 101 }, .match_group = 4, .group_match_alignment = 2, .to_replace_id = 101, .with_id = 701
+		};
+		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t id) { return id != 201; });
+		REQUIRE(ids(items) == std::vector<uint32_t> { 201, 101, 3000 });
+	}
+}
