@@ -28,6 +28,7 @@
 #include "ui/gui.h"
 
 #include "app/client_asset_detector.h"
+#include "app/client_config/client_version_selector.h"
 #include "app/client_config/saved_clients_store.h"
 #include "app/client_version.h"
 #include "ui/dialog_util.h"
@@ -118,25 +119,31 @@ namespace {
         return rec;
     }
 
+    std::vector<rme::app::client_config::ClientVersionCandidate> ToCandidates(const std::vector<std::unique_ptr<ClientVersion>>& list)
+    {
+        std::vector<rme::app::client_config::ClientVersionCandidate> candidates;
+        candidates.reserve(list.size());
+        for (const auto& entry : list) {
+            if (!entry) {
+                candidates.push_back(rme::app::client_config::ClientVersionCandidate {.visible = false});
+                continue;
+            }
+            candidates.push_back(rme::app::client_config::ClientVersionCandidate {
+                .id = entry->getName(),
+                .otbMajor = entry->getOtbMajor(),
+                .otbId = static_cast<uint32_t>(entry->getOtbId()),
+                .visible = entry->isVisible(),
+                .hasConfiguredPath = entry->hasConfiguredClientPath(),
+            });
+        }
+        return candidates;
+    }
+
     ClientVersion* FindMatchingItemsVersion(const std::vector<std::unique_ptr<ClientVersion>>& list, uint32_t major, uint32_t minor)
     {
-        for (const auto& entry : list) {
-            ClientVersion* c = entry.get();
-            if (c->isVisible() && c->hasConfiguredClientPath() && c->getOtbMajor() == major && c->getOtbId() == minor) {
-                return c;
-            }
-        }
-        for (const auto& entry : list) {
-            ClientVersion* c = entry.get();
-            if (c->isVisible() && c->getOtbMajor() == major && c->getOtbId() == minor) {
-                return c;
-            }
-        }
-        for (const auto& entry : list) {
-            ClientVersion* c = entry.get();
-            if (c->getOtbMajor() == major && c->getOtbId() == minor) {
-                return c;
-            }
+        const auto candidates = ToCandidates(list);
+        if (const auto idx = rme::app::client_config::FindMatchingItemsVersionIndex(candidates, major, minor)) {
+            return list[*idx].get();
         }
         return nullptr;
     }
@@ -144,22 +151,10 @@ namespace {
     ClientVersion*
     FindBestMatchInList(const std::vector<std::unique_ptr<ClientVersion>>& list, OtbVersionID id, const ClientVersion* preferred)
     {
-        if (preferred && preferred->getOtbId() == static_cast<uint32_t>(id)) {
-            for (const auto& entry : list) {
-                if (entry.get() == preferred && entry->hasConfiguredClientPath()) {
-                    return entry.get();
-                }
-            }
-        }
-        for (const auto& entry : list) {
-            if (entry->isVisible() && entry->hasConfiguredClientPath() && entry->getOtbId() == static_cast<uint32_t>(id)) {
-                return entry.get();
-            }
-        }
-        for (const auto& entry : list) {
-            if (entry->getOtbId() == static_cast<uint32_t>(id)) {
-                return entry.get();
-            }
+        const auto candidates = ToCandidates(list);
+        const std::string_view preferredId = preferred ? std::string_view(preferred->getName()) : std::string_view {};
+        if (const auto idx = rme::app::client_config::FindBestMatchVersionIndex(candidates, static_cast<uint32_t>(id), preferredId)) {
+            return list[*idx].get();
         }
         return nullptr;
     }
@@ -383,18 +378,24 @@ ClientVersion* ClientVersion::getByItemsVersion(uint32_t major, uint32_t minor)
 
 ClientVersion* ClientVersion::getBestMatchOrCatalog(OtbVersionID id)
 {
-    if (auto* saved = getBestMatch(id)) {
-        return saved;
+    const auto savedCandidates = ToCandidates(client_versions);
+    const auto catalogCandidates = ToCandidates(template_versions);
+    const std::string_view preferredId = latest_version ? std::string_view(latest_version->getName()) : std::string_view {};
+    if (const auto sel
+        = rme::app::client_config::SelectBestMatchOrCatalog(savedCandidates, catalogCandidates, static_cast<uint32_t>(id), preferredId)) {
+        return sel->fromCatalog ? template_versions[sel->index].get() : client_versions[sel->index].get();
     }
-    return FindBestMatchInList(template_versions, id, nullptr);
+    return nullptr;
 }
 
 ClientVersion* ClientVersion::getByItemsVersionOrCatalog(uint32_t major, uint32_t minor)
 {
-    if (auto* saved = getByItemsVersion(major, minor)) {
-        return saved;
+    const auto savedCandidates = ToCandidates(client_versions);
+    const auto catalogCandidates = ToCandidates(template_versions);
+    if (const auto sel = rme::app::client_config::SelectMatchingItemsVersionOrCatalog(savedCandidates, catalogCandidates, major, minor)) {
+        return sel->fromCatalog ? template_versions[sel->index].get() : client_versions[sel->index].get();
     }
-    return FindMatchingItemsVersion(template_versions, major, minor);
+    return nullptr;
 }
 
 ClientVersionList ClientVersion::getTemplates()

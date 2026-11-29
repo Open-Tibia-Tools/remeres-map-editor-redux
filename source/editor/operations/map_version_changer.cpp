@@ -1,13 +1,14 @@
 #include "editor/operations/map_version_changer.h"
 
-#include "editor/editor.h"
-#include "editor/action_queue.h"
-#include "ui/gui.h"
-#include "ui/dialog_util.h"
-#include "app/managers/version_manager.h"
 #include "app/application.h"
+#include "app/client_config/client_version_selector.h"
+#include "app/managers/version_manager.h"
+#include "editor/action_queue.h"
+#include "editor/editor.h"
 #include "game/creature.h"
 #include "map/tile.h"
+#include "ui/dialog_util.h"
+#include "ui/gui.h"
 
 #include <unordered_map>
 
@@ -34,6 +35,33 @@ struct MapConversionContext {
 		}
 	}
 };
+
+namespace {
+
+    ClientVersion* ResolveConversionTarget(const MapVersion& new_ver, const ClientVersionID& preferred_client_id)
+    {
+        std::vector<rme::app::client_config::ClientVersionCandidate> candidates;
+        for (const auto* cv : ClientVersion::getAll()) {
+            if (!cv) {
+                continue;
+            }
+            candidates.push_back(rme::app::client_config::ClientVersionCandidate {
+                .id = cv->getName(),
+                .otbMajor = cv->getOtbMajor(),
+                .otbId = static_cast<uint32_t>(cv->getOtbId()),
+                .visible = cv->isVisible(),
+                .hasConfiguredPath = cv->hasConfiguredClientPath(),
+            });
+        }
+        const ClientVersion* latest = ClientVersion::getLatestVersion();
+        const std::string_view latestId = latest ? std::string_view(latest->getName()) : std::string_view {};
+        const auto selectedId = rme::app::client_config::SelectMapConversionTargetId(
+            candidates, preferred_client_id, new_ver.items_major, static_cast<uint32_t>(new_ver.client), latestId
+        );
+        return selectedId ? ClientVersion::get(*selectedId) : nullptr;
+    }
+
+} // namespace
 
 bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVersion new_ver, const ClientVersionID& preferred_client_id)
 {
@@ -83,14 +111,8 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			map.convert(new_ver, true);
 
 			// Load the new version
-            ClientVersion* target = preferred_client_id.empty() ? nullptr : ClientVersion::get(preferred_client_id);
-            if (!target) {
-                target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
-            }
-            if (!target) {
-				target = ClientVersion::getBestMatch(new_ver.client);
-			}
-			if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
+            ClientVersion* target = ResolveConversionTarget(new_ver, preferred_client_id);
+            if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
 				DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
 				if (error.empty() && !target) {
 					error = "No compatible client version found for this protocol.";
@@ -119,14 +141,8 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
 			map.cleanInvalidTiles(true);
 		} else {
 			UnnamedRenderingLock();
-            ClientVersion* target = preferred_client_id.empty() ? nullptr : ClientVersion::get(preferred_client_id);
-            if (!target) {
-                target = ClientVersion::getByItemsVersion(new_ver.items_major, new_ver.client);
-            }
-            if (!target) {
-				target = ClientVersion::getBestMatch(new_ver.client);
-			}
-			if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
+            ClientVersion* target = ResolveConversionTarget(new_ver, preferred_client_id);
+            if (!target || !g_version.LoadVersion(target->getID(), error, warnings)) {
 				DialogUtil::LoadWarningsDialog(parent, "Warnings", warnings);
 				if (error.empty() && !target) {
 					error = "No compatible client version found for this protocol.";

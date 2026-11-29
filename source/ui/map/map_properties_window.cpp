@@ -1,11 +1,12 @@
 #include "ui/map/map_properties_window.h"
 
-#include "editor/editor.h"
-#include "map/map.h"
-#include "editor/operations/map_version_changer.h"
-#include "ui/gui.h"
+#include "app/client_config/client_version_selector.h"
 #include "app/managers/version_manager.h"
+#include "editor/editor.h"
+#include "editor/operations/map_version_changer.h"
+#include "map/map.h"
 #include "ui/dialog_util.h"
+#include "ui/gui.h"
 #include "ui/map_tab.h"
 #include "util/image_manager.h"
 
@@ -70,9 +71,7 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 	protocol_choice = new wxChoice(this, wxID_ANY);
 	protocol_choice->SetToolTip("Select the target client version");
 
-	protocol_choice->SetStringSelection(wxstr(g_version.GetCurrentVersion().getName()));
-
-	grid_sizer->Add(protocol_choice, wxSizerFlags(1).Expand());
+    grid_sizer->Add(protocol_choice, wxSizerFlags(1).Expand());
 
 	// Compression
 	grid_sizer->Add(new wxStaticText(this, wxID_ANY, "Map Compression"));
@@ -156,22 +155,46 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 	topsizer->Add(subsizer, wxSizerFlags(0).Center().Border(wxLEFT | wxRIGHT | wxBOTTOM, 20));
 
 	SetSizerAndFit(topsizer);
-	Centre(wxBOTH);
-	UpdateProtocolList();
-	UpdateSpawnControls();
+    Centre(wxBOTH);
 
     const ClientVersion* loaded = g_version.IsVersionLoaded() ? &g_version.GetCurrentVersion() : nullptr;
-    const ClientVersion* current_version
-        = (loaded && loaded->getOtbMajor() == map.getVersion().items_major && loaded->getProtocolID() == map.getVersion().client)
-        ? loaded
-        : ClientVersion::getByItemsVersion(map.getVersion().items_major, map.getVersion().client);
-    if (!current_version) {
-		current_version = ClientVersion::getBestMatch(map.getVersion().client);
-	}
-	if (!current_version) {
-		current_version = &g_version.GetCurrentVersion();
-	}
-	if (current_version) {
+    std::vector<rme::app::client_config::ClientVersionCandidate> savedCandidates;
+    for (const auto* cv : ClientVersion::getAll()) {
+        if (!cv) {
+            continue;
+        }
+        savedCandidates.push_back(rme::app::client_config::ClientVersionCandidate {
+            .id = cv->getName(),
+            .otbMajor = cv->getOtbMajor(),
+            .otbId = static_cast<uint32_t>(cv->getOtbId()),
+            .visible = cv->isVisible(),
+            .hasConfiguredPath = cv->hasConfiguredClientPath(),
+        });
+    }
+    std::optional<rme::app::client_config::ClientVersionCandidate> loadedCandidate;
+    if (loaded) {
+        loadedCandidate = rme::app::client_config::ClientVersionCandidate {
+            .id = loaded->getName(),
+            .otbMajor = loaded->getOtbMajor(),
+            .otbId = static_cast<uint32_t>(loaded->getOtbId()),
+            .visible = loaded->isVisible(),
+            .hasConfiguredPath = loaded->hasConfiguredClientPath(),
+        };
+    }
+    const ClientVersion* latest = ClientVersion::getLatestVersion();
+    const auto initialId = rme::app::client_config::SelectInitialMapPropertyVersionId(
+        savedCandidates, loadedCandidate, map.getVersion().items_major, static_cast<uint32_t>(map.getVersion().client),
+        latest ? std::string_view(latest->getName()) : std::string_view {}
+    );
+    ClientVersion* current_version = initialId ? ClientVersion::get(*initialId) : nullptr;
+    if (!current_version && loaded) {
+        current_version = ClientVersion::get(loaded->getName());
+    }
+
+    UpdateProtocolList(current_version ? std::string_view(current_version->getName()) : std::string_view {});
+    UpdateSpawnControls();
+
+    if (current_version) {
 		protocol_choice->SetStringSelection(wxstr(current_version->getName()));
 	}
 
@@ -182,8 +205,9 @@ MapPropertiesWindow::MapPropertiesWindow(wxWindow* parent, MapTab* view, Editor&
 	SetIcons(IMAGE_MANAGER.GetIconBundle(ICON_GEAR));
 }
 
-void MapPropertiesWindow::UpdateProtocolList() {
-	wxString client = protocol_choice->GetStringSelection();
+void MapPropertiesWindow::UpdateProtocolList(std::string_view required_client_id)
+{
+    wxString client = protocol_choice->GetStringSelection();
 
 	protocol_choice->Clear();
 
@@ -210,17 +234,25 @@ void MapPropertiesWindow::UpdateProtocolList() {
 		}
 	}
 
-	// Always retain the active client version if valid so switching map formats
-	// never unexpectedly mutates the loaded client version.
-	if (!client.empty()) {
-		if (ClientVersion* cur = ClientVersion::get(nstr(client))) {
-			if (std::find(protocols.begin(), protocols.end(), cur) == protocols.end()) {
+    auto retainProfile = [&protocols](const std::string& id) {
+        if (id.empty()) {
+            return;
+        }
+        if (ClientVersion* cur = ClientVersion::get(id)) {
+            if (std::find(protocols.begin(), protocols.end(), cur) == protocols.end()) {
 				protocols.push_back(cur);
 			}
-		}
-	}
+        }
+    };
 
-	for (ClientVersionList::const_iterator p = protocols.begin(); p != protocols.end(); ++p) {
+    if (!required_client_id.empty()) {
+        retainProfile(std::string(required_client_id));
+    }
+    if (!client.empty()) {
+        retainProfile(nstr(client));
+    }
+
+    for (ClientVersionList::const_iterator p = protocols.begin(); p != protocols.end(); ++p) {
 		protocol_choice->Append(wxstr((*p)->getName()));
 	}
 	protocol_choice->SetSelection(0);

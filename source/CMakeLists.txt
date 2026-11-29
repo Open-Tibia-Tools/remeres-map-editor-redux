@@ -9,6 +9,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_model.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_config_types.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_asset_resolver.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_version_selector.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/saved_clients_store.h
     ${CMAKE_CURRENT_LIST_DIR}/app/rme_forward_declarations.h
     ${CMAKE_CURRENT_LIST_DIR}/app/settings.h
@@ -515,6 +516,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/app/extension.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_model.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_asset_resolver.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_version_selector.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/saved_clients_store.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/section_box.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/segmented_control.cpp

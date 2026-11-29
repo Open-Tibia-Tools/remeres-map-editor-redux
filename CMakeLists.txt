@@ -379,3 +379,6 @@ rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp sour
 
 # --- Unit tests for StartupInfoPanel wrapping vs ellipsizing policy ---
 rme_add_catch2_test(test_startup_value_fit tests/test_startup_value_fit.cpp)
+
+# --- Unit tests for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
+rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
