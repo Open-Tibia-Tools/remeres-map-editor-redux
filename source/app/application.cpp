@@ -101,6 +101,12 @@ bool Application::OnInit() {
 		theme = static_cast<Theme::Type>(rawTheme);
 	}
 	Theme::setType(theme);
+	// With the System theme, an OS appearance change reaches the app once per window; Theme
+	// ignores the repeats.
+	Bind(wxEVT_SYS_COLOUR_CHANGED, [](wxSysColourChangedEvent& event) {
+		event.Skip();
+		Theme::OnSystemAppearanceChanged();
+	});
 
 	// Enable modern appearance handling (wxWidgets 3.3+)
 #if wxCHECK_VERSION(3, 3, 0)

@@ -104,6 +104,10 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 
 	SetStacked(false);
 	ApplyTheme();
+	Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
+		event.Skip();
+		ApplyTheme(); // icons are tinted with Theme colours
+	});
 }
 
 void TilesetGridToolbar::SetStacked(bool stacked) {

@@ -395,6 +395,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/vsync_policy.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/theme_recolor.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_frame.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_menubar.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/menubar_action_manager.h
@@ -890,6 +891,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_card_drawer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_result_model.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/theme_recolor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_button.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_card.cpp

@@ -1,5 +1,6 @@
 #include "palette/panels/brush_palette_panel.h"
 #include "ui/gui.h"
+#include "ui/theme.h"
 #include "game/materials.h"
 #include "palette/palette_window.h"
 #include "palette/controls/tileset_grid_toolbar.h"
@@ -225,6 +226,10 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const DynamicPaletteDefin
 	m_isListMode = s_defaultIsListMode;
 	Bind(wxEVT_CHOICEBOOK_PAGE_CHANGING, &BrushPalettePanel::OnSwitchingPage, this);
 	Bind(wxEVT_CHOICEBOOK_PAGE_CHANGED, &BrushPalettePanel::OnPageChanged, this);
+	Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
+		event.Skip();
+		ApplyTheme();
+	});
 	Bind(wxEVT_SYS_COLOUR_CHANGED, [this](wxSysColourChangedEvent& event) {
 		ApplyTheme();
 		event.Skip();

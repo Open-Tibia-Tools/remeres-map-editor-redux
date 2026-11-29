@@ -46,6 +46,10 @@ PaletteSearchCtrl::PaletteSearchCtrl(wxWindow* parent, wxWindowID id,
 	});
 
 	ApplyTheme();
+	Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
+		event.Skip();
+		ApplyTheme(); // icons are tinted with Theme colours
+	});
 }
 
 bool PaletteSearchCtrl::IsTopNavigationDomain(NavigationKind kind) const {

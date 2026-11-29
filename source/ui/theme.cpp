@@ -7,37 +7,176 @@
 #include "brushes/border/optional_border_brush.h"
 #include "brushes/table/table_brush.h"
 #include "brushes/carpet/carpet_brush.h"
+#include "ui/theme_recolor.h"
+
+#include <array>
+#include <vector>
+
+wxDEFINE_EVENT(EVT_THEME_CHANGED, wxCommandEvent);
 
 Theme::Type Theme::current_type = Theme::Type::System;
+bool Theme::applied_dark = false;
+bool Theme::applied_known = false;
 
-void Theme::setType(Theme::Type type) {
-	current_type = type;
+namespace {
 
-	if (wxTheApp) {
-#if wxCHECK_VERSION(3, 3, 0)
-		switch (type) {
-			case Type::Dark:
-				wxTheApp->SetAppearance(wxApp::Appearance::Dark);
-#ifdef __WXMSW__
-				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Always);
-#endif
-				break;
-			case Type::Light:
-				wxTheApp->SetAppearance(wxApp::Appearance::Light);
-				break;
-			case Type::System:
-			default:
-				wxTheApp->SetAppearance(wxApp::Appearance::System);
-#ifdef __WXMSW__
-				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Auto);
-#endif
-				break;
+	ThemeRgb ToRgb(const wxColour& colour) {
+		return ThemeRgb { colour.Red(), colour.Green(), colour.Blue() };
+	}
+
+	// Colours a window set explicitly (SetBackgroundColour/SetForegroundColour from Theme at
+	// construction) move to the same role's colour in the new theme. Native defaults are left
+	// to wx, which updates them itself.
+	void RecolorTree(wxWindow* window, const ThemeRecolorMap& map) {
+		if (window->UseBgCol()) {
+			const wxColour old_bg = window->GetBackgroundColour();
+			if (const auto mapped = map.Map(ToRgb(old_bg))) {
+				window->SetBackgroundColour(wxColour(mapped->r, mapped->g, mapped->b, old_bg.Alpha()));
+			}
 		}
-#endif
-		if (wxWindow* top = wxTheApp->GetTopWindow()) {
-			top->Refresh();
+		if (window->UseForegroundColour()) {
+			const wxColour old_fg = window->GetForegroundColour();
+			if (const auto mapped = map.Map(ToRgb(old_fg))) {
+				window->SetForegroundColour(wxColour(mapped->r, mapped->g, mapped->b, old_fg.Alpha()));
+			}
+		}
+		for (wxWindow* child : window->GetChildren()) {
+			RecolorTree(child, map);
 		}
 	}
+
+	void NotifyTree(wxWindow* window) {
+		wxCommandEvent event(EVT_THEME_CHANGED, window->GetId());
+		event.SetEventObject(window);
+		window->GetEventHandler()->ProcessEventLocally(event);
+		for (wxWindow* child : window->GetChildren()) {
+			NotifyTree(child);
+		}
+		// Custom-painted and NanoVG controls read Theme::Get while painting: a repaint is enough.
+		window->Refresh();
+	}
+
+} // namespace
+
+std::span<const Theme::Role> Theme::AllRoles() {
+	static const std::vector<Role> roles = [] {
+		std::vector<Role> all;
+		for (int value = static_cast<int>(Role::Surface); value <= static_cast<int>(Role::BrushCategoryDefaultRaw); ++value) {
+			all.push_back(static_cast<Role>(value));
+		}
+		return all;
+	}();
+	return roles;
+}
+
+namespace {
+
+	bool ResolveDark(Theme::Type type) {
+		switch (type) {
+			case Theme::Type::Dark:
+				return true;
+			case Theme::Type::Light:
+				return false;
+			case Theme::Type::System:
+			default:
+				return wxSystemSettings::GetAppearance().IsDark();
+		}
+	}
+
+	// Returns whether the toolkit can follow the change in existing windows.
+	bool RequestAppearance(Theme::Type type, bool startup) {
+		if (!wxTheApp) {
+			return true;
+		}
+#if wxCHECK_VERSION(3, 3, 0)
+		wxApp::Appearance appearance = wxApp::Appearance::System;
+		if (type == Theme::Type::Dark) {
+			appearance = wxApp::Appearance::Dark;
+		} else if (type == Theme::Type::Light) {
+			appearance = wxApp::Appearance::Light;
+		}
+		const wxApp::AppearanceResult result = wxTheApp->SetAppearance(appearance);
+#ifdef __WXMSW__
+		// Only before any window exists: windows are created for one mode, and enabling dark
+		// mode later makes new dialogs dark next to light ones.
+		if (startup) {
+			if (type == Theme::Type::Dark) {
+				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Always);
+			} else if (type == Theme::Type::System) {
+				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Auto);
+			}
+		}
+#endif
+		return result != wxApp::AppearanceResult::CannotChange;
+#else
+		(void)type;
+		(void)startup;
+		return true;
+#endif
+	}
+
+	// wxWidgets on MSW sends wxEVT_SYS_COLOUR_CHANGED but does not re-theme existing native
+	// windows when the OS switches between dark and light.
+#ifdef __WXMSW__
+	constexpr bool kFollowsSystemLive = false;
+#else
+	constexpr bool kFollowsSystemLive = true;
+#endif
+
+} // namespace
+
+bool Theme::IsDark() {
+	return applied_known ? applied_dark : ResolveDark(current_type);
+}
+
+void Theme::ApplyRuntimeChange(bool was_dark) {
+	const bool now_dark = ResolveDark(current_type);
+	applied_dark = now_dark;
+	applied_known = true;
+	if (was_dark == now_dark) {
+		return;
+	}
+
+	std::vector<ThemeColourPair> pairs;
+	pairs.reserve(AllRoles().size());
+	for (const Role role : AllRoles()) {
+		pairs.push_back({ ToRgb(was_dark ? GetDark(role) : GetLight(role)), ToRgb(now_dark ? GetDark(role) : GetLight(role)) });
+	}
+	const ThemeRecolorMap map = BuildThemeRecolorMap(pairs);
+
+	// Every top-level window: the main frame, floating panes, modeless and modal dialogs.
+	for (wxWindow* top : wxTopLevelWindows) {
+		RecolorTree(top, map);
+	}
+	for (wxWindow* top : wxTopLevelWindows) {
+		NotifyTree(top);
+	}
+}
+
+void Theme::OnSystemAppearanceChanged() {
+	if (current_type != Type::System || !applied_known) {
+		return;
+	}
+	if (DecideThemeSwitch(kFollowsSystemLive, applied_dark, ResolveDark(Type::System)) == ThemeSwitchOutcome::Applied) {
+		ApplyRuntimeChange(applied_dark);
+	}
+}
+
+ThemeSwitchOutcome Theme::setType(Theme::Type type) {
+	const bool startup = !applied_known;
+	current_type = type;
+	const bool can_switch_live = RequestAppearance(type, startup);
+	if (startup) {
+		// No window shows a theme yet.
+		applied_dark = ResolveDark(type);
+		applied_known = true;
+		return ThemeSwitchOutcome::Applied;
+	}
+	const ThemeSwitchOutcome outcome = DecideThemeSwitch(can_switch_live, applied_dark, ResolveDark(type));
+	if (outcome == ThemeSwitchOutcome::Applied) {
+		ApplyRuntimeChange(applied_dark);
+	}
+	return outcome;
 }
 
 Theme::Type Theme::getType() {
@@ -45,20 +184,7 @@ Theme::Type Theme::getType() {
 }
 
 wxColour Theme::Get(Role role) {
-	bool is_dark;
-	switch (current_type) {
-		case Type::Dark:
-			is_dark = true;
-			break;
-		case Type::Light:
-			is_dark = false;
-			break;
-		case Type::System:
-		default:
-			is_dark = wxSystemSettings::GetAppearance().IsDark();
-			break;
-	}
-	return is_dark ? GetDark(role) : GetLight(role);
+	return IsDark() ? GetDark(role) : GetLight(role);
 }
 
 wxColour Theme::GetDark(Role role) {

@@ -60,6 +60,10 @@ LuaScriptsWindow::LuaScriptsWindow(wxWindow* parent) :
 	instance = this;
 	BuildUI();
 	ApplyTheme();
+	Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
+		event.Skip();
+		ApplyTheme(); // icons are tinted with Theme colours
+	});
 	RefreshScriptList();
 
 	g_luaScripts.setOutputCallback([this](const std::string& msg, bool isError) {

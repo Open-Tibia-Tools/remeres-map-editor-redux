@@ -9,6 +9,7 @@
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
+#include "ui/theme_recolor.h"
 
 namespace {
 wxString FormatSpeedLabel(int raw_value) {
@@ -213,8 +214,14 @@ void InterfacePage::Apply() {
 	const int selected_theme = theme_choice->GetSelection();
 	if (selected_theme != wxNOT_FOUND && g_settings.getInteger(Config::THEME) != selected_theme) {
 		g_settings.setInteger(Config::THEME, selected_theme);
-		Theme::setType(static_cast<Theme::Type>(selected_theme));
-		g_gui.RebuildPalettes();
-		g_gui.RefreshView();
+		const ThemeSwitchOutcome outcome = Theme::setType(static_cast<Theme::Type>(selected_theme));
+		if (outcome == ThemeSwitchOutcome::RestartRequired) {
+			// The toolkit cannot re-theme open windows here (wxWidgets on Windows): switching only
+			// the custom-painted parts would leave the UI half dark, half light.
+			DialogUtil::PopupDialog(this, "Theme", "The new theme will be used after restarting the editor.", wxOK | wxICON_INFORMATION);
+		} else if (outcome == ThemeSwitchOutcome::Applied) {
+			g_gui.RebuildPalettes();
+			g_gui.RefreshView();
+		}
 	}
 }
