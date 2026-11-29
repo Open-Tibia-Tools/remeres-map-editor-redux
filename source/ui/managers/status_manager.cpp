@@ -70,21 +70,21 @@ void StatusManager::SetTitle(const wxString& title) {
 
 #ifdef __EXPERIMENTAL__
 	if (!title.empty()) {
-		g_gui.root->SetTitle(title + " - OTAcademy Map Editor BETA" + TITLE_APPEND);
+        g_gui.root->SetTitle(title + " - " + __W_RME_APPLICATION_NAME__ + " BETA" + TITLE_APPEND);
 	} else {
-		g_gui.root->SetTitle(wxString("OTAcademy Map Editor BETA") + TITLE_APPEND);
+        g_gui.root->SetTitle(__W_RME_APPLICATION_NAME__ + " BETA" + TITLE_APPEND);
 	}
 #elif __SNAPSHOT__
 	if (!title.empty()) {
-		g_gui.root->SetTitle(title + " - OTAcademy Map Editor - SNAPSHOT" + TITLE_APPEND);
+        g_gui.root->SetTitle(title + " - " + __W_RME_APPLICATION_NAME__ + " - SNAPSHOT" + TITLE_APPEND);
 	} else {
-		g_gui.root->SetTitle(wxString("OTAcademy Map Editor - SNAPSHOT") + TITLE_APPEND);
+        g_gui.root->SetTitle(__W_RME_APPLICATION_NAME__ + " - SNAPSHOT" + TITLE_APPEND);
 	}
 #else
 	if (!title.empty()) {
-		g_gui.root->SetTitle(title + " - OTAcademy Map Editor" + TITLE_APPEND);
+        g_gui.root->SetTitle(title + " - " + __W_RME_APPLICATION_NAME__ + TITLE_APPEND);
 	} else {
-		g_gui.root->SetTitle(wxString("OTAcademy Map Editor") + TITLE_APPEND);
+        g_gui.root->SetTitle(__W_RME_APPLICATION_NAME__ + TITLE_APPEND);
 	}
 #endif
 }

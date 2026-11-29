@@ -125,6 +125,14 @@ struct SelectionBand {
 	}
 }
 
+[[nodiscard]] constexpr int ResolveSelectionWorkerCount(unsigned int hardware_threads) noexcept
+{
+    if (hardware_threads == 0u) {
+        return 1;
+    }
+    return static_cast<int>(std::clamp(hardware_threads, 1u, 8u));
+}
+
 // Splits the scope into worker bands along x, exactly as the box selection always did.
 [[nodiscard]] inline std::vector<SelectionBand> ComputeSelectionBands(const SelectionFloorScope& scope, int worker_threads) {
 	int threadcount = std::max(worker_threads, 1);

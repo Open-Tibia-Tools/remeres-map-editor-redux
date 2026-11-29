@@ -2,8 +2,9 @@
 #define RME_UI_MAP_MAP_PROPERTIES_WINDOW_H_
 
 #include "app/main.h"
-#include <wx/wx.h>
 #include <wx/spinctrl.h>
+#include <wx/wx.h>
+#include <string_view>
 
 class MapTab;
 class Editor;
@@ -19,8 +20,8 @@ public:
 	void OnClickCancel(wxCommandEvent&);
 
 protected:
-	void UpdateProtocolList();
-	void UpdateSpawnControls();
+    void UpdateProtocolList(std::string_view required_client_id = {});
+    void UpdateSpawnControls();
 
 	MapTab* view;
 	Editor& editor;

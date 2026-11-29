@@ -17,13 +17,14 @@
 
 #include "app/main.h"
 
-#include "editor/action_queue.h"
-#include "lua/lua_script_manager.h"
-#include "editor/action.h"
-#include "editor/editor.h"
+#include "app/preferences/preferences_model.h"
 #include "app/settings.h"
+#include "editor/action.h"
+#include "editor/action_queue.h"
+#include "editor/editor.h"
 #include "map/map.h"
 #include "boost/range/adaptor/reversed.hpp"
+#include "lua/lua_script_manager.h"
 
 #include "game/creature.h"
 #include "game/spawn.h"
@@ -108,7 +109,9 @@ void ActionQueue::addBatch(std::unique_ptr<BatchAction> batch, int stacking_dela
 		actions.pop_back();
 	}
 
-	while (memory_size > size_t(1024 * 1024 * g_settings.getInteger(Config::UNDO_MEM_SIZE)) && !actions.empty()) {
+    const size_t memory_limit_bytes
+        = rme::app::preferences::ComputeUndoMemoryLimitBytes(std::max(1, g_settings.getInteger(Config::UNDO_MEM_SIZE)));
+    while (memory_size > memory_limit_bytes && !actions.empty()) {
 		memory_size -= actions.front()->memsize();
 		actions.pop_front();
 		current--;
@@ -123,7 +126,8 @@ void ActionQueue::addBatch(std::unique_ptr<BatchAction> batch, int stacking_dela
 	do {
 		if (!actions.empty()) {
 			BatchAction* lastAction = actions.back().get();
-			if (lastAction->getType() == batch->getType() && g_settings.getInteger(Config::GROUP_ACTIONS) && time(nullptr) - stacking_delay < lastAction->timestamp) {
+            if (lastAction->getType() == batch->getType() && g_settings.getInteger(Config::GROUP_ACTIONS)
+                && time(nullptr) - stacking_delay < lastAction->timestamp) {
 				lastAction->merge(batch.get());
 				lastAction->timestamp = time(nullptr);
 				memory_size -= lastAction->memsize();

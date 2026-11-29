@@ -1,6 +1,7 @@
 #ifndef RME_THEME_CONTRAST_H_
 #define RME_THEME_CONTRAST_H_
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <span>
@@ -66,6 +67,37 @@ PickAccessibleForeground(ThemeRgb background, ThemeRgb preferred, ThemeRgb fallb
         return preferred;
     }
     return fallback;
+}
+
+[[nodiscard]] inline ThemeRgb BlendThemeRgb(ThemeRgb base, ThemeRgb overlay, double ratio) noexcept
+{
+    const double r = std::clamp(ratio, 0.0, 1.0);
+    const auto ch = [r](uint8_t a, uint8_t b) noexcept -> uint8_t {
+        return static_cast<uint8_t>(std::lround(static_cast<double>(a) * (1.0 - r) + static_cast<double>(b) * r));
+    };
+    return ThemeRgb {
+        .r = ch(base.r, overlay.r),
+        .g = ch(base.g, overlay.g),
+        .b = ch(base.b, overlay.b),
+    };
+}
+
+inline constexpr int kPulseWavePeriodSteps = 32;
+
+[[nodiscard]] inline double ComputeNormalizedPulseWave(int step) noexcept
+{
+    const int wrapped = ((step % kPulseWavePeriodSteps) + kPulseWavePeriodSteps) % kPulseWavePeriodSteps;
+    return 0.5 + 0.5 * std::sin(static_cast<double>(wrapped) * 3.14159265358979323846 / 16.0);
+}
+
+[[nodiscard]] constexpr double ComputeFieldPulseRatio(double normalized_wave) noexcept
+{
+    return 0.16 + 0.18 * std::clamp(normalized_wave, 0.0, 1.0);
+}
+
+[[nodiscard]] constexpr double ComputeAccentButtonPulseRatio(double normalized_wave) noexcept
+{
+    return std::clamp(normalized_wave, 0.0, 1.0);
 }
 
 #endif

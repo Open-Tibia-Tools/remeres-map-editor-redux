@@ -47,6 +47,28 @@ TEST_CASE("ComputeBlockingTileRenderFlags and MakeBlockingBorderPassFlags preser
     REQUIRE((border_pass & ZONE_FLAG_MULTIPLICATIVE) == 0u);
     REQUIRE((border_pass & ZONE_FLAG_BORDER_PASS) != 0u);
     REQUIRE((border_pass & (ZONE_FLAG_BLOCKING | edges)) == (ZONE_FLAG_BLOCKING | edges));
+
+    const uint32_t mult_border_pass = MakeBlockingBorderPassFlags(mult_flags, 1);
+    REQUIRE((mult_border_pass & ZONE_FLAG_MULTIPLICATIVE) != 0u);
+    REQUIRE((mult_border_pass & ZONE_FLAG_BORDER_PASS) != 0u);
+    REQUIRE((mult_border_pass & (ZONE_FLAG_BLOCKING | edges)) == (ZONE_FLAG_BLOCKING | edges));
+}
+
+TEST_CASE("MakeZoneBorderPassFlags respects border blend mode without altering perimeter bits", "[blocking_overlay]")
+{
+    const uint32_t pz_with_mult = ZONE_FLAG_PZ | ZONE_FLAG_ZONE_BORDER_N | ZONE_FLAG_ZONE_BORDER_W | ZONE_FLAG_MULTIPLICATIVE;
+    const uint32_t alpha_border = MakeZoneBorderPassFlags(pz_with_mult, 0);
+    REQUIRE((alpha_border & ZONE_FLAG_BORDER_PASS) != 0u);
+    REQUIRE((alpha_border & ZONE_FLAG_MULTIPLICATIVE) == 0u);
+    REQUIRE(
+        (alpha_border & (ZONE_FLAG_PZ | ZONE_FLAG_ZONE_BORDER_N | ZONE_FLAG_ZONE_BORDER_W))
+        == (ZONE_FLAG_PZ | ZONE_FLAG_ZONE_BORDER_N | ZONE_FLAG_ZONE_BORDER_W)
+    );
+
+    const uint32_t mult_border = MakeZoneBorderPassFlags(ZONE_FLAG_HOUSE | ZONE_FLAG_ZONE_BORDER_S, 1);
+    REQUIRE((mult_border & ZONE_FLAG_BORDER_PASS) != 0u);
+    REQUIRE((mult_border & ZONE_FLAG_MULTIPLICATIVE) != 0u);
+    REQUIRE((mult_border & (ZONE_FLAG_HOUSE | ZONE_FLAG_ZONE_BORDER_S)) == (ZONE_FLAG_HOUSE | ZONE_FLAG_ZONE_BORDER_S));
 }
 
 TEST_CASE("FillBlockingSpan clears exact subranges without out-of-bounds writes", "[blocking_overlay]")

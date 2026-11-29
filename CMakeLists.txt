@@ -364,3 +364,27 @@ rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_search_missing_ground COMMAND test_search_missing_ground)
+
+# --- Unit tests for Client Config pure asset resolver and validation ---
+rme_add_catch2_test(test_client_asset_resolver tests/test_client_asset_resolver.cpp source/app/client_config/client_asset_resolver.cpp)
+
+# --- Unit tests for 3-TOML saved_clients store and legacy config migration ---
+rme_add_catch2_test(
+	test_saved_clients_store
+	tests/test_saved_clients_store.cpp
+	source/app/client_config/saved_clients_store.cpp
+	source/app/client_config/client_asset_resolver.cpp
+)
+target_link_libraries(test_saved_clients_store PRIVATE tomlplusplus::tomlplusplus)
+
+# --- Unit tests for Preferences model and overlay defaults ---
+rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)
+
+# --- Unit tests for StartupInfoPanel wrapping vs ellipsizing policy ---
+rme_add_catch2_test(test_startup_value_fit tests/test_startup_value_fit.cpp)
+
+# --- Unit tests for Welcome Screen recent store, display formatting, and client matching ---
+rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cpp)
+
+# --- Unit tests for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
+rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)

@@ -108,7 +108,7 @@ const ClientVersion& VersionManager::GetCurrentVersion() const {
 }
 
 wxString VersionManager::GetModularDataPath(const ClientVersion& client_version) const {
-	return FileSystem::GetDataDirectory() + wxstr(client_version.getDataDirectory()) + FileName::GetPathSeparator();
+    return client_version.getDataPath().GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
 }
 
 wxString VersionManager::GetModularDataPath() const {
@@ -138,10 +138,10 @@ bool VersionManager::CheckModularClientData(const ClientVersion& client_version,
 	}
 
 	if (mode == ItemDefinitionMode::DatOtb || mode == ItemDefinitionMode::ProtobufOtb) {
-		const FileName otb_file(modular_data_path + "items.otb");
-		if (!otb_file.FileExists()) {
-			error = "Missing items.otb in modular client data directory: " + modular_data_path;
-			return false;
+        const FileName otb_file = client_version.getItemsOtbPath(modular_data_path);
+        if (!otb_file.FileExists()) {
+            error = "Missing items.otb: " + otb_file.GetFullPath();
+            return false;
 		}
 	}
 
@@ -184,8 +184,8 @@ bool VersionManager::PrepareVersionLoad(
 	asset_request.client_version = target_version;
 	asset_request.dat_path = target_version->getMetadataPath();
 	asset_request.spr_path = target_version->getSpritesPath();
-	asset_request.otb_path = wxFileName(modular_data_path + "items.otb");
-	asset_request.xml_paths.assign(manifest_files.items.begin(), manifest_files.items.end());
+    asset_request.otb_path = target_version->getItemsOtbPath(modular_data_path);
+    asset_request.xml_paths.assign(manifest_files.items.begin(), manifest_files.items.end());
 
 	AssetBundle bundle;
 	AssetBundleLoader bundle_loader;
@@ -257,13 +257,30 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 
 	g_loading.DestroyLoadBar();
 	g_gui.LoadPerspective();
-	return true;
+    if (const ClientVersion* loaded = getLoadedVersion()) {
+        loaded_asset_snapshot = rme::app::client_config::LoadedClientAssetSnapshot {
+            .versionId = loaded->getID(),
+            .clientPath = nstr(loaded->getClientPath().GetFullPath()),
+            .dataDirectory = loaded->getDataDirectory(),
+            .metadataFile = loaded->getMetadataFile(),
+            .spritesFile = loaded->getSpritesFile(),
+            .itemsDbFile = loaded->getItemsDbFile(),
+            .definitionMode = loaded->getItemDefinitionMode(),
+            .datFormat = loaded->getDatFormat(),
+            .transparency = loaded->isTransparent(),
+            .extended = loaded->isExtended(),
+            .frameDurations = loaded->hasFrameDurations(),
+            .frameGroups = loaded->hasFrameGroups(),
+        };
+    }
+    return true;
 }
 
 void VersionManager::FailDataLoad() {
 	last_missing_items = {};
 	last_load_has_otb = false;
-	g_gui.gfx.client_version = nullptr;
+    loaded_asset_snapshot.reset();
+    g_gui.gfx.client_version = nullptr;
 	g_loading.DestroyLoadBar();
 	UnloadVersion();
 }
@@ -375,5 +392,6 @@ void VersionManager::UnloadVersion(bool full_clear) {
 		g_creatures.clear(!full_clear);
 
 		loaded_version = CLIENT_VERSION_NONE;
-	}
+        loaded_asset_snapshot.reset();
+    }
 }

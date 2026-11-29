@@ -61,7 +61,11 @@ std::unique_ptr<Editor> EditorFactory::CreateEmpty(CopyBuffer& copybuffer) {
 		}
 	}
 
-	if (!EnsureVersion(defaultVersion)) {
+    if (defaultVersion == CLIENT_VERSION_NONE) {
+        throw std::runtime_error("No configured client profiles found. Please open Client Configuration and add one.");
+    }
+
+    if (!EnsureVersion(defaultVersion)) {
 		throw std::runtime_error("Couldn't load client version");
 	}
 

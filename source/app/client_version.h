@@ -18,11 +18,12 @@
 #ifndef RME_CLIENT_VERSION_H_
 #define RME_CLIENT_VERSION_H_
 
+#include <wx/filename.h>
+#include <wx/string.h>
+#include <memory>
+#include <span>
 #include <string>
 #include <vector>
-#include <memory>
-#include <wx/string.h>
-#include <wx/filename.h>
 
 #include "app/main.h"
 #include "app/settings.h"
@@ -152,19 +153,6 @@ struct OtbVersion {
 	OtbVersionID id;
 };
 
-// Formats for the metadata file
-enum DatFormat {
-	DAT_FORMAT_UNKNOWN,
-	DAT_FORMAT_74,
-	DAT_FORMAT_755,
-	DAT_FORMAT_78,
-	DAT_FORMAT_86,
-	DAT_FORMAT_96,
-	DAT_FORMAT_1010,
-	DAT_FORMAT_1050,
-	DAT_FORMAT_1057
-};
-
 enum DatFlags : uint8_t {
 	DatFlagGround = 0,
 	DatFlagGroundBorder = 1,
@@ -224,6 +212,10 @@ struct ClientData {
 class ClientVersion;
 using ClientVersionList = std::vector<ClientVersion*>;
 
+namespace rme::app::client_config {
+    struct ClientProfileRecord;
+} // namespace rme::app::client_config
+
 class ClientVersion : boost::noncopyable {
 public:
 	ClientVersion(OtbVersion otb, std::string versionName, wxString path);
@@ -232,15 +224,19 @@ public:
 	static void loadVersions();
 	static void unloadVersions();
 	static bool saveVersions();
+    static std::vector<rme::app::client_config::ClientProfileRecord> exportProfileRecords();
+    static bool saveProfileRecords(std::span<const rme::app::client_config::ClientProfileRecord> records);
 
-	static void addVersion(std::unique_ptr<ClientVersion> version);
+    static void addVersion(std::unique_ptr<ClientVersion> version);
 	static void removeVersion(const ClientVersionID& id);
 
 	static ClientVersion* get(const ClientVersionID& id);
 	static ClientVersion* getBestMatch(OtbVersionID id);
 	static ClientVersion* getByItemsVersion(uint32_t major, uint32_t minor);
-	static ClientVersionList getVisible(std::string from, std::string to);
-	static ClientVersionList getAll();
+    static ClientVersion* getBestMatchOrCatalog(OtbVersionID id);
+    static ClientVersion* getByItemsVersionOrCatalog(uint32_t major, uint32_t minor);
+    static ClientVersionList getTemplates();
+    static ClientVersionList getAll();
 	static ClientVersionList getAllVisible();
 	static ClientVersionList getConfiguredVisible();
 	static ClientVersionList getAllForOTBMVersion(MapVersionID map_version);
@@ -262,11 +258,15 @@ public:
 	bool hasConfiguredClientPath() const;
 
 	bool isVisible() const;
-	std::string getName() const;
+    void setVisible(bool v)
+    {
+        visible = v;
+    }
+    std::string getName() const;
 
-	ClientVersionID getID() const;
-	OtbVersionID getProtocolID() const;
-	MapVersionID getPrefferedMapVersionID() const;
+    ClientVersionID getID() const;
+    OtbVersionID getProtocolID() const;
+    MapVersionID getPrefferedMapVersionID() const;
 	OtbVersion getOTBVersion() const;
 	DatFormat getDatFormatForSignature(uint32_t signature) const;
 	static DatFormat getDatFormatForVersion(int version);
@@ -331,7 +331,16 @@ public:
 		sprites_file = v;
 	}
 
-	uint32_t getVersion() const {
+    std::string getItemsDbFile() const
+    {
+        return items_db_file;
+    }
+    void setItemsDbFile(const std::string& v)
+    {
+        items_db_file = v;
+    }
+
+    uint32_t getVersion() const {
 		return version;
 	}
 	void setVersion(uint32_t v);
@@ -340,10 +349,20 @@ public:
 		name = v;
 	}
 
-	uint32_t getOtbId() const {
-		return otb.id;
-	}
-	void setOtbId(uint32_t v) {
+    std::string getBaseTemplate() const
+    {
+        return base_template;
+    }
+    void setBaseTemplate(const std::string& v)
+    {
+        base_template = v;
+    }
+
+    uint32_t getOtbId() const
+    {
+        return otb.id;
+    }
+    void setOtbId(uint32_t v) {
 		otb.id = static_cast<OtbVersionID>(v);
 	}
 
@@ -445,7 +464,8 @@ public:
 
 	FileName getDataPath() const;
 	FileName getLocalDataPath() const;
-	FileName getClientPath() const {
+    FileName getItemsOtbPath(const wxString& modular_data_path) const;
+    FileName getClientPath() const {
 		return client_path;
 	}
 	wxFileName getMetadataPath() const {
@@ -461,11 +481,13 @@ private:
 	struct BackupData {
 		uint32_t version;
 		std::string name;
-		std::string description;
-		ItemDefinitionMode item_definition_mode;
+        std::string base_template;
+        std::string description;
+        ItemDefinitionMode item_definition_mode;
 		std::string metadata_file;
 		std::string sprites_file;
-		bool is_transparent;
+        std::string items_db_file;
+        bool is_transparent;
 		bool is_extended;
 		bool has_frame_durations;
 		bool has_frame_groups;
@@ -482,16 +504,18 @@ private:
 
 	uint32_t version;
 	std::string name;
-	bool visible;
-	bool is_transparent;
+    std::string base_template;
+    bool visible;
+    bool is_transparent;
 	bool is_extended;
 	bool has_frame_durations;
 	bool has_frame_groups;
 
 	std::string metadata_file;
 	std::string sprites_file;
+    std::string items_db_file;
 
-	std::vector<MapVersionID> map_versions_supported;
+    std::vector<MapVersionID> map_versions_supported;
 	MapVersionID preferred_map_version;
 	std::vector<ClientData> data_versions;
 	std::vector<ClientVersion*> extension_versions;
@@ -506,11 +530,11 @@ private:
 private:
 	static void loadVersionsFromTOML(const std::string& configPath);
 
-	// All versions
-	using VersionList = std::vector<std::unique_ptr<ClientVersion>>;
-	static VersionList client_versions;
-	static ClientVersion* latest_version;
-	static std::string loaded_file_path;
+    // Saved user profiles (saved_clients.toml) and immutable catalog templates (data/clients.toml)
+    using VersionList = std::vector<std::unique_ptr<ClientVersion>>;
+    static VersionList client_versions;
+    static VersionList template_versions;
+    static ClientVersion* latest_version;
 };
 
 inline bool VersionComparisonPredicate(ClientVersion* a, ClientVersion* b) {

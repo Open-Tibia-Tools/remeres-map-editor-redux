@@ -5,16 +5,17 @@
 #include "ui/map/export_minimap_window.h"
 #include "ui/dialogs/missing_items_dialog.h"
 
-#include "ui/map/import_map_window.h"
-#include "ui/dialog_util.h"
-#include "ui/about_window.h"
-#include "ui/dat_debug_view.h"
-#include "app/preferences.h"
-#include "ui/extension_window.h"
-#include "game/creatures.h"
 #include "app/managers/version_manager.h"
-#include "ui/controls/sortable_list_box.h"
+#include "game/creatures.h"
+#include "ui/about_window.h"
 #include "ui/brush_items/brush_items_window.h"
+#include "ui/controls/sortable_list_box.h"
+#include "ui/dat_debug_view.h"
+#include "ui/dialog_util.h"
+#include "ui/dialogs/client_config/client_config_dialog.h"
+#include "ui/dialogs/preferences/preferences_dialog.h"
+#include "ui/extension_window.h"
+#include "ui/map/import_map_window.h"
 
 FileMenuHandler::FileMenuHandler(MainFrame* frame, MainMenuBar* menubar) :
 	frame(frame), menubar(menubar) {
@@ -24,6 +25,9 @@ FileMenuHandler::~FileMenuHandler() {
 	if (preferences_dialog_) {
 		preferences_dialog_->Destroy();
 	}
+    if (client_config_dialog_) {
+        client_config_dialog_->Destroy();
+    }
 }
 
 void FileMenuHandler::OnNew(wxCommandEvent& WXUNUSED(event)) {
@@ -116,14 +120,26 @@ void FileMenuHandler::OnMissingItemsReport(wxCommandEvent& WXUNUSED(event)) {
 	MissingItemsDialog::Show(g_gui.root, missing, g_version.lastLoadHasOtb());
 }
 
-void FileMenuHandler::OnPreferences(wxCommandEvent& WXUNUSED(event)) {
-	if (preferences_dialog_) {
+void FileMenuHandler::OnPreferences(wxCommandEvent& WXUNUSED(event))
+{
+    if (preferences_dialog_) {
 		preferences_dialog_->Raise();
 		preferences_dialog_->SetFocus();
 		return;
 	}
-	preferences_dialog_ = new PreferencesWindow(frame);
-	preferences_dialog_->Show();
+    preferences_dialog_ = new rme::ui::dialogs::PreferencesDialog(frame);
+    preferences_dialog_->Show();
+}
+
+void FileMenuHandler::OnClientConfig(wxCommandEvent& WXUNUSED(event))
+{
+    if (client_config_dialog_) {
+        client_config_dialog_->Raise();
+        client_config_dialog_->SetFocus();
+        return;
+    }
+    client_config_dialog_ = new rme::ui::dialogs::ClientConfigDialog(frame);
+    client_config_dialog_->Show();
 }
 
 void FileMenuHandler::OnListExtensions(wxCommandEvent& WXUNUSED(event)) {
