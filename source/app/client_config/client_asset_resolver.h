@@ -43,4 +43,8 @@ namespace rme::app::client_config {
     /// Validates non-empty and unique names across all drafts before committing.
     [[nodiscard]] ClientValidationResult ValidateClientDrafts(std::span<const ClientConfigDraft> drafts);
 
+    /// Returns true if committing `candidate` diverges from the active `baseline` loaded by VersionManager.
+    [[nodiscard]] bool
+    DidLoadedAssetsChange(const std::optional<LoadedClientAssetSnapshot>& baseline, const ClientConfigDraft& candidate) noexcept;
+
 } // namespace rme::app::client_config

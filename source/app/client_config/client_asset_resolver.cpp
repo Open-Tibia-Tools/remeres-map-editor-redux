@@ -617,4 +617,26 @@ namespace rme::app::client_config {
         return {};
     }
 
+    bool DidLoadedAssetsChange(const std::optional<LoadedClientAssetSnapshot>& baseline, const ClientConfigDraft& candidate) noexcept
+    {
+        if (!baseline.has_value()) {
+            return false;
+        }
+        auto trimTrailingSeparators = [](std::string_view p) {
+            while (p.size() > 1 && (p.back() == '/' || p.back() == '\\')) {
+                p.remove_suffix(1);
+            }
+            return p;
+        };
+        const bool noOtb
+            = (candidate.definitionMode == ItemDefinitionMode::DatOnly || candidate.definitionMode == ItemDefinitionMode::ProtobufOnly);
+        const std::string nextItemsDb = noOtb ? std::string() : candidate.itemsDbPath;
+        return trimTrailingSeparators(baseline->clientPath) != trimTrailingSeparators(candidate.clientPath)
+            || baseline->dataDirectory != candidate.dataDirectory || baseline->metadataFile != candidate.metadataFile
+            || baseline->spritesFile != candidate.spritesFile || baseline->itemsDbFile != nextItemsDb
+            || baseline->definitionMode != candidate.definitionMode || baseline->transparency != candidate.transparency
+            || baseline->extended != candidate.extended || baseline->frameDurations != candidate.frameDurations
+            || baseline->frameGroups != candidate.frameGroups;
+    }
+
 } // namespace rme::app::client_config

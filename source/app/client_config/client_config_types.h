@@ -132,4 +132,19 @@ namespace rme::app::client_config {
         std::string message;
     };
 
+    /// Snapshot of the asset configuration that VersionManager actually loaded into memory.
+    struct LoadedClientAssetSnapshot {
+        std::string versionId;
+        std::string clientPath;
+        std::string dataDirectory;
+        std::string metadataFile;
+        std::string spritesFile;
+        std::string itemsDbFile;
+        ItemDefinitionMode definitionMode = ItemDefinitionMode::DatOtb;
+        bool transparency = false;
+        bool extended = false;
+        bool frameDurations = false;
+        bool frameGroups = false;
+    };
+
 } // namespace rme::app::client_config

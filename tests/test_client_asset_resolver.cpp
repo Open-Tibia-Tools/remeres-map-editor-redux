@@ -361,3 +361,45 @@ TEST_CASE("NormalizeDataDirForStorage preserves relative and custom user data pa
         REQUIRE(SanitizeAssetRelativePath(utf8Rel, {}, "appearances.dat") == utf8Rel);
     }
 }
+
+TEST_CASE("DidLoadedAssetsChange keeps reload warning pending across repeated Apply until reload or revert", "[client_config]")
+{
+    LoadedClientAssetSnapshot baseline;
+    baseline.versionId = "10.98";
+    baseline.clientPath = "C:\\Clients\\Tibia1098\\";
+    baseline.dataDirectory = "1098";
+    baseline.metadataFile = "Tibia.dat";
+    baseline.spritesFile = "Tibia.spr";
+    baseline.itemsDbFile = "";
+    baseline.definitionMode = ItemDefinitionMode::DatOtb;
+    baseline.extended = true;
+
+    ClientConfigDraft unchanged;
+    unchanged.name = "10.98";
+    unchanged.clientPath = "C:\\Clients\\Tibia1098";
+    unchanged.dataDirectory = "1098";
+    unchanged.metadataFile = "Tibia.dat";
+    unchanged.spritesFile = "Tibia.spr";
+    unchanged.definitionMode = ItemDefinitionMode::DatOtb;
+    unchanged.extended = true;
+
+    REQUIRE_FALSE(DidLoadedAssetsChange(baseline, unchanged));
+    REQUIRE_FALSE(DidLoadedAssetsChange(std::nullopt, unchanged));
+
+    // Apply #1 changes path -> reload required; Apply #2 / Save before reload still sees divergence.
+    ClientConfigDraft modified = unchanged;
+    modified.clientPath = "C:\\Clients\\Tibia1098_Alt";
+    REQUIRE(DidLoadedAssetsChange(baseline, modified));
+    REQUIRE(DidLoadedAssetsChange(baseline, modified));
+
+    // Reverting to baseline clears the reload requirement.
+    REQUIRE_FALSE(DidLoadedAssetsChange(baseline, unchanged));
+
+    // DatOnly ignores hidden itemsDbPath changes.
+    ClientConfigDraft datOnly = unchanged;
+    datOnly.definitionMode = ItemDefinitionMode::DatOnly;
+    datOnly.itemsDbPath = "ignored/items.otb";
+    LoadedClientAssetSnapshot datBaseline = baseline;
+    datBaseline.definitionMode = ItemDefinitionMode::DatOnly;
+    REQUIRE_FALSE(DidLoadedAssetsChange(datBaseline, datOnly));
+}

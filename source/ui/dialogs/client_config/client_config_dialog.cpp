@@ -655,16 +655,7 @@ namespace rme::ui::dialogs {
                 ClientVersion::addVersion(std::move(created));
             }
             if (const auto* loaded = g_version.getLoadedVersion(); loaded == target) {
-                const bool noOtb
-                    = (d.definitionMode == ItemDefinitionMode::DatOnly || d.definitionMode == ItemDefinitionMode::ProtobufOnly);
-                const std::string nextItemsDb = noOtb ? std::string() : d.itemsDbPath;
-                if (nstr(target->getClientPath().GetFullPath()) != d.clientPath || target->getDataDirectory() != d.dataDirectory
-                    || target->getMetadataFile() != d.metadataFile || target->getSpritesFile() != d.spritesFile
-                    || target->getItemsDbFile() != nextItemsDb || target->getItemDefinitionMode() != d.definitionMode
-                    || target->isTransparent() != d.transparency || target->isExtended() != d.extended
-                    || target->hasFrameDurations() != d.frameDurations || target->hasFrameGroups() != d.frameGroups) {
-                    m_lastCommitModifiedActiveAssets = true;
-                }
+                m_lastCommitModifiedActiveAssets = DidLoadedAssetsChange(g_version.getLoadedAssetSnapshot(), d);
             }
             ApplyDraftToClientVersion(d, *target);
             target->clearDirty();

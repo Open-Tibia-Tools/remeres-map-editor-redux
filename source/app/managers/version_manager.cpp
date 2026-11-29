@@ -257,13 +257,29 @@ bool VersionManager::CommitPreparedVersion(PreparedVersionLoad& prepared, wxStri
 
 	g_loading.DestroyLoadBar();
 	g_gui.LoadPerspective();
-	return true;
+    if (const ClientVersion* loaded = getLoadedVersion()) {
+        loaded_asset_snapshot = rme::app::client_config::LoadedClientAssetSnapshot {
+            .versionId = loaded->getID(),
+            .clientPath = nstr(loaded->getClientPath().GetFullPath()),
+            .dataDirectory = loaded->getDataDirectory(),
+            .metadataFile = loaded->getMetadataFile(),
+            .spritesFile = loaded->getSpritesFile(),
+            .itemsDbFile = loaded->getItemsDbFile(),
+            .definitionMode = loaded->getItemDefinitionMode(),
+            .transparency = loaded->isTransparent(),
+            .extended = loaded->isExtended(),
+            .frameDurations = loaded->hasFrameDurations(),
+            .frameGroups = loaded->hasFrameGroups(),
+        };
+    }
+    return true;
 }
 
 void VersionManager::FailDataLoad() {
 	last_missing_items = {};
 	last_load_has_otb = false;
-	g_gui.gfx.client_version = nullptr;
+    loaded_asset_snapshot.reset();
+    g_gui.gfx.client_version = nullptr;
 	g_loading.DestroyLoadBar();
 	UnloadVersion();
 }
@@ -375,5 +391,6 @@ void VersionManager::UnloadVersion(bool full_clear) {
 		g_creatures.clear(!full_clear);
 
 		loaded_version = CLIENT_VERSION_NONE;
-	}
+        loaded_asset_snapshot.reset();
+    }
 }
