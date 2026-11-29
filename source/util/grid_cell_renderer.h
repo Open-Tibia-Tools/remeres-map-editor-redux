@@ -131,6 +131,20 @@ namespace rme::ui::grid {
 	/** Draws the 18px remove badge with an "x" icon inside a card cell. */
 	void DrawRemoveBadge(NVGcontext* vg, const wxRect& cell, bool hovered);
 
+	/** The border variant badge (accent square with a down chevron) in the bottom right corner of a cell. */
+	inline wxRect GetVariantBadgeRect(const wxRect& cell) {
+		const int size = Theme::Grid(4);
+		return wxRect(cell.GetRight() - size, cell.GetBottom() - size, size, size);
+	}
+
+	/** The badge's click target: one grid unit larger than the drawn badge, easier to hit. */
+	inline wxRect GetVariantBadgeHitRect(const wxRect& cell) {
+		const int size = Theme::Grid(5);
+		return wxRect(cell.GetRight() - size + 1, cell.GetBottom() - size + 1, size, size);
+	}
+
+	void DrawVariantBadge(NVGcontext* vg, const wxRect& cell);
+
 	/** Single-line label beside the icon, used by the palette list mode. */
 	void DrawListLabel(NVGcontext* vg, const wxRect& row, const wxString& text);
 

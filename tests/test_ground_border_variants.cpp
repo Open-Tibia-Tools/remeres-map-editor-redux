@@ -14,6 +14,7 @@
 #include "item_definitions/core/item_definition_types.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "ui/ground_border_variant_picker.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -161,5 +162,31 @@ TEST_CASE("borders use the picked variant, the variant around the tile, or the d
 		GroundBorderCalculator::calculate(&editor.map, tile); // e.g. Borderize Selection
 		CHECK(VariantWorld::Has(tile, kRockyBorder));
 		CHECK_FALSE(VariantWorld::Has(tile, kDefaultBorder));
+	}
+}
+
+TEST_CASE("the picker preview borders lower neighbours with the picked set", "[ground_border_variants]") {
+	VariantWorld world;
+	// A registered lower ground without borders: the preview puts it around the centre tile.
+	constexpr ServerItemId kPlain = 5102;
+	Define(kPlain, ITEM_GROUP_GROUND);
+	std::vector<std::string> warnings;
+	const std::string plain_xml = "<brush name=\"plain\" type=\"ground\" z-order=\"0\"><item id=\"" + std::to_string(kPlain)
+		+ "\" chance=\"1\"/></brush>";
+	VariantWorld::Load(plain_xml,
+		[&](pugi::xml_node node) { REQUIRE(g_brushes.unserializeBrush(node, warnings)); });
+
+	const auto has = [](const std::vector<uint16_t>& ids, ServerItemId id) { return std::ranges::find(ids, id) != ids.end(); };
+	const GroundBorderVariantPreview::Tiles plain = GroundBorderVariantPreview::Build(world.grass, std::nullopt);
+	const GroundBorderVariantPreview::Tiles rocky = GroundBorderVariantPreview::Build(world.grass, size_t { 0 });
+	REQUIRE(plain.items.size() == 9);
+	REQUIRE(rocky.items.size() == 9);
+	CHECK(plain.items[4].front() == kGrass);
+	for (const int index : { 1, 3, 5, 7 }) {
+		CHECK(has(plain.items[index], kDefaultBorder));
+		CHECK_FALSE(has(plain.items[index], kRockyBorder));
+		CHECK(has(rocky.items[index], kRockyBorder));
+		// The helper ground only drives the calculation; it is not drawn.
+		CHECK_FALSE(has(rocky.items[index], kPlain));
 	}
 }

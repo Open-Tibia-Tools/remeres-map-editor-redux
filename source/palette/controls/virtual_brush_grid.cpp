@@ -5,6 +5,10 @@
 #include "palette/palette_window.h"
 #include "palette/panels/brush_palette_panel.h"
 #include "ui/gui.h"
+#include "ui/ground_border_variant_picker.h"
+#include "ui/tool_options_window.h"
+#include "brushes/ground/ground_brush.h"
+#include "brushes/managers/brush_manager.h"
 #include "rendering/core/graphics.h"
 
 #include <nanovg.h>
@@ -40,6 +44,7 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 	item_size = rme::ui::grid::CellWidth(icon_size_px);
 
 	Bind(wxEVT_LEFT_DOWN, &VirtualBrushGrid::OnMouseDown, this);
+	Bind(wxEVT_RIGHT_DOWN, &VirtualBrushGrid::OnRightDown, this);
 	Bind(wxEVT_MOTION, &VirtualBrushGrid::OnMotion, this);
 	Bind(wxEVT_SIZE, &VirtualBrushGrid::OnSize, this);
 	Bind(wxEVT_SHOW, &VirtualBrushGrid::OnShow, this);
@@ -295,6 +300,10 @@ void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) 
 		rme::ui::grid::DrawDogEarBadge(vg, iconRect, catNVG);
 	}
 
+	if (HasBorderVariants(i)) {
+		rme::ui::grid::DrawVariantBadge(vg, drawn); // opens the border variant picker
+	}
+
 	if (listMode) {
 		rme::ui::grid::DrawListLabel(vg, drawn, wxstr(brush->getName()));
 	} else if (m_showLabels) {
@@ -375,8 +384,74 @@ int VirtualBrushGrid::HitTest(int x, int y) const {
 	}
 }
 
+bool VirtualBrushGrid::HasBorderVariants(int index) const {
+	// Override grids (search results) jump to the brush's own palette, where the picker is offered.
+	if (m_hasOverrideBrushes || index < 0 || static_cast<size_t>(index) >= m_display_brushes.size() || !m_display_brushes[index]) {
+		return false;
+	}
+	const GroundBrush* ground = m_display_brushes[index]->as<GroundBrush>();
+	return ground && ground->hasBorderVariants();
+}
+
+wxRect VirtualBrushGrid::BorderVariantBadgeRect(int index) const {
+	wxRect rect = GetItemRect(index);
+	rect.y -= GetScrollPosition();
+	return rme::ui::grid::GetVariantBadgeHitRect(rect);
+}
+
+void VirtualBrushGrid::SelectIndex(int index) {
+	selected_index = index;
+	for (wxWindow* w = GetParent(); w; w = w->GetParent()) {
+		if (PaletteWindow* pw = dynamic_cast<PaletteWindow*>(w)) {
+			g_gui.ActivatePalette(pw);
+			break;
+		}
+	}
+	g_gui.SelectBrushInternal(m_display_brushes[selected_index]);
+	Refresh();
+}
+
+void VirtualBrushGrid::ShowBorderVariantPicker(int index, const wxPoint& screen_position) {
+	if (!HasBorderVariants(index)) {
+		return;
+	}
+	Brush* brush = m_display_brushes[index];
+	if (index != selected_index || g_gui.GetCurrentBrush() != brush) {
+		SelectIndex(index);
+	}
+	const GroundBrush* ground = brush->as<GroundBrush>();
+	const std::optional<size_t> current = g_brush_manager.GetGroundBorderVariantIndex();
+	ShowGroundBorderVariantPopup(this, screen_position, *ground, current, [brush, ground](std::optional<size_t> variant) {
+		// The pick belongs to the brush it was opened for; another brush may be current by now.
+		if (g_gui.GetCurrentBrush() != brush) {
+			g_gui.SelectBrushInternal(brush);
+		}
+		g_brush_manager.SetGroundBorderVariant(variant);
+		const wxString name = variant ? wxString::FromUTF8(ground->getBorderVariants()[*variant].name) : wxString("default");
+		g_gui.SetStatusText("Ground border variant: " + name);
+		if (g_gui.tool_options) {
+			g_gui.tool_options->ReloadSettings();
+		}
+		g_gui.RefreshView();
+	});
+}
+
+void VirtualBrushGrid::OnRightDown(wxMouseEvent& event) {
+	const int index = HitTest(event.GetX(), event.GetY());
+	if (HasBorderVariants(index)) {
+		ShowBorderVariantPicker(index, ClientToScreen(event.GetPosition()));
+		return;
+	}
+	event.Skip();
+}
+
 void VirtualBrushGrid::OnMouseDown(wxMouseEvent& event) {
 	int index = HitTest(event.GetX(), event.GetY());
+	if (HasBorderVariants(index) && BorderVariantBadgeRect(index).Contains(event.GetPosition())) {
+		const wxRect badge = BorderVariantBadgeRect(index);
+		ShowBorderVariantPicker(index, ClientToScreen(wxPoint(badge.GetLeft(), badge.GetBottom())));
+		return;
+	}
 	if (index != -1) {
 		if (m_hasOverrideBrushes && index >= 0 && static_cast<size_t>(index) < m_display_brushes.size()) {
 			Brush* clickedBrush = m_display_brushes[index];
@@ -410,21 +485,7 @@ void VirtualBrushGrid::OnMouseDown(wxMouseEvent& event) {
 		}
 
 		if (index != selected_index) {
-			selected_index = index;
-
-			// Notify GUI - find PaletteWindow parent
-			wxWindow* w = GetParent();
-			while (w) {
-				PaletteWindow* pw = dynamic_cast<PaletteWindow*>(w);
-				if (pw) {
-					g_gui.ActivatePalette(pw);
-					break;
-				}
-				w = w->GetParent();
-			}
-
-			g_gui.SelectBrushInternal(m_display_brushes[selected_index]);
-			Refresh();
+			SelectIndex(index);
 		} else if (selected_index >= 0 && selected_index < static_cast<int>(m_display_brushes.size())) {
 			g_gui.FocusCurrentMapCanvas();
 		}

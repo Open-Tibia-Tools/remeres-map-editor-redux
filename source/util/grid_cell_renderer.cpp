@@ -329,6 +329,24 @@ namespace rme::ui::grid {
 		nvgStroke(vg);
 	}
 
+	void DrawVariantBadge(NVGcontext* vg, const wxRect& cell) {
+		const wxRect badge = GetVariantBadgeRect(cell);
+		const float x = static_cast<float>(badge.x);
+		const float y = static_cast<float>(badge.y);
+		const float size = static_cast<float>(badge.width);
+		nvgBeginPath(vg);
+		nvgRoundedRect(vg, x, y, size, size, static_cast<float>(Theme::Grid(1)));
+		nvgFillColor(vg, NvgColor(Theme::Role::Accent));
+		nvgFill(vg);
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, x + size * 0.27f, y + size * 0.4f);
+		nvgLineTo(vg, x + size * 0.5f, y + size * 0.67f);
+		nvgLineTo(vg, x + size * 0.73f, y + size * 0.4f);
+		nvgStrokeColor(vg, NvgColor(Theme::Role::TextOnAccent));
+		nvgStrokeWidth(vg, size / 8.0f);
+		nvgStroke(vg);
+	}
+
 	void DrawListLabel(NVGcontext* vg, const wxRect& row, const wxString& text) {
 		nvgFontSize(vg, static_cast<float>(kListLabelFontSize));
 		nvgFontFace(vg, "sans");

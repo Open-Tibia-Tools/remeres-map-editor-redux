@@ -2,12 +2,12 @@
 
 ## 1. Pattern & Key Files
 
-- `data/<version>/brushes/*.xml` (grounds): `<alternate_border name="...">` inside a ground `<brush>` holds `<border>` blocks, same format as BME. Older editors ignore the element.
+- `data/<version>/brushes/*.xml` (grounds): `<alternate_border name="...">` inside a ground `<brush>` holds `<border>` blocks, same format as BME. Older editors ignore the element. `data/1310`: grass and cave offer "thick border" (borders 120/121, the same sets as the "(alternate border)" brushes).
 - `source/brushes/ground/border_variant_choice.{h,cpp}`: pure. `BorderVariantIdSets`, `ChooseBorderVariant` (which variant the 3x3 around a tile shows), `GroundBorderVariantSelection` (the variant picked for one brush).
 - `source/brushes/ground/ground_brush.{h,cpp}`: `BorderVariant`, `getBorderSet`, `findBorderVariant`, `rebuildBorderVariantIds`; variant pieces count in `getRelatedItems` and `ownsBorderItem`. `ground_brush_loader.cpp` parses the element.
 - `source/brushes/ground/ground_border_calculator.cpp`: `calculate(map, tile, variant)` resolves the border set per brush. `TileOperations::borderize` and `GroundBrush::doBorders` pass the selection; `DrawOperations` and the autoborder preview pass `g_brush_manager.GetGroundBorderVariant()`.
-- UI: "Border variant" choice in Tool Options (ground brushes with variants), Edit > Border Options > Next Ground Border Variant (Ctrl+Alt+A).
-- Tests: `tests/test_border_variant_choice.cpp` (pure), `tests/test_ground_border_variants.cpp` (real map, in `test_magic_wand_plan`).
+- UI: in the palette a ground brush with variants has an accent badge in the bottom right corner (`rme::ui::grid::DrawVariantBadge`; not in search grids that jump to another palette); the badge or a right click opens `ShowGroundBorderVariantPopup` (`source/ui/ground_border_variant_picker.{h,cpp}`) with a 3x3 preview per set (keys 1-9, arrows, Enter, Esc), as in BME. The preview (`GroundBorderVariantPreview::Build`) puts the lowest borderless lower ground around the centre so outer borders show, and draws only the centre ground and the border items. Also the "Border variant" choice in Tool Options and Edit > Border Options > Next Ground Border Variant (Ctrl+Alt+A).
+- Tests: `tests/test_border_variant_choice.cpp` (pure), `tests/test_ground_border_variants.cpp` (real map and the picker preview, in `test_magic_wand_plan`).
 
 ## 2. When to Use It
 
