@@ -315,6 +315,14 @@ SearchResultWindow::SearchResultWindow(wxWindow* parent) :
 			"Collapse all item sub-trees");
 
 		aui->Realize();
+		// The grid toolbar re-tints its own tools on a theme change; these two are this window's.
+		aui->Bind(EVT_THEME_CHANGED, [aui](wxCommandEvent& event) {
+			event.Skip();
+			const wxColour colour = Theme::Get(Theme::Role::Text);
+			aui->SetToolBitmap(TOOL_EXPAND_ALL, IMAGE_MANAGER.GetBitmapBundle(ICON_ANGLES_DOWN, colour));
+			aui->SetToolBitmap(TOOL_COLLAPSE_ALL, IMAGE_MANAGER.GetBitmapBundle(ICON_ANGLES_RIGHT, colour));
+			aui->Refresh();
+		});
 
 		aui->Bind(wxEVT_TOOL, [this](wxCommandEvent& event) {
 			switch (event.GetId()) {

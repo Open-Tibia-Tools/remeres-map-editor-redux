@@ -29,15 +29,14 @@ std::optional<ThemeRgb> ThemeRecolorMap::Map(ThemeRgb colour) const {
 ThemeRecolorMap BuildThemeRecolorMap(std::span<const ThemeColourPair> pairs) {
 	ThemeRecolorMap map;
 	for (const ThemeColourPair& pair : pairs) {
-		if (std::ranges::any_of(map.ambiguous_, [&](ThemeRgb c) { return Same(c, pair.from); })) {
-			continue;
-		}
 		const auto existing = std::ranges::find_if(map.entries_, [&](const ThemeColourPair& e) { return Same(e.from, pair.from); });
 		if (existing == map.entries_.end()) {
 			map.entries_.push_back(pair);
-		} else if (!Same(existing->to, pair.to)) {
+			continue;
+		}
+		const bool recorded = std::ranges::any_of(map.ambiguous_, [&](ThemeRgb c) { return Same(c, pair.from); });
+		if (!Same(existing->to, pair.to) && !recorded) {
 			map.ambiguous_.push_back(pair.from);
-			map.entries_.erase(existing);
 		}
 	}
 	return map;

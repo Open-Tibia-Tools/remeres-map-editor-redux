@@ -27,21 +27,21 @@ namespace {
 	// Colours a window set explicitly (SetBackgroundColour/SetForegroundColour from Theme at
 	// construction) move to the same role's colour in the new theme. Native defaults are left
 	// to wx, which updates them itself.
-	void RecolorTree(wxWindow* window, const ThemeRecolorMap& map) {
+	void RecolorTree(wxWindow* window, const ThemeRecolorMap& background_map, const ThemeRecolorMap& text_map) {
 		if (window->UseBgCol()) {
 			const wxColour old_bg = window->GetBackgroundColour();
-			if (const auto mapped = map.Map(ToRgb(old_bg))) {
+			if (const auto mapped = background_map.Map(ToRgb(old_bg))) {
 				window->SetBackgroundColour(wxColour(mapped->r, mapped->g, mapped->b, old_bg.Alpha()));
 			}
 		}
 		if (window->UseForegroundColour()) {
 			const wxColour old_fg = window->GetForegroundColour();
-			if (const auto mapped = map.Map(ToRgb(old_fg))) {
+			if (const auto mapped = text_map.Map(ToRgb(old_fg))) {
 				window->SetForegroundColour(wxColour(mapped->r, mapped->g, mapped->b, old_fg.Alpha()));
 			}
 		}
 		for (wxWindow* child : window->GetChildren()) {
-			RecolorTree(child, map);
+			RecolorTree(child, background_map, text_map);
 		}
 	}
 
@@ -100,14 +100,15 @@ namespace {
 		// Only before any window exists: windows are created for one mode, and enabling dark
 		// mode later makes new dialogs dark next to light ones.
 		if (startup) {
-			if (type == Theme::Type::Dark) {
+			// System resolves once: DarkMode_Auto would let dialogs created after an OS switch
+			// follow the OS while the open windows (which cannot switch live) stay as they are.
+			if (type == Theme::Type::Dark || (type == Theme::Type::System && wxSystemSettings::GetAppearance().IsDark())) {
 				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Always);
-			} else if (type == Theme::Type::System) {
-				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Auto);
 			}
 		}
 #endif
-		return result != wxApp::AppearanceResult::CannotChange;
+		// Failure (e.g. GTK_THEME pinned to a light theme) leaves native windows as they are.
+		return result == wxApp::AppearanceResult::Ok;
 #else
 		(void)type;
 		(void)startup;
@@ -137,16 +138,46 @@ void Theme::ApplyRuntimeChange(bool was_dark) {
 		return;
 	}
 
-	std::vector<ThemeColourPair> pairs;
-	pairs.reserve(AllRoles().size());
-	for (const Role role : AllRoles()) {
-		pairs.push_back({ ToRgb(was_dark ? GetDark(role) : GetLight(role)), ToRgb(now_dark ? GetDark(role) : GetLight(role)) });
-	}
-	const ThemeRecolorMap map = BuildThemeRecolorMap(pairs);
+	// Roles a window paints text with; the rest are fills. Each map lists its own kind first, so
+	// a colour both kinds share (the light theme's white) follows the kind the window uses it as.
+	const auto is_text_role = [](Role role) {
+		switch (role) {
+			case Role::Text:
+			case Role::TextSubtle:
+			case Role::TextOnAccent:
+			case Role::TooltipLabel:
+			case Role::TooltipActionId:
+			case Role::TooltipUniqueId:
+			case Role::TooltipDoorId:
+			case Role::TooltipDepotId:
+			case Role::TooltipTextValue:
+			case Role::TooltipTeleport:
+			case Role::TooltipWaypoint:
+			case Role::TooltipBodyText:
+			case Role::TooltipCountText:
+				return true;
+			default:
+				return false;
+		}
+	};
+	const auto pairs_for = [&](bool text_first) {
+		std::vector<ThemeColourPair> pairs;
+		pairs.reserve(AllRoles().size());
+		for (const bool text_pass : { text_first, !text_first }) {
+			for (const Role role : AllRoles()) {
+				if (is_text_role(role) == text_pass) {
+					pairs.push_back({ ToRgb(was_dark ? GetDark(role) : GetLight(role)), ToRgb(now_dark ? GetDark(role) : GetLight(role)) });
+				}
+			}
+		}
+		return pairs;
+	};
+	const ThemeRecolorMap background_map = BuildThemeRecolorMap(pairs_for(false));
+	const ThemeRecolorMap text_map = BuildThemeRecolorMap(pairs_for(true));
 
 	// Every top-level window: the main frame, floating panes, modeless and modal dialogs.
 	for (wxWindow* top : wxTopLevelWindows) {
-		RecolorTree(top, map);
+		RecolorTree(top, background_map, text_map);
 	}
 	for (wxWindow* top : wxTopLevelWindows) {
 		NotifyTree(top);

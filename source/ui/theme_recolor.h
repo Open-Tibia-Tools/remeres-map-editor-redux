@@ -19,10 +19,9 @@ struct ThemeColourPair {
 
 class ThemeRecolorMap {
 public:
-	// The new colour for a colour of the old theme, or nothing: the colour was no role's colour,
-	// or it was shared by roles that now differ (ambiguous; left as it is).
+	// The new colour for a colour of the old theme, or nothing when it was no role's colour.
 	[[nodiscard]] std::optional<ThemeRgb> Map(ThemeRgb colour) const;
-	// Old colours shared by roles whose new colours differ.
+	// Old colours shared by roles whose new colours differ; each maps to its first role's colour.
 	[[nodiscard]] std::span<const ThemeRgb> Ambiguous() const {
 		return ambiguous_;
 	}
@@ -45,8 +44,11 @@ private:
 enum class ThemeSwitchOutcome { Applied, Unchanged, RestartRequired };
 [[nodiscard]] ThemeSwitchOutcome DecideThemeSwitch(bool can_switch_live, bool was_dark, bool now_dark) noexcept;
 
-// One entry per distinct old colour. A pair whose colour does not change is kept (mapping to
-// itself is harmless); an old colour two roles map to different new colours is ambiguous.
+// One entry per distinct old colour, in `pairs` order: the first pair for an old colour wins.
+// Callers list the roles a window most likely uses first (backgrounds for background colours,
+// text roles for text colours), so a shared colour such as the light theme's white follows the
+// common role instead of staying light. A pair whose colour does not change is kept (mapping to
+// itself is harmless); later pairs that disagree are recorded as ambiguous.
 [[nodiscard]] ThemeRecolorMap BuildThemeRecolorMap(std::span<const ThemeColourPair> pairs);
 
 #endif
