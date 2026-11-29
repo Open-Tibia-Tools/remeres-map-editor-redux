@@ -15,8 +15,6 @@
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/tile_properties/tile_properties_width.h"
 
-#include <algorithm>
-
 namespace {
 	using TilePropertiesWidth::kLargeColumns;
 	using TilePropertiesWidth::kLargeSlotSize;

@@ -18,10 +18,16 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 
 	wxBoxSizer* main_sizer = new wxBoxSizer(wxVERTICAL);
 
-	// Long item names are cut with an ellipsis instead of widening the pane; the tooltip shows the full text.
-	item_info_label = new wxStaticText(this, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxST_NO_AUTORESIZE | wxST_ELLIPSIZE_END);
+	// Long item names wrap inside the pane instead of widening it; short ones stay on one line.
+	item_info_label = new wxStaticText(this, wxID_ANY, "");
 	item_info_label->SetFont(item_info_label->GetFont().Bold());
 	main_sizer->Add(item_info_label, wxSizerFlags().Expand().Border(wxALL, 5));
+	Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+		event.Skip();
+		if (event.GetSize().GetWidth() != wrapped_width) {
+			WrapItemInfo();
+		}
+	});
 
 	wxStaticBoxSizer* action_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Action");
 
@@ -64,6 +70,22 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 
 ItemPropertyPanel::~ItemPropertyPanel() { }
 
+void ItemPropertyPanel::WrapItemInfo() {
+	// The label's own width never counts toward the pane minimum: it wraps to whatever the pane gives.
+	item_info_label->SetMinSize(wxSize(0, -1));
+	item_info_label->SetLabelText(item_info_text);
+	wrapped_width = GetSize().GetWidth();
+	const int width = GetClientSize().GetWidth() - FromDIP(10);
+	if (width > 0) {
+		item_info_label->Wrap(width);
+	}
+	item_info_label->InvalidateBestSize();
+	// A wrapped line makes the label taller, so every container up to the pane has to lay out again.
+	for (wxWindow* window = this; window && !window->IsTopLevel(); window = window->GetParent()) {
+		window->Layout();
+	}
+}
+
 void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	current_item = item;
 	current_tile = tile;
@@ -71,11 +93,11 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 
 	if (item) {
 		if (item->getClientID() != 0 && item->getClientID() != item->getID()) {
-			item_info_label->SetLabelText(wxstr(std::format("SID: {}   CID: {} - {}", item->getID(), item->getClientID(), item->getName())));
+			item_info_text = wxstr(std::format("SID: {}   CID: {} - {}", item->getID(), item->getClientID(), item->getName()));
 		} else {
-			item_info_label->SetLabelText(wxstr(std::format("{} - {}", item->getID(), item->getName())));
+			item_info_text = wxstr(std::format("{} - {}", item->getID(), item->getName()));
 		}
-		item_info_label->SetToolTip(item_info_label->GetLabelText());
+		WrapItemInfo();
 		action_id_spin->SetValue(item->getActionID());
 		unique_id_spin->SetValue(item->getUniqueID());
 		action_id_spin->Enable(true);
@@ -150,8 +172,8 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 			text_ctrl->Enable(false);
 		}
 	} else {
-		item_info_label->SetLabelText("");
-		item_info_label->UnsetToolTip();
+		item_info_text.clear();
+		WrapItemInfo();
 		action_id_spin->SetValue(0);
 		unique_id_spin->SetValue(0);
 		action_id_spin->Enable(false);
