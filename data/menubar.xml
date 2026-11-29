@@ -52,6 +52,7 @@
 			<item name="Reload Data Files" hotkey="F5" action="RELOAD_DATA" help="Reloads all data files."/>
 		</menu>
 		<item name="Missing Items Report..." action="MISSING_ITEMS_REPORT" help="View missing item definitions between data files."/>
+		<item name="Brush Creator..." action="BRUSH_CREATOR" help="Build borders and ground brushes from items no brush uses yet."/>
 		<separator/>
 		<menu name="Recent Files" special="RECENT_FILES"/>
 		<item name="Preferences..." action="PREFERENCES" help="Configure the map editor."/>

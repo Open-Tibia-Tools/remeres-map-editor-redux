@@ -183,6 +183,7 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 
 	MAKE_ACTION_ICON(DEBUG_VIEW_DAT, wxITEM_NORMAL, ICON_BUG, OnDebugViewDat);
 	MAKE_ACTION_ICON(MISSING_ITEMS_REPORT, wxITEM_NORMAL, ICON_LIST, OnMissingItemsReport);
+	MAKE_ACTION_ICON(BRUSH_CREATOR, wxITEM_NORMAL, ICON_PAINTBRUSH, OnBrushCreator);
 	MAKE_ACTION_ICON(EXTENSIONS, wxITEM_NORMAL, ICON_PUZZLE_PIECE, OnListExtensions);
 	MAKE_ACTION_ICON(GOTO_WEBSITE, wxITEM_NORMAL, ICON_GLOBE, OnGotoWebsite);
 	MAKE_ACTION_ICON(ABOUT, wxITEM_NORMAL, ICON_INFO, OnAbout);
@@ -317,6 +318,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 
 	mb->EnableItem(DEBUG_VIEW_DAT, loaded);
 	mb->EnableItem(MISSING_ITEMS_REPORT, loaded);
+	mb->EnableItem(BRUSH_CREATOR, loaded);
 
 	mb->EnableItem(SCRIPTS_MANAGER, loaded);
 	mb->EnableItem(SCRIPTS_OPEN_FOLDER, loaded);

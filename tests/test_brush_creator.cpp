@@ -1,0 +1,179 @@
+#include "brushes/creator/brush_creator_model.h"
+#include "io/brush_creator_xml.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace BrushCreator;
+
+namespace {
+
+	std::string Xml(const pugi::xml_node& node) {
+		std::ostringstream out;
+		node.print(out, "", pugi::format_raw);
+		return out.str();
+	}
+
+} // namespace
+
+TEST_CASE("candidate pools keep items no brush or border uses", "[brush_creator]") {
+	ItemFacts border_piece { .id = 100, .border_like = true };
+	REQUIRE(InPool(Pool::UnregisteredBorders, border_piece));
+	REQUIRE_FALSE(InPool(Pool::UnassignedGrounds, border_piece));
+
+	ItemFacts registered = border_piece;
+	registered.registered_border = true;
+	REQUIRE_FALSE(InPool(Pool::UnregisteredBorders, registered));
+
+	ItemFacts in_doodad = border_piece;
+	in_doodad.in_doodad_brush = true;
+	REQUIRE_FALSE(InPool(Pool::UnregisteredBorders, in_doodad));
+
+	ItemFacts ground { .id = 200, .ground = true };
+	REQUIRE(InPool(Pool::UnassignedGrounds, ground));
+	REQUIRE_FALSE(InPool(Pool::UnregisteredBorders, ground));
+	ground.in_brush = true;
+	REQUIRE_FALSE(InPool(Pool::UnassignedGrounds, ground));
+
+	REQUIRE(AllPools().size() == 2);
+	REQUIRE(Label(Pool::UnassignedGrounds) == "Unassigned grounds");
+}
+
+TEST_CASE("candidates are grouped in runs of consecutive ids", "[brush_creator]") {
+	const auto groups = GroupConsecutive({ 12, 10, 11, 20, 11, 22, 21, 40 });
+	REQUIRE(groups == std::vector<std::vector<uint16_t>> { { 10, 11, 12 }, { 20, 21, 22 }, { 40 } });
+	REQUIRE(GroupConsecutive({}).empty());
+}
+
+TEST_CASE("a border draft takes a run in the editor's edge order", "[brush_creator]") {
+	std::vector<uint16_t> run;
+	for (uint16_t id = 4542; id < 4556; ++id) {
+		run.push_back(id);
+	}
+	const BorderDraft border = SuggestBorder(run);
+	REQUIRE(border.at(Edge::N) == 4542);
+	REQUIRE(border.at(Edge::W) == 4545);
+	REQUIRE(border.at(Edge::CSE) == 4549);
+	REQUIRE(border.at(Edge::DSE) == 4553); // ids past the 12th are left out
+
+	const BorderDraft partial = SuggestBorder(std::vector<uint16_t> { 7, 8 });
+	REQUIRE(partial.at(Edge::E) == 8);
+	REQUIRE(partial.at(Edge::S) == 0);
+	REQUIRE_FALSE(partial.empty());
+	REQUIRE(BorderDraft {}.empty());
+
+	REQUIRE(EdgeKey(Edge::DNW) == "dnw");
+	REQUIRE(EdgeLabel(Edge::CNE) == "Corner north-east");
+	REQUIRE(AllEdges().size() == EdgeCount);
+}
+
+TEST_CASE("ground variants weigh the first item most", "[brush_creator]") {
+	const auto variants = SuggestVariants(std::vector<uint16_t> { 300, 301, 302 });
+	REQUIRE(variants.size() == 3);
+	REQUIRE(variants[0].chance > variants[1].chance);
+	REQUIRE(variants[1].chance == variants[2].chance);
+	REQUIRE(variants[2].id == 302);
+}
+
+TEST_CASE("an export is checked before anything is written", "[brush_creator]") {
+	const std::vector<std::string> names { "Grass", "sand" };
+	const std::vector<uint32_t> borders { 1, 7, 3 };
+	REQUIRE(NextBorderId(borders) == 8);
+	REQUIRE(NextBorderId({}) == 1);
+
+	ExportInput input;
+	input.existing_brush_names = names;
+	input.existing_border_ids = borders;
+	REQUIRE(Validate(input).size() == 1); // nothing chosen
+
+	input.export_border = true;
+	REQUIRE(Validate(input) == std::vector<std::string> { "The border has no edges: assign at least one item." });
+	input.border.set(Edge::N, 100);
+	REQUIRE(Validate(input).empty());
+
+	input.export_ground = true;
+	input.ground.name = "  grass ";
+	input.ground.variants = { { 300, 0 }, { 300, -1 } };
+	input.ground.z_order = -5;
+	const auto problems = Validate(input);
+	REQUIRE(problems == std::vector<std::string> {
+		"A brush named \"grass\" already exists.",
+		"Item 300 is listed twice in the ground brush.",
+		"Item 300 has a negative chance.",
+		"At least one ground item needs a chance above 0.",
+		"The z-order cannot be negative.",
+	});
+
+	input.ground.name = "new grass";
+	input.ground.variants = { { 300, 2500 }, { 301, 25 } };
+	input.ground.z_order = 3000;
+	input.ground.use_border = true;
+	REQUIRE(Validate(input).empty());
+
+	input.export_border = false;
+	REQUIRE(Validate(input) == std::vector<std::string> { "\"Use the border\" needs the border to be exported together with the ground." });
+
+	input.export_border = true;
+	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 1072, .chance = 25, .is_ground = false } };
+	REQUIRE(Validate(input) == std::vector<std::string> { "Item 1072 is not a ground item." });
+
+	input.export_border = false;
+	input.ground.use_border = false;
+	input.ground.name = " ";
+	input.ground.variants.clear();
+	REQUIRE(Validate(input) == std::vector<std::string> { "The ground brush needs a name.", "The ground brush has no items: add at least one." });
+}
+
+TEST_CASE("the export writes the editor's own border and ground XML", "[brush_creator]") {
+	pugi::xml_document doc;
+	pugi::xml_node materials = doc.append_child("materials");
+
+	BorderDraft border;
+	border.set(Edge::N, 4542);
+	border.set(Edge::CNW, 4546);
+	BrushCreatorXml::AppendBorder(materials, 9, border, "new grass");
+
+	GroundDraft ground { .name = "new grass", .variants = { { 300, 2500 }, { 301, 25 } }, .z_order = 3000 };
+	BrushCreatorXml::AppendGroundBrush(materials, ground, 9u);
+	BrushCreatorXml::AppendGroundBrush(materials, ground, std::nullopt);
+
+	REQUIRE(Xml(materials) ==
+		"<materials><!-- new grass -->"
+		"<border id=\"9\"><borderitem edge=\"n\" item=\"4542\" /><borderitem edge=\"cnw\" item=\"4546\" /></border>"
+		"<brush name=\"new grass\" type=\"ground\" server_lookid=\"300\" z-order=\"3000\">"
+		"<item id=\"300\" chance=\"2500\" /><item id=\"301\" chance=\"25\" /><border align=\"outer\" id=\"9\" /></brush>"
+		"<brush name=\"new grass\" type=\"ground\" server_lookid=\"300\" z-order=\"3000\">"
+		"<item id=\"300\" chance=\"2500\" /><item id=\"301\" chance=\"25\" /></brush>"
+		"</materials>");
+}
+
+TEST_CASE("new entries go next to the files a materials.xml section loads", "[brush_creator]") {
+	pugi::xml_document doc;
+	REQUIRE(doc.load(
+		"<materials>"
+		"<borders><include folder=\"borders\" /></borders>"
+		"<brushes><include file=\"data/brushes.xml\" /><include file=\"more.xml\" /></brushes>"
+		"</materials>"
+	));
+	pugi::xml_node materials = doc.child("materials");
+
+	using Kind = BrushCreatorXml::SectionTarget::Kind;
+	const auto borders = BrushCreatorXml::ResolveSectionTarget(materials, "borders");
+	REQUIRE(borders.kind == Kind::Folder);
+	REQUIRE(borders.relative_dir == "borders/");
+
+	const auto brushes = BrushCreatorXml::ResolveSectionTarget(materials, "brushes");
+	REQUIRE(brushes.kind == Kind::File);
+	REQUIRE(brushes.relative_dir == "data/");
+
+	REQUIRE(BrushCreatorXml::ResolveSectionTarget(materials, "tilesets").kind == Kind::None);
+
+	// A file-only section gets one include for the creator file, once.
+	REQUIRE(BrushCreatorXml::EnsureCreatorInclude(materials, "brushes", brushes.relative_dir));
+	REQUIRE_FALSE(BrushCreatorXml::EnsureCreatorInclude(materials, "brushes", brushes.relative_dir));
+	REQUIRE(Xml(materials.child("brushes")) ==
+		"<brushes><include file=\"data/brushes.xml\" /><include file=\"more.xml\" /><include file=\"data/brush_creator.xml\" /></brushes>");
+}

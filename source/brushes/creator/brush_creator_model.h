@@ -1,0 +1,118 @@
+//////////////////////////////////////////////////////////////////////
+// This file is part of Remere's Map Editor
+//////////////////////////////////////////////////////////////////////
+
+#ifndef RME_BRUSHES_CREATOR_BRUSH_CREATOR_MODEL_H_
+#define RME_BRUSHES_CREATOR_BRUSH_CREATOR_MODEL_H_
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Brush Creator (issue #1150, part 2): the decisions behind the authoring window, without item data,
+// wx or files. Candidate pools find items no brush or border uses yet; a border draft holds the 12
+// edges of an autoborder and a ground draft the variants of a ground brush.
+namespace BrushCreator {
+
+	// What an item is, read from its definition and editor data.
+	struct ItemFacts {
+		uint16_t id = 0;
+		bool ground = false;
+		// Drawn on the ground like a border (client "ground border" flag: always on bottom, order 1).
+		bool border_like = false;
+		bool registered_border = false; // part of a loaded <border>
+		bool in_brush = false; // owned by a ground, wall, table, carpet or door brush
+		bool in_doodad_brush = false;
+	};
+
+	enum class Pool : uint8_t {
+		UnregisteredBorders, // border-like items no <border> uses
+		UnassignedGrounds, // grounds no ground brush uses
+	};
+
+	[[nodiscard]] std::span<const Pool> AllPools() noexcept;
+	[[nodiscard]] std::string_view Label(Pool pool) noexcept;
+	[[nodiscard]] bool InPool(Pool pool, const ItemFacts& facts) noexcept;
+
+	// Runs of consecutive ids: border sets and ground variants are usually added to a client together,
+	// so a run is a good first guess for one border or one ground. Input in any order; groups ascending.
+	[[nodiscard]] std::vector<std::vector<uint16_t>> GroupConsecutive(std::vector<uint16_t> ids);
+
+	// The 12 autoborder edges, in the order the editor's own data lists them (grass border).
+	enum class Edge : uint8_t {
+		N,
+		E,
+		S,
+		W,
+		CNW,
+		CNE,
+		CSW,
+		CSE,
+		DNW,
+		DNE,
+		DSW,
+		DSE,
+	};
+	inline constexpr size_t EdgeCount = 12;
+
+	[[nodiscard]] std::span<const Edge> AllEdges() noexcept;
+	// XML value of <borderitem edge="...">.
+	[[nodiscard]] std::string_view EdgeKey(Edge edge) noexcept;
+	// Short description for the UI ("North", "Corner north-west", "Diagonal north-west").
+	[[nodiscard]] std::string_view EdgeLabel(Edge edge) noexcept;
+
+	struct BorderDraft {
+		std::array<uint16_t, EdgeCount> edges {}; // 0 = empty
+
+		[[nodiscard]] uint16_t at(Edge edge) const noexcept {
+			return edges[static_cast<size_t>(edge)];
+		}
+		void set(Edge edge, uint16_t id) noexcept {
+			edges[static_cast<size_t>(edge)] = id;
+		}
+		[[nodiscard]] bool empty() const noexcept;
+	};
+
+	// Fills the edges with the first 12 ids of `group` in edge order; a shorter group fills what it can.
+	[[nodiscard]] BorderDraft SuggestBorder(std::span<const uint16_t> group);
+
+	struct GroundVariant {
+		uint16_t id = 0;
+		int chance = 0;
+		bool is_ground = true; // the loader rejects a ground brush item that is not a ground
+	};
+
+	struct GroundDraft {
+		std::string name;
+		std::vector<GroundVariant> variants;
+		int z_order = 0;
+		bool use_border = false; // the border draft becomes the brush's outer border
+	};
+
+	// The first id gets the main chance and the rest a small one, as in the editor's own grounds.
+	// `is_ground` stays true: the caller marks the items that are not grounds.
+	[[nodiscard]] std::vector<GroundVariant> SuggestVariants(std::span<const uint16_t> group);
+
+	struct ExportInput {
+		BorderDraft border;
+		GroundDraft ground;
+		bool export_border = false;
+		bool export_ground = false;
+		// Names of brushes already loaded (case-insensitive check), ids of loaded borders.
+		std::span<const std::string> existing_brush_names;
+		std::span<const uint32_t> existing_border_ids;
+	};
+
+	// Problems that block the export, in the order the window shows them; empty when it can go ahead.
+	[[nodiscard]] std::vector<std::string> Validate(const ExportInput& input);
+
+	// The lowest id above every existing border (1 when there are none).
+	[[nodiscard]] uint32_t NextBorderId(std::span<const uint32_t> existing_border_ids) noexcept;
+
+} // namespace BrushCreator
+
+#endif
