@@ -67,7 +67,14 @@ TEST_CASE("missing creature type, missing tile and blocking tiles are rejected",
 
 TEST_CASE("every rejection has a status text and Allowed has none", "[creature_placement]") {
 	REQUIRE(std::string_view(Describe(Result::Allowed)).empty());
-	for (const Result result : { Result::NoCreatureType, Result::NoTile, Result::TileBlocking, Result::NoSpawn, Result::MonsterInProtectionZone }) {
+	constexpr Result rejections[] = {
+		Result::NoCreatureType,
+		Result::NoTile,
+		Result::TileBlocking,
+		Result::NoSpawn,
+		Result::MonsterInProtectionZone,
+	};
+	for (const Result result : rejections) {
 		REQUIRE_FALSE(std::string_view(Describe(result)).empty());
 	}
 }

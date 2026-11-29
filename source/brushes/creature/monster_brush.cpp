@@ -6,7 +6,6 @@
 
 #include "brushes/creature/monster_brush.h"
 #include "ui/gui.h"
-#include "app/settings.h"
 #include "map/tile.h"
 #include "game/creature.h"
 #include "map/basemap.h"
