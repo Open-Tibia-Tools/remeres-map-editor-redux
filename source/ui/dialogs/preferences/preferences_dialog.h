@@ -56,7 +56,8 @@ namespace rme::ui::dialogs {
         wxWindow* CreateInterfaceTab(wxWindow* parent);
         wxWindow* CreateCompatibilityTab(wxWindow* parent);
 
-        RgbaRowControls CreateRgbaRow(rme::ui::controls::SectionBox* section, const wxString& label);
+        RgbaRowControls
+        CreateRgbaRow(rme::ui::controls::SectionBox* section, const wxString& label, const wxString& tooltip = wxEmptyString);
         void ApplyRgbaToRow(RgbaRowControls& row, const rme::app::preferences::RgbaBlendDefault& val);
         rme::app::preferences::RgbaBlendDefault ReadRgbaFromRow(const RgbaRowControls& row) const;
 
@@ -85,14 +86,10 @@ namespace rme::ui::dialogs {
         wxCheckBox* m_useUpdaterChk = nullptr;
         wxCheckBox* m_onlyOneInstanceChk = nullptr;
         wxCheckBox* m_alwaysMakeBackupChk = nullptr;
-        wxCheckBox* m_enableTilesetEditChk = nullptr;
         wxCheckBox* m_showLoadWarningsChk = nullptr;
         wxCheckBox* m_showMissingItemsWarnChk = nullptr;
         wxSpinCtrl* m_undoSizeSpin = nullptr;
         wxSpinCtrl* m_undoMemSizeSpin = nullptr;
-        wxSpinCtrl* m_workerThreadsSpin = nullptr;
-        wxSpinCtrl* m_replaceSizeSpin = nullptr;
-        wxSpinCtrl* m_searchLimitSpin = nullptr;
         wxSpinCtrl* m_minimapDelaySpin = nullptr;
         wxChoice* m_copyPosFormatChoice = nullptr;
         wxStaticText* m_copyPosPreviewLbl = nullptr;
@@ -111,7 +108,6 @@ namespace rme::ui::dialogs {
         wxCheckBox* m_borderizeDragChk = nullptr;
         wxCheckBox* m_borderizePasteChk = nullptr;
         wxSpinCtrl* m_borderizeDragThreshSpin = nullptr;
-        wxSpinCtrl* m_borderizePasteThreshSpin = nullptr;
 
         // Tab 3: Graphics
         wxChoice* m_floorVisModeChoice = nullptr;
@@ -120,11 +116,9 @@ namespace rme::ui::dialogs {
         wxChoice* m_vsyncChoice = nullptr;
         wxCheckBox* m_antiAliasingChk = nullptr;
         wxCheckBox* m_hideItemsZoomedChk = nullptr;
-        wxCheckBox* m_useMemcachedSpritesChk = nullptr;
         wxCheckBox* m_showFpsChk = nullptr;
         wxChoice* m_hardwareProfileChoice = nullptr;
         wxStaticText* m_hardwareSpecsLbl = nullptr;
-        wxCheckBox* m_iconShadowChk = nullptr;
         wxCheckBox* m_cursorOutlineChk = nullptr;
         wxChoice* m_iconBgChoice = nullptr;
 
@@ -145,7 +139,7 @@ namespace rme::ui::dialogs {
         wxStaticText* m_zoomSpeedLbl = nullptr;
         wxChoice* m_paletteStyleChoice = nullptr;
         wxChoice* m_themeChoice = nullptr;
-        std::array<wxCheckBox*, 8> m_iconDensityChks {};
+        wxCheckBox* m_largeContainerIconsChk = nullptr;
         mutable std::string m_initialPaletteStyle = "32x32 px";
         mutable int m_initialPaletteSelection = 0;
         rme::app::preferences::PreferenceDraft m_persistedBaseline;
@@ -153,7 +147,6 @@ namespace rme::ui::dialogs {
         // Tab 5: Compatibility
         wxChoice* m_waypointStorageChoice = nullptr;
         wxStaticText* m_compatNoticeLbl = nullptr;
-        wxCheckBox* m_useOtbm4AllChk = nullptr;
         wxCheckBox* m_saveOtbMagicChk = nullptr;
     };
 

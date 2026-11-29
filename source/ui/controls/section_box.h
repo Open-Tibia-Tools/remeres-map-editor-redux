@@ -13,14 +13,19 @@ namespace rme::ui::controls {
     /// Standard native wxStaticBoxSizer section with 2-column aligned form rows and full-width rows.
     class SectionBox {
     public:
-        SectionBox(wxWindow* parent, const wxString& title, int labelWidthDip = 140);
+        enum class LabelAlign {
+            Right,
+            Left,
+        };
+
+        SectionBox(wxWindow* parent, const wxString& title, int labelWidthDip = 140, LabelAlign labelAlign = LabelAlign::Right);
         ~SectionBox() = default;
 
         SectionBox(const SectionBox&) = delete;
         SectionBox& operator=(const SectionBox&) = delete;
 
-        void AddFormRow(const wxString& label, wxWindow* control, bool expandControl = true);
-        void AddFormSizerRow(const wxString& label, wxSizer* sizer, bool expandSizer = true);
+        void AddFormRow(const wxString& label, wxWindow* control, bool expandControl = true, const wxString& tooltip = wxEmptyString);
+        void AddFormSizerRow(const wxString& label, wxSizer* sizer, bool expandSizer = true, const wxString& tooltip = wxEmptyString);
         void AddFullRow(wxWindow* control, int bottomBorderDip = 3);
         void AddFullSizerRow(wxSizer* sizer, int bottomBorderDip = 3);
 
@@ -49,6 +54,7 @@ namespace rme::ui::controls {
         };
 
         int m_labelWidthPx = 0;
+        LabelAlign m_labelAlign = LabelAlign::Right;
         wxWeakRef<wxStaticBox> m_box;
         wxStaticBoxSizer* m_boxSizer = nullptr;
         wxBoxSizer* m_contentSizer = nullptr;

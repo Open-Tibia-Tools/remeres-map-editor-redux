@@ -36,6 +36,9 @@ namespace rme::ui::controls {
 
         void RefreshTheme();
 
+    protected:
+        void DoSetToolTip(wxToolTip* tip) override;
+
     private:
         void OnBrowse(wxCommandEvent& event);
         void EmitChanged();

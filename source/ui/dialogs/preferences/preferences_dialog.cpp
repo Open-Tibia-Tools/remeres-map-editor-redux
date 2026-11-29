@@ -20,6 +20,7 @@
 #include "map/position_format.h"
 #include "rendering/core/floor_visibility_mode.h"
 #include "rendering/core/hardware_profile.h"
+#include "ui/controls/choice_wheel_guard.h"
 #include "ui/controls/color_swatch_button.h"
 #include "ui/controls/path_picker_row.h"
 #include "ui/controls/section_box.h"
@@ -40,6 +41,7 @@ namespace rme::ui::dialogs {
 
         struct OverlayKeyTuple {
             const char* label;
+            const char* tip;
             Config::Key r;
             Config::Key g;
             Config::Key b;
@@ -49,41 +51,32 @@ namespace rme::ui::dialogs {
         };
 
         constexpr std::array<OverlayKeyTuple, 9> kOverlayMappings {{
-            {"Zone Border:", Config::ZONE_BORDER_COLOR_R, Config::ZONE_BORDER_COLOR_G, Config::ZONE_BORDER_COLOR_B,
-             Config::ZONE_BORDER_COLOR_A, Config::ZONE_BORDER_BLEND_MODE, &OverlayDefaultsTable::zoneBorder},
-            {"Protection Zone:", Config::ZONE_PZ_COLOR_R, Config::ZONE_PZ_COLOR_G, Config::ZONE_PZ_COLOR_B, Config::ZONE_PZ_COLOR_A,
-             Config::ZONE_PZ_BLEND_MODE, &OverlayDefaultsTable::zonePz},
-            {"Non-PvP Zone:", Config::ZONE_NOPVP_COLOR_R, Config::ZONE_NOPVP_COLOR_G, Config::ZONE_NOPVP_COLOR_B,
-             Config::ZONE_NOPVP_COLOR_A, Config::ZONE_NOPVP_BLEND_MODE, &OverlayDefaultsTable::zoneNoPvp},
-            {"No-Logout Zone:", Config::ZONE_NOLOGOUT_COLOR_R, Config::ZONE_NOLOGOUT_COLOR_G, Config::ZONE_NOLOGOUT_COLOR_B,
-             Config::ZONE_NOLOGOUT_COLOR_A, Config::ZONE_NOLOGOUT_BLEND_MODE, &OverlayDefaultsTable::zoneNoLogout},
-            {"PvP Zone:", Config::ZONE_PVP_COLOR_R, Config::ZONE_PVP_COLOR_G, Config::ZONE_PVP_COLOR_B, Config::ZONE_PVP_COLOR_A,
-             Config::ZONE_PVP_BLEND_MODE, &OverlayDefaultsTable::zonePvp},
-            {"Blocking / Pathing:", Config::ZONE_BLOCKING_COLOR_R, Config::ZONE_BLOCKING_COLOR_G, Config::ZONE_BLOCKING_COLOR_B,
-             Config::ZONE_BLOCKING_COLOR_A, Config::ZONE_BLOCKING_BLEND_MODE, &OverlayDefaultsTable::zoneBlocking},
-            {"Spawn Radius:", Config::ZONE_SPAWN_COLOR_R, Config::ZONE_SPAWN_COLOR_G, Config::ZONE_SPAWN_COLOR_B,
-             Config::ZONE_SPAWN_COLOR_A, Config::ZONE_SPAWN_BLEND_MODE, &OverlayDefaultsTable::zoneSpawn},
-            {"Selected House:", Config::HOUSE_ACTIVE_COLOR_R, Config::HOUSE_ACTIVE_COLOR_G, Config::HOUSE_ACTIVE_COLOR_B,
-             Config::HOUSE_ACTIVE_COLOR_A, Config::HOUSE_ACTIVE_BLEND_MODE, &OverlayDefaultsTable::houseActive},
-            {"Other Houses:", Config::HOUSE_INACTIVE_COLOR_R, Config::HOUSE_INACTIVE_COLOR_G, Config::HOUSE_INACTIVE_COLOR_B,
-             Config::HOUSE_INACTIVE_COLOR_A, Config::HOUSE_INACTIVE_BLEND_MODE, &OverlayDefaultsTable::houseInactive},
-        }};
-
-        struct IconDensityEntry {
-            const char* label;
-            Config::Key key;
-            bool PreferenceDraft::* member;
-        };
-
-        constexpr std::array<IconDensityEntry, 8> kIconDensityMappings {{
-            {"Large terrain tool and size icons", Config::USE_LARGE_TERRAIN_TOOLBAR, &PreferenceDraft::largeTerrainToolbar},
-            {"Large collections tool and size icons", Config::USE_LARGE_COLLECTION_TOOLBAR, &PreferenceDraft::largeCollectionToolbar},
-            {"Large doodad palette icons", Config::USE_LARGE_DOODAD_SIZEBAR, &PreferenceDraft::largeDoodadSizebar},
-            {"Large item palette icons", Config::USE_LARGE_ITEM_SIZEBAR, &PreferenceDraft::largeItemSizebar},
-            {"Large house palette icons", Config::USE_LARGE_HOUSE_SIZEBAR, &PreferenceDraft::largeHouseSizebar},
-            {"Large RAW palette icons", Config::USE_LARGE_RAW_SIZEBAR, &PreferenceDraft::largeRawSizebar},
-            {"Large container view icons", Config::USE_LARGE_CONTAINER_ICONS, &PreferenceDraft::largeContainerIcons},
-            {"Large item picker icons", Config::USE_LARGE_CHOOSE_ITEM_ICONS, &PreferenceDraft::largeChooseItemIcons},
+            {"Zone Border:",
+             "Color, opacity, and blend mode of the 2px outer perimeter drawn around zones, blocking tiles, spawns, and houses.",
+             Config::ZONE_BORDER_COLOR_R, Config::ZONE_BORDER_COLOR_G, Config::ZONE_BORDER_COLOR_B, Config::ZONE_BORDER_COLOR_A,
+             Config::ZONE_BORDER_BLEND_MODE, &OverlayDefaultsTable::zoneBorder},
+            {"Protection Zone:", "Overlay tint and blend mode for Protection Zone (PZ) tiles where combat is disabled.",
+             Config::ZONE_PZ_COLOR_R, Config::ZONE_PZ_COLOR_G, Config::ZONE_PZ_COLOR_B, Config::ZONE_PZ_COLOR_A, Config::ZONE_PZ_BLEND_MODE,
+             &OverlayDefaultsTable::zonePz},
+            {"Non-PvP Zone:", "Overlay tint and blend mode for Non-PvP tiles.", Config::ZONE_NOPVP_COLOR_R, Config::ZONE_NOPVP_COLOR_G,
+             Config::ZONE_NOPVP_COLOR_B, Config::ZONE_NOPVP_COLOR_A, Config::ZONE_NOPVP_BLEND_MODE, &OverlayDefaultsTable::zoneNoPvp},
+            {"No-Logout Zone:", "Overlay tint and blend mode for No-Logout zone tiles.", Config::ZONE_NOLOGOUT_COLOR_R,
+             Config::ZONE_NOLOGOUT_COLOR_G, Config::ZONE_NOLOGOUT_COLOR_B, Config::ZONE_NOLOGOUT_COLOR_A, Config::ZONE_NOLOGOUT_BLEND_MODE,
+             &OverlayDefaultsTable::zoneNoLogout},
+            {"PvP Zone:", "Overlay tint and blend mode for PvP arena zone tiles.", Config::ZONE_PVP_COLOR_R, Config::ZONE_PVP_COLOR_G,
+             Config::ZONE_PVP_COLOR_B, Config::ZONE_PVP_COLOR_A, Config::ZONE_PVP_BLEND_MODE, &OverlayDefaultsTable::zonePvp},
+            {"Blocking / Pathing:", "Overlay tint and blend mode highlighting unwalkable / path-blocking tiles.",
+             Config::ZONE_BLOCKING_COLOR_R, Config::ZONE_BLOCKING_COLOR_G, Config::ZONE_BLOCKING_COLOR_B, Config::ZONE_BLOCKING_COLOR_A,
+             Config::ZONE_BLOCKING_BLEND_MODE, &OverlayDefaultsTable::zoneBlocking},
+            {"Spawn Radius:", "Overlay tint and blend mode highlighting monster and NPC spawn areas.", Config::ZONE_SPAWN_COLOR_R,
+             Config::ZONE_SPAWN_COLOR_G, Config::ZONE_SPAWN_COLOR_B, Config::ZONE_SPAWN_COLOR_A, Config::ZONE_SPAWN_BLEND_MODE,
+             &OverlayDefaultsTable::zoneSpawn},
+            {"Selected House:", "Overlay tint and blend mode highlighting tiles assigned to the currently selected house.",
+             Config::HOUSE_ACTIVE_COLOR_R, Config::HOUSE_ACTIVE_COLOR_G, Config::HOUSE_ACTIVE_COLOR_B, Config::HOUSE_ACTIVE_COLOR_A,
+             Config::HOUSE_ACTIVE_BLEND_MODE, &OverlayDefaultsTable::houseActive},
+            {"Other Houses:", "Overlay tint and blend mode highlighting tiles belonging to all other houses.",
+             Config::HOUSE_INACTIVE_COLOR_R, Config::HOUSE_INACTIVE_COLOR_G, Config::HOUSE_INACTIVE_COLOR_B, Config::HOUSE_INACTIVE_COLOR_A,
+             Config::HOUSE_INACTIVE_BLEND_MODE, &OverlayDefaultsTable::houseInactive},
         }};
 
         RgbaBlendDefault ReadRgbaFromSettings(Config::Key r, Config::Key g, Config::Key b, Config::Key a, Config::Key mode)
@@ -113,14 +106,10 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::USE_UPDATER, draft.useUpdater);
             g_settings.setInteger(Config::ONLY_ONE_INSTANCE, draft.onlyOneInstance);
             g_settings.setInteger(Config::ALWAYS_MAKE_BACKUP, draft.alwaysMakeBackup);
-            g_settings.setInteger(Config::SHOW_TILESET_EDITOR, draft.showTilesetEditor);
             g_settings.setInteger(Config::SHOW_LOAD_WARNINGS_DIALOG, draft.showLoadWarningsDialog);
             g_settings.setInteger(Config::SHOW_MISSING_ITEMS_WARNING, draft.showMissingItemsWarning);
             g_settings.setInteger(Config::UNDO_SIZE, draft.undoSize);
             g_settings.setInteger(Config::UNDO_MEM_SIZE, draft.undoMemSize);
-            g_settings.setInteger(Config::WORKER_THREADS, draft.workerThreads);
-            g_settings.setInteger(Config::REPLACE_SIZE, draft.replaceSize);
-            g_settings.setInteger(Config::SEARCH_RESULTS_LIMIT, draft.searchResultsLimit);
             g_settings.setInteger(Config::MINIMAP_UPDATE_DELAY, draft.minimapUpdateDelay);
             g_settings.setInteger(Config::COPY_POSITION_FORMAT, draft.copyPositionFormat);
 
@@ -140,16 +129,13 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::BORDERIZE_DRAG, draft.borderizeDrag);
             g_settings.setInteger(Config::BORDERIZE_PASTE, draft.borderizePaste);
             g_settings.setInteger(Config::BORDERIZE_DRAG_THRESHOLD, draft.borderizeDragThreshold);
-            g_settings.setInteger(Config::BORDERIZE_PASTE_THRESHOLD, draft.borderizePasteThreshold);
 
             // Graphics
             g_settings.setInteger(Config::VSYNC_MODE, draft.vsyncMode);
             g_settings.setInteger(Config::ANTI_ALIASING, draft.antiAliasing);
             g_settings.setInteger(Config::HIDE_ITEMS_WHEN_ZOOMED, draft.hideItemsWhenZoomed);
-            g_settings.setInteger(Config::USE_MEMCACHED_SPRITES_TO_SAVE, draft.useMemcachedSprites);
             g_settings.setInteger(Config::SHOW_FPS_COUNTER, draft.showFpsCounter);
             g_settings.setInteger(Config::HARDWARE_PROFILE_MODE, draft.hardwareProfileMode);
-            g_settings.setInteger(Config::USE_GUI_SELECTION_SHADOW, draft.useGuiSelectionShadow);
             g_settings.setInteger(Config::ICON_BACKGROUND, draft.iconBackground);
 
             g_settings.setInteger(Config::CURSOR_SHOW_OUTLINE, draft.overlays.cursorShowOutline);
@@ -169,13 +155,10 @@ namespace rme::ui::dialogs {
             g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, draft.paletteDynamicStyle);
             g_settings.setInteger(Config::PALETTE_TILE_SIZE, draft.paletteTileSize);
             g_settings.setInteger(Config::THEME, draft.theme);
-            for (const auto& m : kIconDensityMappings) {
-                g_settings.setInteger(m.key, draft.*(m.member));
-            }
+            g_settings.setInteger(Config::USE_LARGE_CONTAINER_ICONS, draft.largeContainerIcons);
 
             // Compatibility
             g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
-            g_settings.setInteger(Config::USE_OTBM_4_FOR_ALL_MAPS, draft.useOtbm4ForAllMaps);
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
         }
 
@@ -199,10 +182,11 @@ namespace rme::ui::dialogs {
             choice->SetMinSize(wxSize(-1, parent->FromDIP(28)));
             choice->SetBackgroundColour(Theme::Get(Theme::Role::Background));
             choice->SetForegroundColour(Theme::Get(Theme::Role::Text));
+            DisableMouseWheelOnDropdown(choice);
             return choice;
         }
 
-        wxSpinCtrl* MakeSpin(wxWindow* host, int minV, int maxV, int widthDip = 130)
+        wxSpinCtrl* MakeSpin(wxWindow* host, int minV, int maxV, int widthDip = 140)
         {
             auto* sp = new wxSpinCtrl(
                 host, wxID_ANY, wxEmptyString, wxDefaultPosition, host->FromDIP(wxSize(widthDip, 28)), wxSP_ARROW_KEYS, minV, maxV
@@ -226,7 +210,7 @@ namespace rme::ui::dialogs {
             return scroll;
         }
 
-        constexpr int kPrefLabelWidthDip = 160;
+        constexpr int kPrefLabelWidthDip = 175;
 
     } // namespace
 
@@ -238,7 +222,7 @@ namespace rme::ui::dialogs {
     {
         SetBackgroundColour(Theme::Get(Theme::Role::Surface));
         SetForegroundColour(Theme::Get(Theme::Role::Text));
-        SetMinSize(FromDIP(wxSize(760, 540)));
+        SetMinSize(FromDIP(wxSize(820, 560)));
 
         wxIcon icon;
         icon.CopyFromBitmap(IMAGE_MANAGER.GetBitmap(ICON_GEAR, FromDIP(wxSize(32, 32))));
@@ -282,12 +266,6 @@ namespace rme::ui::dialogs {
 
         footer->AddStretchSpacer();
 
-        m_cancelBtn = new wxButton(this, wxID_CANCEL, "Cancel");
-        m_cancelBtn->SetMinSize(wxSize(-1, FromDIP(30)));
-        m_cancelBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_XMARK, textCol));
-        ApplyThemeButtonStyle(m_cancelBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
-        footer->Add(m_cancelBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
-
         m_applyBtn = new wxButton(this, wxID_APPLY, "Apply");
         m_applyBtn->SetMinSize(wxSize(-1, FromDIP(30)));
         m_applyBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_SYNC, textCol));
@@ -298,9 +276,17 @@ namespace rme::ui::dialogs {
         m_saveBtn = new wxButton(this, wxID_OK, "Save Preferences");
         m_saveBtn->SetMinSize(wxSize(-1, FromDIP(30)));
         m_saveBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_CHECK, onAccentCol));
+        m_saveBtn->SetToolTip("Save all changes to config.toml and close Preferences.");
         m_saveBtn->SetDefault();
         ApplyThemeButtonStyle(m_saveBtn, Theme::Role::PrimaryButton, Theme::Role::TextOnAccent);
-        footer->Add(m_saveBtn, wxSizerFlags().CenterVertical());
+        footer->Add(m_saveBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
+
+        m_cancelBtn = new wxButton(this, wxID_CANCEL, "Cancel");
+        m_cancelBtn->SetMinSize(wxSize(-1, FromDIP(30)));
+        m_cancelBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_XMARK, textCol));
+        m_cancelBtn->SetToolTip("Discard unapplied changes made since opening this dialog.");
+        ApplyThemeButtonStyle(m_cancelBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
+        footer->Add(m_cancelBtn, wxSizerFlags().CenterVertical());
 
         root->Add(footer, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
         SetSizer(root);
@@ -339,36 +325,55 @@ namespace rme::ui::dialogs {
         auto* layout = new wxBoxSizer(wxVERTICAL);
 
         auto addSection = [&](const wxString& title) -> SectionBox* {
-            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip));
+            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
             return m_sections.back().get();
         };
 
         auto* startupSec = addSection("Startup");
-        m_welcomeDialogChk = AddCheckBoxRow(startupSec, "Show welcome dialog on startup");
-        m_useUpdaterChk = AddCheckBoxRow(startupSec, "Check for updates on startup");
-        m_onlyOneInstanceChk = AddCheckBoxRow(startupSec, "Open maps in the same instance");
+        m_welcomeDialogChk = AddCheckBoxRow(
+            startupSec, "Show welcome dialog on startup",
+            "Opens the Welcome screen with recent maps and quick actions when the editor launches."
+        );
+        m_useUpdaterChk = AddCheckBoxRow(
+            startupSec, "Check for updates on startup",
+            "Periodically checks online for newer Remere's Map Editor Redux releases when starting up."
+        );
+        m_onlyOneInstanceChk = AddCheckBoxRow(
+            startupSec, "Open maps in the same instance",
+            "Reuses the active editor window when opening .otbm files from Explorer instead of launching a second instance."
+        );
         layout->Add(startupSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* safetySec = addSection("Map Safety & Verification");
-        m_alwaysMakeBackupChk = AddCheckBoxRow(safetySec, "Always create timestamped map backups on save");
-        m_enableTilesetEditChk = AddCheckBoxRow(safetySec, "Enable tileset editing tools");
-        m_showLoadWarningsChk = AddCheckBoxRow(safetySec, "Show load warnings in a dialog (otherwise write load-warnings.log)");
-        m_showMissingItemsWarnChk = AddCheckBoxRow(safetySec, "Show missing items warning on map load");
+        m_alwaysMakeBackupChk = AddCheckBoxRow(
+            safetySec, "Always create timestamped map backups on save",
+            "Saves a timestamped backup copy of the existing map file before overwriting it."
+        );
+        m_showLoadWarningsChk = AddCheckBoxRow(
+            safetySec, "Show load warnings in a dialog (otherwise write load-warnings.log)",
+            "Displays non-fatal warnings after loading a map instead of only logging them to load-warnings.log."
+        );
+        m_showMissingItemsWarnChk = AddCheckBoxRow(
+            safetySec, "Show missing items warning on map load",
+            "Opens a summary dialog when the loaded map references item IDs missing from your active client/server data."
+        );
         layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* perfSec = addSection("Action History & Performance");
         m_undoSizeSpin = MakeSpin(perfSec->Host(), 10, 50000);
-        m_undoMemSizeSpin = MakeSpin(perfSec->Host(), 5, 4096);
-        m_workerThreadsSpin = MakeSpin(perfSec->Host(), 1, 64);
-        m_replaceSizeSpin = MakeSpin(perfSec->Host(), 0, 100000);
-        m_searchLimitSpin = MakeSpin(perfSec->Host(), 100, 1000000);
+        m_undoMemSizeSpin = MakeSpin(perfSec->Host(), 5, 65536);
         m_minimapDelaySpin = MakeSpin(perfSec->Host(), 50, 5000);
-        perfSec->AddFormRow("Undo Queue Size:", m_undoSizeSpin, false);
-        perfSec->AddFormRow("Undo Memory Limit (MB):", m_undoMemSizeSpin, false);
-        perfSec->AddFormRow("Worker Threads:", m_workerThreadsSpin, false);
-        perfSec->AddFormRow("Replace Count Limit:", m_replaceSizeSpin, false);
-        perfSec->AddFormRow("Search Results Limit:", m_searchLimitSpin, false);
-        perfSec->AddFormRow("Minimap Update Delay (ms):", m_minimapDelaySpin, false);
+        perfSec->AddFormRow(
+            "Undo Queue Size:", m_undoSizeSpin, false, "Maximum number of map edit actions kept in the Undo/Redo history stack."
+        );
+        perfSec->AddFormRow(
+            "Undo Memory Limit (MB):", m_undoMemSizeSpin, false,
+            "Memory budget (in megabytes) for Undo history before the oldest steps are trimmed."
+        );
+        perfSec->AddFormRow(
+            "Minimap Update Delay (ms):", m_minimapDelaySpin, false,
+            "Minimum delay in milliseconds before refreshing the minimap preview after map edits."
+        );
         layout->Add(perfSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* clipSec = addSection("Clipboard Coordinates");
@@ -376,13 +381,18 @@ namespace rme::ui::dialogs {
         for (const PositionFormatInfo& info : kPositionFormats) {
             m_copyPosFormatChoice->Append(wxString::FromUTF8(info.label));
         }
-        clipSec->AddFormRow("Position Format:", m_copyPosFormatChoice, true);
+        clipSec->AddFormRow(
+            "Position Format:", m_copyPosFormatChoice, true,
+            "Coordinate syntax used when copying tile positions to the clipboard (Copy Position)."
+        );
 
         m_copyPosPreviewLbl = new wxStaticText(clipSec->Host(), wxID_ANY, "");
         m_copyPosPreviewLbl->SetFont(Theme::GetMonospaceFont(9, true));
         m_copyPosPreviewLbl->SetForegroundColour(Theme::Get(Theme::Role::Accent));
         m_copyPosPreviewLbl->SetBackgroundColour(clipSec->Host()->GetBackgroundColour());
-        clipSec->AddFormRow("Output Preview:", m_copyPosPreviewLbl, true);
+        clipSec->AddFormRow(
+            "Output Preview:", m_copyPosPreviewLbl, true, "Live preview of how coordinates will look when copied to the clipboard."
+        );
         layout->Add(clipSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         m_copyPosFormatChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { UpdatePositionPreview(); });
@@ -398,33 +408,70 @@ namespace rme::ui::dialogs {
         auto* layout = new wxBoxSizer(wxVERTICAL);
 
         auto addSection = [&](const wxString& title) -> SectionBox* {
-            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip));
+            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
             return m_sections.back().get();
         };
 
         auto* brushSec = addSection("Brush Placement & Behavior");
-        m_autoAssignDoorIdChk = AddCheckBoxRow(brushSec, "Auto-assign unique IDs to house doors");
-        m_eraserLeaveUniqueChk = AddCheckBoxRow(brushSec, "Eraser preserves containers and unique items");
-        m_doodadEraseLikeChk = AddCheckBoxRow(brushSec, "Doodad brush only erases matching doodads");
-        m_houseRemoveItemsChk = AddCheckBoxRow(brushSec, "House brush clears respawnable items");
-        m_autoCreateSpawnChk = AddCheckBoxRow(brushSec, "Auto-create spawn zone when placing creatures");
+        m_autoAssignDoorIdChk = AddCheckBoxRow(
+            brushSec, "Auto-assign unique IDs to house doors",
+            "Automatically assigns the next unused Door ID when placing a door inside a house."
+        );
+        m_eraserLeaveUniqueChk = AddCheckBoxRow(
+            brushSec, "Eraser preserves containers and unique items",
+            "Protects non-empty containers and items with an Action ID or Unique ID from the Eraser brush."
+        );
+        m_doodadEraseLikeChk = AddCheckBoxRow(
+            brushSec, "Doodad brush only erases matching doodads",
+            "Limits erasing with a Doodad brush (Ctrl+Click) to items defined by that specific doodad brush."
+        );
+        m_houseRemoveItemsChk = AddCheckBoxRow(
+            brushSec, "House brush clears respawnable items",
+            "Removes loose non-structural items from tiles when marking them as part of a house."
+        );
+        m_autoCreateSpawnChk = AddCheckBoxRow(
+            brushSec, "Auto-create spawn zone when placing creatures",
+            "Automatically places a default spawn area beneath monsters/NPCs dropped outside any existing spawn zone."
+        );
         layout->Add(brushSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* safetySec = addSection("Placement Safety");
-        m_warnDuplicateIdChk = AddCheckBoxRow(safetySec, "Warn when assigning duplicate IDs");
-        m_rawLikeSimoneChk = AddCheckBoxRow(safetySec, "Prevent toporder conflicts during RAW item placement");
+        m_warnDuplicateIdChk = AddCheckBoxRow(
+            safetySec, "Warn when assigning duplicate IDs",
+            "Alerts you in item properties if the Action ID or Unique ID is already used elsewhere."
+        );
+        m_rawLikeSimoneChk = AddCheckBoxRow(
+            safetySec, "Prevent toporder conflicts during RAW item placement",
+            "Replaces conflicting items sharing the same ground/toporder slot during RAW placement (Simone MapEditor behavior)."
+        );
         layout->Add(safetySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         auto* histSec = addSection("Selection, Borderize & History Operations");
-        m_groupActionsChk = AddCheckBoxRow(histSec, "Group consecutive brush strokes into single undo step");
-        m_mergeMoveChk = AddCheckBoxRow(histSec, "Use merge move (preserve destination ground and items)");
-        m_mergePasteChk = AddCheckBoxRow(histSec, "Use merge paste (preserve destination ground and items)");
-        m_borderizeDragChk = AddCheckBoxRow(histSec, "Borderize tiles automatically when dragging selections (with Automagic)");
-        m_borderizePasteChk = AddCheckBoxRow(histSec, "Borderize tiles automatically when pasting selections (with Automagic)");
+        m_groupActionsChk = AddCheckBoxRow(
+            histSec, "Group consecutive brush strokes into single undo step",
+            "Combines continuous strokes from one drag operation into a single Undo/Redo entry."
+        );
+        m_mergeMoveChk = AddCheckBoxRow(
+            histSec, "Use merge move (preserve destination ground and items)",
+            "Moves selected tiles onto existing terrain without wiping underlying grounds or unrelated items."
+        );
+        m_mergePasteChk = AddCheckBoxRow(
+            histSec, "Use merge paste (preserve destination ground and items)",
+            "Pastes copied tiles onto existing terrain without replacing the destination grounds or non-conflicting items."
+        );
+        m_borderizeDragChk = AddCheckBoxRow(
+            histSec, "Borderize tiles automatically when dragging selections (with Automagic)",
+            "Automatically updates ground/wall borders around dragged selections while Automagic is enabled."
+        );
+        m_borderizePasteChk = AddCheckBoxRow(
+            histSec, "Borderize tiles automatically when pasting selections (with Automagic)",
+            "Automatically updates ground/wall borders around pasted selections while Automagic is enabled."
+        );
         m_borderizeDragThreshSpin = MakeSpin(histSec->Host(), 0, 1000000);
-        m_borderizePasteThreshSpin = MakeSpin(histSec->Host(), 0, 1000000);
-        histSec->AddFormRow("Drag Borderize Limit:", m_borderizeDragThreshSpin, false);
-        histSec->AddFormRow("Paste Borderize Limit:", m_borderizePasteThreshSpin, false);
+        histSec->AddFormRow(
+            "Drag Borderize Limit:", m_borderizeDragThreshSpin, false,
+            "Maximum selection size (in tiles) for automatic border recalculation during drag-move operations."
+        );
         layout->Add(histSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
@@ -432,13 +479,16 @@ namespace rme::ui::dialogs {
         return scroll;
     }
 
-    PreferencesDialog::RgbaRowControls PreferencesDialog::CreateRgbaRow(SectionBox* section, const wxString& label)
+    PreferencesDialog::RgbaRowControls PreferencesDialog::CreateRgbaRow(SectionBox* section, const wxString& label, const wxString& tooltip)
     {
         RgbaRowControls row;
         auto* host = section->Host();
         auto* sizer = new wxBoxSizer(wxHORIZONTAL);
 
         row.swatch = new ColorSwatchButton(host);
+        if (!tooltip.IsEmpty()) {
+            row.swatch->SetToolTip(tooltip + " Click to choose RGB color.");
+        }
         sizer->Add(row.swatch, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(10)));
 
         row.opacityLabel = new wxStaticText(host, wxID_ANY, "Opacity:");
@@ -450,6 +500,7 @@ namespace rme::ui::dialogs {
         row.opacitySpin->SetMinSize(FromDIP(wxSize(68, 28)));
         row.opacitySpin->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         row.opacitySpin->SetForegroundColour(Theme::Get(Theme::Role::Text));
+        row.opacitySpin->SetToolTip("Overlay opacity percentage (0% = invisible, 100% = solid).");
         sizer->Add(row.opacitySpin, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(3)));
 
         row.pctLabel = new wxStaticText(host, wxID_ANY, "%");
@@ -465,7 +516,10 @@ namespace rme::ui::dialogs {
         row.blendChoice = MakeChoice(host);
         row.blendChoice->Append("Alpha Blend");
         row.blendChoice->Append("Multiplicative");
-        row.blendChoice->SetMinSize(FromDIP(wxSize(128, 28)));
+        row.blendChoice->SetMinSize(FromDIP(wxSize(145, 28)));
+        row.blendChoice->SetToolTip(
+            "Alpha Blend paints translucent color on top; Multiplicative tints/darkens underlying map colors for better terrain visibility."
+        );
         sizer->Add(row.blendChoice, wxSizerFlags().CenterVertical());
 
         row.opacitySpin->Bind(wxEVT_SPINCTRL, [sw = row.swatch](wxSpinEvent& e) {
@@ -474,7 +528,7 @@ namespace rme::ui::dialogs {
             }
         });
 
-        section->AddFormSizerRow(label, sizer, false);
+        section->AddFormSizerRow(label, sizer, false, tooltip);
         return row;
     }
 
@@ -517,7 +571,7 @@ namespace rme::ui::dialogs {
         auto* layout = new wxBoxSizer(wxVERTICAL);
 
         auto addSection = [&](const wxString& title) -> SectionBox* {
-            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip));
+            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
             return m_sections.back().get();
         };
 
@@ -527,7 +581,10 @@ namespace rme::ui::dialogs {
         m_floorVisModeChoice = MakeChoice(renderSec->Host());
         m_floorVisModeChoice->Append("Client Visible (Tibia line-of-sight & roof rules)");
         m_floorVisModeChoice->Append("All Visible (Renders every floor below active)");
-        renderSec->AddFormRow("Show All Floors Mode:", m_floorVisModeChoice, true);
+        renderSec->AddFormRow(
+            "Show All Floors Mode:", m_floorVisModeChoice, true,
+            "Controls which floors render below/above the current floor when 'Show All Floors' is enabled."
+        );
 
         auto* shadeRow = new wxBoxSizer(wxHORIZONTAL);
         m_higherFloorShadeSlider = new wxSlider(renderSec->Host(), wxID_ANY, 50, 0, 100);
@@ -539,19 +596,33 @@ namespace rme::ui::dialogs {
         m_higherFloorShadeLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_higherFloorShadeLbl->SetBackgroundColour(renderSec->Host()->GetBackgroundColour());
         shadeRow->Add(m_higherFloorShadeLbl, wxSizerFlags().CenterVertical());
-        renderSec->AddFormSizerRow("Higher Floor Shading:", shadeRow, true);
+        renderSec->AddFormSizerRow(
+            "Higher Floor Shading:", shadeRow, true,
+            "Controls how strongly lower floors are darkened when upper floors are visible (0% = none, 100% = full shade)."
+        );
         m_higherFloorShadeSlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdateHigherFloorShadeLabel(); });
 
         m_vsyncChoice = MakeChoice(renderSec->Host());
         m_vsyncChoice->Append("Off (Uncapped frame rate)");
         m_vsyncChoice->Append("On (Synchronized to display refresh)");
         m_vsyncChoice->Append("Adaptive (Dynamic swap rate)");
-        renderSec->AddFormRow("Vertical Sync (VSync):", m_vsyncChoice, true);
+        renderSec->AddFormRow(
+            "Vertical Sync (VSync):", m_vsyncChoice, true,
+            "Synchronizes OpenGL canvas swaps with display refresh (Off = max FPS, On = no tearing, Adaptive = lowers latency below "
+            "refresh)."
+        );
 
-        m_antiAliasingChk = AddCheckBoxRow(renderSec, "Enable anti-aliasing (smooth bilinear filtering)");
-        m_hideItemsZoomedChk = AddCheckBoxRow(renderSec, "Hide loose items when zoomed out");
-        m_useMemcachedSpritesChk = AddCheckBoxRow(renderSec, "Cache sprites in memory (requires restart to take effect)");
-        m_showFpsChk = AddCheckBoxRow(renderSec, "Show real-time FPS counter in status bar");
+        m_antiAliasingChk = AddCheckBoxRow(
+            renderSec, "Enable anti-aliasing (smooth bilinear filtering)",
+            "Enables bilinear sprite smoothing when zoomed; uncheck for crisp pixelated scaling."
+        );
+        m_hideItemsZoomedChk = AddCheckBoxRow(
+            renderSec, "Hide loose items when zoomed out",
+            "Skips rendering small non-ground items when zoomed far out to improve overview clarity and frame rate."
+        );
+        m_showFpsChk = AddCheckBoxRow(
+            renderSec, "Show real-time FPS counter in status bar", "Displays live viewport frames-per-second in the bottom status bar."
+        );
         layout->Add(renderSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         // Hardware Profile
@@ -565,7 +636,10 @@ namespace rme::ui::dialogs {
         m_hardwareProfileChoice->Append("Low-End (Power Saver / 2 GB VRAM / 2 Threads)");
         m_hardwareProfileChoice->Append("Medium (Balanced / 4-6 GB VRAM / 4 Threads)");
         m_hardwareProfileChoice->Append("High (High-Performance / 8+ GB VRAM / Max Threads)");
-        hwSec->AddFormRow("Profile Mode:", m_hardwareProfileChoice, true);
+        hwSec->AddFormRow(
+            "Profile Mode:", m_hardwareProfileChoice, true,
+            "Applies rendering cache, texture budget, and worker threading presets matching your CPU, RAM, and VRAM."
+        );
 
         const std::string gpuStr = specs.gpu_renderer.empty() ? "GPU" : specs.gpu_renderer;
         m_hardwareSpecsLbl = new wxStaticText(
@@ -588,19 +662,27 @@ namespace rme::ui::dialogs {
         m_iconBgChoice->Append("Black background");
         m_iconBgChoice->Append("Gray background");
         m_iconBgChoice->Append("White background");
-        cursorSec->AddFormRow("Icon Background:", m_iconBgChoice, true);
-        m_cursorOutlineChk = AddCheckBoxRow(cursorSec, "Show tile outline in brush preview");
-        m_iconShadowChk = AddCheckBoxRow(cursorSec, "Use icon selection shadow in palettes");
+        cursorSec->AddFormRow(
+            "Icon Background:", m_iconBgChoice, true, "Background color rendered behind item and brush preview sprites in palettes."
+        );
+        m_cursorOutlineChk = AddCheckBoxRow(
+            cursorSec, "Show tile outline in brush preview",
+            "Draws a thin outline border around the active brush footprint cursor on the map viewport."
+        );
         layout->Add(cursorSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         // Zone & Overlay Appearance
         auto* zoneSec = addSection("Zone & Overlay Appearance");
-        m_zoneBordersEnabledChk = AddCheckBoxRow(zoneSec, "Draw outer 2px borders around zones, blocking tiles, and spawns");
+        m_zoneBordersEnabledChk = AddCheckBoxRow(
+            zoneSec, "Draw outer 2px borders around zones, blocking tiles, and spawns",
+            "Enables crisp 2px outer perimeter borders on zone tiles, blocking tiles, spawn zones, and houses."
+        );
         for (size_t i = 0; i < kOverlayMappings.size(); ++i) {
-            m_overlayRows[i] = CreateRgbaRow(zoneSec, kOverlayMappings[i].label);
+            m_overlayRows[i] = CreateRgbaRow(zoneSec, kOverlayMappings[i].label, kOverlayMappings[i].tip);
         }
         m_resetOverlaysBtn = new wxButton(zoneSec->Host(), wxID_ANY, "Reset Overlays to Defaults");
         m_resetOverlaysBtn->SetMinSize(wxSize(-1, FromDIP(28)));
+        m_resetOverlaysBtn->SetToolTip("Restore Zone Border, Zone washes, Blocking, Spawn, and House overlays to factory defaults.");
         ApplyThemeButtonStyle(m_resetOverlaysBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
         m_resetOverlaysBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
             m_zoneBordersEnabledChk->SetValue(kOverlayDefaults.zoneBordersEnabled);
@@ -615,16 +697,14 @@ namespace rme::ui::dialogs {
         auto* ssSec = addSection("Screenshots");
         m_screenshotDirRow = new PathPickerRow(ssSec->Host(), true);
         m_screenshotDirRow->SetHint("Default editor screenshots folder");
-        ssSec->AddFormRow("Directory:", m_screenshotDirRow, true);
+        ssSec->AddFormRow("Directory:", m_screenshotDirRow, true, "Destination directory where captured map screenshots (F10) are saved.");
 
         m_screenshotFormatChoice = MakeChoice(ssSec->Host());
-        m_screenshotFormatChoice->SetMinSize(FromDIP(wxSize(120, 28)));
         m_screenshotFormatChoice->Append("PNG");
         m_screenshotFormatChoice->Append("JPG");
         m_screenshotFormatChoice->Append("BMP");
         m_screenshotFormatChoice->Append("TGA");
-        m_screenshotFormatChoice->SetToolTip("File format used when capturing viewport screenshots (F10).");
-        ssSec->AddFormRow("Format:", m_screenshotFormatChoice, false);
+        ssSec->AddFormRow("Format:", m_screenshotFormatChoice, true, "Image file format used when capturing viewport screenshots (F10).");
         layout->Add(ssSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
@@ -638,14 +718,22 @@ namespace rme::ui::dialogs {
         auto* layout = new wxBoxSizer(wxVERTICAL);
 
         auto addSection = [&](const wxString& title) -> SectionBox* {
-            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip));
+            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
             return m_sections.back().get();
         };
 
         auto* mouseSec = addSection("Navigation & Mouse Controls");
-        m_switchMouseButtonsChk = AddCheckBoxRow(mouseSec, "Switch mouse buttons (swap middle and right click)");
-        m_doubleClickPropsChk = AddCheckBoxRow(mouseSec, "Double click opens item / tile properties");
-        m_invertScrollChk = AddCheckBoxRow(mouseSec, "Invert map drag direction (RTS-style)");
+        m_switchMouseButtonsChk = AddCheckBoxRow(
+            mouseSec, "Switch mouse buttons (swap middle and right click)",
+            "Swaps Middle and Right mouse buttons for viewport panning and tile context menus."
+        );
+        m_doubleClickPropsChk = AddCheckBoxRow(
+            mouseSec, "Double click opens item / tile properties",
+            "Opens the Tile or Item Properties window when double-clicking a tile on the map canvas."
+        );
+        m_invertScrollChk = AddCheckBoxRow(
+            mouseSec, "Invert map drag direction (RTS-style)", "Reverses mouse drag scrolling direction when panning the map viewport."
+        );
 
         auto* scrollRow = new wxBoxSizer(wxHORIZONTAL);
         m_scrollSpeedSlider = new wxSlider(mouseSec->Host(), wxID_ANY, 35, 1, 100);
@@ -657,7 +745,10 @@ namespace rme::ui::dialogs {
         m_scrollSpeedLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_scrollSpeedLbl->SetBackgroundColour(mouseSec->Host()->GetBackgroundColour());
         scrollRow->Add(m_scrollSpeedLbl, wxSizerFlags().CenterVertical());
-        mouseSec->AddFormSizerRow("Scroll Speed:", scrollRow, true);
+        mouseSec->AddFormSizerRow(
+            "Scroll Speed:", scrollRow, true,
+            "Multiplier controlling how fast the map viewport pans when dragging or using scrollbars (0.1x to 10.0x)."
+        );
 
         auto* zoomRow = new wxBoxSizer(wxHORIZONTAL);
         m_zoomSpeedSlider = new wxSlider(mouseSec->Host(), wxID_ANY, 14, 1, 100);
@@ -669,7 +760,9 @@ namespace rme::ui::dialogs {
         m_zoomSpeedLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_zoomSpeedLbl->SetBackgroundColour(mouseSec->Host()->GetBackgroundColour());
         zoomRow->Add(m_zoomSpeedLbl, wxSizerFlags().CenterVertical());
-        mouseSec->AddFormSizerRow("Zoom Speed:", zoomRow, true);
+        mouseSec->AddFormSizerRow(
+            "Zoom Speed:", zoomRow, true, "Multiplier controlling mouse-wheel zoom speed on the map viewport (0.1x to 10.0x)."
+        );
 
         m_scrollSpeedSlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdateSpeedLabels(); });
         m_zoomSpeedSlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdateSpeedLabels(); });
@@ -681,20 +774,20 @@ namespace rme::ui::dialogs {
         m_paletteStyleChoice->Append("64x64 px (Large)");
         m_paletteStyleChoice->Append("128x128 px (Extra Large)");
         m_paletteStyleChoice->Append("List style");
-        styleSec->AddFormRow("Palette Icon Size:", m_paletteStyleChoice, true);
+        styleSec->AddFormRow(
+            "Palette Icon Size:", m_paletteStyleChoice, true, "Icon grid tile size or compact list mode used in brush palettes."
+        );
 
         m_themeChoice = MakeChoice(styleSec->Host());
         m_themeChoice->Append("System Default");
         m_themeChoice->Append("Dark Theme");
         m_themeChoice->Append("Light Theme");
-        styleSec->AddFormRow("Theme:", m_themeChoice, true);
+        styleSec->AddFormRow("Theme:", m_themeChoice, true, "Application UI color scheme (System Default, Dark Theme, or Light Theme).");
+        m_largeContainerIconsChk = AddCheckBoxRow(
+            styleSec, "Large container view icons",
+            "Renders 32x32 item slots instead of compact 16x16 slots inside Container Properties windows."
+        );
         layout->Add(styleSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
-
-        auto* densitySec = addSection("Icon Density");
-        for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
-            m_iconDensityChks[i] = AddCheckBoxRow(densitySec, kIconDensityMappings[i].label);
-        }
-        layout->Add(densitySec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -707,7 +800,7 @@ namespace rme::ui::dialogs {
         auto* layout = new wxBoxSizer(wxVERTICAL);
 
         auto addSection = [&](const wxString& title) -> SectionBox* {
-            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip));
+            m_sections.push_back(std::make_unique<SectionBox>(scroll, title, kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
             return m_sections.back().get();
         };
 
@@ -716,7 +809,10 @@ namespace rme::ui::dialogs {
         m_waypointStorageChoice->Append("In OTBM (Recommended / Standard)");
         m_waypointStorageChoice->Append("External XML (<map>-waypoint.xml)");
         m_waypointStorageChoice->Append("Both (OTBM and XML)");
-        wpSec->AddFormRow("Waypoint Storage:", m_waypointStorageChoice, true);
+        wpSec->AddFormRow(
+            "Waypoint Storage:", m_waypointStorageChoice, true,
+            "Choose whether waypoints are saved inside the .otbm binary file, in a sidecar <map>-waypoint.xml file, or both."
+        );
 
         m_compatNoticeLbl = new wxStaticText(
             wpSec->Host(), wxID_ANY,
@@ -731,9 +827,6 @@ namespace rme::ui::dialogs {
         layout->Add(wpSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
 
         auto* otbmSec = addSection("OTBM Serialization");
-        m_useOtbm4AllChk = AddCheckBoxRow(
-            otbmSec, "Force OTBM version 4 for all saved maps", "Saves all maps using OTBM v4 regardless of legacy header compatibility."
-        );
         m_saveOtbMagicChk = AddCheckBoxRow(
             otbmSec, "Write explicit \"OTBM\" header magic bytes on save",
             "Writes 'OTBM' instead of zero bytes in the 4-byte file identifier when saving OTBM files."
@@ -752,14 +845,10 @@ namespace rme::ui::dialogs {
         draft.useUpdater = g_settings.getBoolean(Config::USE_UPDATER);
         draft.onlyOneInstance = g_settings.getBoolean(Config::ONLY_ONE_INSTANCE);
         draft.alwaysMakeBackup = g_settings.getBoolean(Config::ALWAYS_MAKE_BACKUP);
-        draft.showTilesetEditor = g_settings.getBoolean(Config::SHOW_TILESET_EDITOR);
         draft.showLoadWarningsDialog = g_settings.getBoolean(Config::SHOW_LOAD_WARNINGS_DIALOG);
         draft.showMissingItemsWarning = g_settings.getBoolean(Config::SHOW_MISSING_ITEMS_WARNING);
         draft.undoSize = std::clamp(g_settings.getInteger(Config::UNDO_SIZE), 10, 50000);
-        draft.undoMemSize = std::clamp(g_settings.getInteger(Config::UNDO_MEM_SIZE), 5, 4096);
-        draft.workerThreads = std::clamp(g_settings.getInteger(Config::WORKER_THREADS), 1, 64);
-        draft.replaceSize = std::clamp(g_settings.getInteger(Config::REPLACE_SIZE), 0, 100000);
-        draft.searchResultsLimit = std::clamp(g_settings.getInteger(Config::SEARCH_RESULTS_LIMIT), 100, 1000000);
+        draft.undoMemSize = std::clamp(g_settings.getInteger(Config::UNDO_MEM_SIZE), 5, 65536);
         draft.minimapUpdateDelay = std::clamp(g_settings.getInteger(Config::MINIMAP_UPDATE_DELAY), 50, 5000);
         draft.copyPositionFormat = static_cast<int>(PositionFormatFromSetting(g_settings.getInteger(Config::COPY_POSITION_FORMAT)));
 
@@ -778,15 +867,12 @@ namespace rme::ui::dialogs {
         draft.borderizeDrag = g_settings.getBoolean(Config::BORDERIZE_DRAG);
         draft.borderizePaste = g_settings.getBoolean(Config::BORDERIZE_PASTE);
         draft.borderizeDragThreshold = std::clamp(g_settings.getInteger(Config::BORDERIZE_DRAG_THRESHOLD), 0, 1000000);
-        draft.borderizePasteThreshold = std::clamp(g_settings.getInteger(Config::BORDERIZE_PASTE_THRESHOLD), 0, 1000000);
 
         draft.vsyncMode = static_cast<int>(sanitizeVSyncMode(g_settings.getInteger(Config::VSYNC_MODE)));
         draft.antiAliasing = g_settings.getBoolean(Config::ANTI_ALIASING);
         draft.hideItemsWhenZoomed = g_settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
-        draft.useMemcachedSprites = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES_TO_SAVE);
         draft.showFpsCounter = g_settings.getBoolean(Config::SHOW_FPS_COUNTER);
         draft.hardwareProfileMode = std::clamp(g_settings.getInteger(Config::HARDWARE_PROFILE_MODE), 0, 3);
-        draft.useGuiSelectionShadow = g_settings.getBoolean(Config::USE_GUI_SELECTION_SHADOW);
         draft.iconBackground = g_settings.getInteger(Config::ICON_BACKGROUND);
         draft.screenshotDirectory = g_settings.getString(Config::SCREENSHOT_DIRECTORY);
         draft.screenshotFormat = NormalizeScreenshotFormat(g_settings.getString(Config::SCREENSHOT_FORMAT));
@@ -806,13 +892,10 @@ namespace rme::ui::dialogs {
         draft.paletteDynamicStyle = g_settings.getString(Config::PALETTE_DYNAMIC_STYLE);
         draft.paletteTileSize = g_settings.getInteger(Config::PALETTE_TILE_SIZE);
         draft.theme = std::clamp(g_settings.getInteger(Config::THEME), 0, 2);
-        for (const auto& m : kIconDensityMappings) {
-            draft.*(m.member) = g_settings.getBoolean(m.key);
-        }
+        draft.largeContainerIcons = g_settings.getBoolean(Config::USE_LARGE_CONTAINER_ICONS);
 
         const int wp = g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT);
         draft.waypointStorageFormat = (wp >= 0 && wp <= 2) ? wp : 0;
-        draft.useOtbm4ForAllMaps = g_settings.getBoolean(Config::USE_OTBM_4_FOR_ALL_MAPS);
         draft.saveWithOtbMagicNumber = g_settings.getBoolean(Config::SAVE_WITH_OTB_MAGIC_NUMBER);
 
         m_persistedBaseline = draft;
@@ -825,14 +908,10 @@ namespace rme::ui::dialogs {
         m_useUpdaterChk->SetValue(draft.useUpdater);
         m_onlyOneInstanceChk->SetValue(draft.onlyOneInstance);
         m_alwaysMakeBackupChk->SetValue(draft.alwaysMakeBackup);
-        m_enableTilesetEditChk->SetValue(draft.showTilesetEditor);
         m_showLoadWarningsChk->SetValue(draft.showLoadWarningsDialog);
         m_showMissingItemsWarnChk->SetValue(draft.showMissingItemsWarning);
         m_undoSizeSpin->SetValue(draft.undoSize);
         m_undoMemSizeSpin->SetValue(draft.undoMemSize);
-        m_workerThreadsSpin->SetValue(draft.workerThreads);
-        m_replaceSizeSpin->SetValue(draft.replaceSize);
-        m_searchLimitSpin->SetValue(draft.searchResultsLimit);
         m_minimapDelaySpin->SetValue(draft.minimapUpdateDelay);
         m_copyPosFormatChoice->SetSelection(std::clamp(draft.copyPositionFormat, 0, static_cast<int>(m_copyPosFormatChoice->GetCount()) - 1)
         );
@@ -854,15 +933,12 @@ namespace rme::ui::dialogs {
         m_borderizeDragChk->SetValue(draft.borderizeDrag);
         m_borderizePasteChk->SetValue(draft.borderizePaste);
         m_borderizeDragThreshSpin->SetValue(draft.borderizeDragThreshold);
-        m_borderizePasteThreshSpin->SetValue(draft.borderizePasteThreshold);
 
         m_vsyncChoice->SetSelection(std::clamp(draft.vsyncMode, 0, 2));
         m_antiAliasingChk->SetValue(draft.antiAliasing);
         m_hideItemsZoomedChk->SetValue(draft.hideItemsWhenZoomed);
-        m_useMemcachedSpritesChk->SetValue(draft.useMemcachedSprites);
         m_showFpsChk->SetValue(draft.showFpsCounter);
         m_hardwareProfileChoice->SetSelection(std::clamp(draft.hardwareProfileMode, 0, 3));
-        m_iconShadowChk->SetValue(draft.useGuiSelectionShadow);
         m_cursorOutlineChk->SetValue(draft.overlays.cursorShowOutline);
 
         if (draft.iconBackground == 255) {
@@ -897,14 +973,9 @@ namespace rme::ui::dialogs {
         m_initialPaletteSelection = PaletteStyleSelectionIndex(draft.paletteDynamicStyle);
         m_paletteStyleChoice->SetSelection(m_initialPaletteSelection);
         m_themeChoice->SetSelection(std::clamp(draft.theme, 0, 2));
-        for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
-            if (m_iconDensityChks[i]) {
-                m_iconDensityChks[i]->SetValue(draft.*(kIconDensityMappings[i].member));
-            }
-        }
+        m_largeContainerIconsChk->SetValue(draft.largeContainerIcons);
 
         m_waypointStorageChoice->SetSelection(std::clamp(draft.waypointStorageFormat, 0, 2));
-        m_useOtbm4AllChk->SetValue(draft.useOtbm4ForAllMaps);
         m_saveOtbMagicChk->SetValue(draft.saveWithOtbMagicNumber);
     }
 
@@ -915,14 +986,10 @@ namespace rme::ui::dialogs {
         draft.useUpdater = m_useUpdaterChk->GetValue();
         draft.onlyOneInstance = m_onlyOneInstanceChk->GetValue();
         draft.alwaysMakeBackup = m_alwaysMakeBackupChk->GetValue();
-        draft.showTilesetEditor = m_enableTilesetEditChk->GetValue();
         draft.showLoadWarningsDialog = m_showLoadWarningsChk->GetValue();
         draft.showMissingItemsWarning = m_showMissingItemsWarnChk->GetValue();
         draft.undoSize = m_undoSizeSpin->GetValue();
         draft.undoMemSize = m_undoMemSizeSpin->GetValue();
-        draft.workerThreads = m_workerThreadsSpin->GetValue();
-        draft.replaceSize = m_replaceSizeSpin->GetValue();
-        draft.searchResultsLimit = m_searchLimitSpin->GetValue();
         draft.minimapUpdateDelay = m_minimapDelaySpin->GetValue();
         draft.copyPositionFormat = std::max(0, m_copyPosFormatChoice->GetSelection());
 
@@ -941,15 +1008,12 @@ namespace rme::ui::dialogs {
         draft.borderizeDrag = m_borderizeDragChk->GetValue();
         draft.borderizePaste = m_borderizePasteChk->GetValue();
         draft.borderizeDragThreshold = m_borderizeDragThreshSpin->GetValue();
-        draft.borderizePasteThreshold = m_borderizePasteThreshSpin->GetValue();
 
         draft.vsyncMode = static_cast<int>(sanitizeVSyncMode(m_vsyncChoice->GetSelection()));
         draft.antiAliasing = m_antiAliasingChk->GetValue();
         draft.hideItemsWhenZoomed = m_hideItemsZoomedChk->GetValue();
-        draft.useMemcachedSprites = m_useMemcachedSpritesChk->GetValue();
         draft.showFpsCounter = m_showFpsChk->GetValue();
         draft.hardwareProfileMode = std::clamp(m_hardwareProfileChoice->GetSelection(), 0, 3);
-        draft.useGuiSelectionShadow = m_iconShadowChk->GetValue();
         draft.iconBackground = (m_iconBgChoice->GetSelection() == 2) ? 255 : (m_iconBgChoice->GetSelection() == 1) ? 88 : 0;
 
         draft.overlays.cursorShowOutline = m_cursorOutlineChk->GetValue();
@@ -972,14 +1036,9 @@ namespace rme::ui::dialogs {
             = (styleSel == m_initialPaletteSelection) ? m_initialPaletteStyle : PaletteStyleFromSelectionIndex(styleSel);
         draft.paletteTileSize = TileSizeForPaletteStyle(draft.paletteDynamicStyle, g_settings.getInteger(Config::PALETTE_TILE_SIZE));
         draft.theme = std::clamp(m_themeChoice->GetSelection(), 0, 2);
-        for (size_t i = 0; i < kIconDensityMappings.size(); ++i) {
-            if (m_iconDensityChks[i]) {
-                draft.*(kIconDensityMappings[i].member) = m_iconDensityChks[i]->GetValue();
-            }
-        }
+        draft.largeContainerIcons = m_largeContainerIconsChk->GetValue();
 
         draft.waypointStorageFormat = std::clamp(m_waypointStorageChoice->GetSelection(), 0, 2);
-        draft.useOtbm4ForAllMaps = m_useOtbm4AllChk->GetValue();
         draft.saveWithOtbMagicNumber = m_saveOtbMagicChk->GetValue();
         return draft;
     }
@@ -989,8 +1048,7 @@ namespace rme::ui::dialogs {
         PreferenceDraft draft = ReadDraftFromUi();
         draft.vsyncMode = static_cast<int>(sanitizeVSyncMode(draft.vsyncMode));
 
-        const bool liveMemcached = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES);
-        const PreferenceApplyEffects effects = ComputePreferenceApplyEffects(m_persistedBaseline, draft, liveMemcached);
+        const PreferenceApplyEffects effects = ComputePreferenceApplyEffects(m_persistedBaseline, draft);
 
         WriteDraftToSettings(draft);
         if (!g_settings.save()) {
@@ -1047,13 +1105,6 @@ namespace rme::ui::dialogs {
                     wxOK | wxICON_WARNING
                 );
             }
-        }
-
-        if (effects.memcachedRestartNotice) {
-            DialogUtil::PopupDialog(
-                this, "Restart Required", "Changing sprite caching requires a restart of the application to take effect.",
-                wxOK | wxICON_INFORMATION
-            );
         }
         return true;
     }

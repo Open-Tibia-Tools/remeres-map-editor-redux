@@ -59,24 +59,18 @@ namespace rme::app::preferences {
         return raw.empty() ? std::string() : std::string(raw);
     }
 
-    PreferenceApplyEffects
-    ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft, bool liveUseMemcachedSprites) noexcept
+    PreferenceApplyEffects ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft) noexcept
     {
         PreferenceApplyEffects effects;
         effects.iconBgChanged = (baseline.iconBackground != draft.iconBackground);
         effects.hardwareProfileChanged = (baseline.hardwareProfileMode != draft.hardwareProfileMode);
         effects.themeChanged = (baseline.theme != draft.theme);
-        const bool iconDensityChanged = (baseline.largeTerrainToolbar != draft.largeTerrainToolbar)
-            || (baseline.largeCollectionToolbar != draft.largeCollectionToolbar)
-            || (baseline.largeDoodadSizebar != draft.largeDoodadSizebar) || (baseline.largeItemSizebar != draft.largeItemSizebar)
-            || (baseline.largeHouseSizebar != draft.largeHouseSizebar) || (baseline.largeRawSizebar != draft.largeRawSizebar)
-            || (baseline.largeContainerIcons != draft.largeContainerIcons) || (baseline.largeChooseItemIcons != draft.largeChooseItemIcons);
-        effects.paletteRebuildNeeded = effects.themeChanged || iconDensityChanged || (baseline.showTilesetEditor != draft.showTilesetEditor)
-            || (baseline.paletteDynamicStyle != draft.paletteDynamicStyle);
+        const bool iconDensityChanged = (baseline.largeContainerIcons != draft.largeContainerIcons);
+        effects.paletteRebuildNeeded
+            = effects.themeChanged || iconDensityChanged || (baseline.paletteDynamicStyle != draft.paletteDynamicStyle);
         effects.floorRefreshNeeded
             = (baseline.floorVisibilityMode != draft.floorVisibilityMode) || (baseline.higherFloorShading != draft.higherFloorShading);
         effects.vsyncChanged = (baseline.vsyncMode != draft.vsyncMode);
-        effects.memcachedRestartNotice = (liveUseMemcachedSprites != draft.useMemcachedSprites);
         return effects;
     }
 

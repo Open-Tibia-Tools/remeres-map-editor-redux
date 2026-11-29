@@ -21,9 +21,9 @@ namespace rme::ui::controls {
 #ifdef __WXMSW__
         SetDoubleBuffered(true);
 #endif
-        SetFont(Theme::GetFont(9, false));
+        SetFont(Theme::GetMonospaceFont(9, false));
         SetCursor(wxCursor(wxCURSOR_HAND));
-        SetMinSize(FromDIP(wxSize(185, 28)));
+        SetMinSize(FromDIP(wxSize(222, 28)));
 
         Bind(wxEVT_PAINT, &ColorSwatchButton::OnPaint, this);
         Bind(wxEVT_ENTER_WINDOW, &ColorSwatchButton::OnMouse, this);
@@ -60,7 +60,7 @@ namespace rme::ui::controls {
 
     wxSize ColorSwatchButton::DoGetBestClientSize() const
     {
-        return FromDIP(wxSize(185, 28));
+        return FromDIP(wxSize(222, 28));
     }
 
     void ColorSwatchButton::OpenColorPicker()

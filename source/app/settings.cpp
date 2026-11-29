@@ -321,22 +321,6 @@ bool Settings::IO(IOMode mode)
 		}                                                                                                                        \
 	} while (false)
 
-    auto syncIntToSave = [&](Config::Key liveKey, Config::Key saveKey, std::string_view rawKeyName, int dflt) {
-        std::string k = toLower(std::string(rawKeyName));
-        if (mode == DEFAULT) {
-            setInteger(liveKey, dflt);
-            setInteger(saveKey, dflt);
-        } else if (mode == SAVE) {
-            cur_sec->insert_or_assign(k, getInteger(saveKey));
-        } else if (mode == LOAD) {
-            const auto bool_val = (*cur_sec)[k].value<bool>();
-            const auto int_val = (*cur_sec)[k].value<int64_t>();
-            const int val = bool_val.has_value() ? (*bool_val ? 1 : 0) : (int_val.has_value() ? static_cast<int>(*int_val) : dflt);
-            setInteger(liveKey, val);
-            setInteger(saveKey, val);
-        }
-    };
-
 #define Float(key, dflt)                                               \
 	do {                                                               \
 		std::string k = toLower(#key);                                 \
@@ -418,11 +402,10 @@ bool Settings::IO(IOMode mode)
 	String(ASSETS_DATA_DIRS, "");
 
 	section("Editor");
-	Int(WORKER_THREADS, 1);
 	Bool(MERGE_MOVE, false);
 	Bool(MERGE_PASTE, false);
-	Int(UNDO_SIZE, 400);
-	Int(UNDO_MEM_SIZE, 40);
+    Int(UNDO_SIZE, 10000);
+    Int(UNDO_MEM_SIZE, 1024);
 	Bool(GROUP_ACTIONS, true);
 	Int(SELECTION_TYPE, SELECT_CURRENT_FLOOR);
 	Bool(COMPENSATED_SELECT, true);
@@ -438,7 +421,6 @@ bool Settings::IO(IOMode mode)
 	Bool(BORDERIZE_PASTE, true);
 	Bool(BORDERIZE_DRAG, true);
 	Int(BORDERIZE_DRAG_THRESHOLD, 6000);
-	Int(BORDERIZE_PASTE_THRESHOLD, 10000);
 	Bool(ALWAYS_MAKE_BACKUP, false);
 	Bool(USE_AUTOMAGIC, true);
 	Bool(HOUSE_BRUSH_REMOVE_ITEMS, false);
@@ -453,11 +435,8 @@ bool Settings::IO(IOMode mode)
 	Int(DEFAULT_CLIENT_VERSION, OTB_VERSION_NONE);
 	Bool(RAW_LIKE_SIMONE, true);
 	Bool(ONLY_ONE_INSTANCE, true);
-	Bool(SHOW_TILESET_EDITOR, false);
-	Bool(USE_OTBM_4_FOR_ALL_MAPS, false);
 	Bool(SAVE_WITH_OTB_MAGIC_NUMBER, false);
 	Int(WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::OTBM));
-	Int(REPLACE_SIZE, 500);
 	Int(COPY_POSITION_FORMAT, 0);
 	String(RECENT_EDITED_MAP_PATH, "");
 	String(RECENT_EDITED_MAP_POSITION, "");
@@ -474,7 +453,6 @@ bool Settings::IO(IOMode mode)
 	Int(ADVANCED_ITEM_FINDER_GRID_SPACING, 4);
 	Int(ADVANCED_ITEM_FINDER_INDICATOR_DOGEAR, 0);
 	Int(ADVANCED_ITEM_FINDER_SHOW_LABELS, 0);
-	Int(SEARCH_RESULTS_LIMIT, 100000);
 
 	section("Graphics");
 	Bool(TEXTURE_MANAGEMENT, true);
@@ -488,7 +466,6 @@ bool Settings::IO(IOMode mode)
 	Bool(HIDE_ITEMS_WHEN_ZOOMED, true);
 	String(SCREENSHOT_DIRECTORY, "");
 	String(SCREENSHOT_FORMAT, "png");
-    syncIntToSave(USE_MEMCACHED_SPRITES, USE_MEMCACHED_SPRITES_TO_SAVE, "USE_MEMCACHED_SPRITES", 1); // Default to enabled (true)
     Int(MINIMAP_UPDATE_DELAY, 333);
 	Bool(MINIMAP_VIEW_BOX, true);
 	String(MINIMAP_EXPORT_DIR, "");
@@ -571,21 +548,7 @@ bool Settings::IO(IOMode mode)
 
     section("UI");
     Bool(USE_LARGE_CONTAINER_ICONS, true);
-    Bool(USE_LARGE_CHOOSE_ITEM_ICONS, true);
-	Bool(USE_LARGE_TERRAIN_TOOLBAR, true);
-	Bool(USE_LARGE_COLLECTION_TOOLBAR, true);
-	Bool(USE_LARGE_DOODAD_SIZEBAR, true);
-	Bool(USE_LARGE_ITEM_SIZEBAR, true);
-	Bool(USE_LARGE_HOUSE_SIZEBAR, true);
-	Bool(USE_LARGE_RAW_SIZEBAR, true);
-	Bool(USE_GUI_SELECTION_SHADOW, false);
 	Int(PALETTE_COL_COUNT, 8);
-	String(PALETTE_TERRAIN_STYLE, "large icons");
-	String(PALETTE_COLLECTION_STYLE, "large icons");
-	String(PALETTE_DOODAD_STYLE, "large icons");
-	String(PALETTE_ITEM_STYLE, "listbox");
-	String(PALETTE_RAW_STYLE, "listbox");
-	Int(PALETTE_CREATURE_STYLE, 0);
 
 	section("Window");
 	String(PALETTE_LAYOUT, "");

@@ -4,34 +4,16 @@
 #include "util/image_manager.h"
 
 namespace {
-	std::unique_ptr<wxBitmap> createSelectionMarkerBitmap(int size) {
-		wxImage img(size, size, false);
-		img.InitAlpha();
-		for (int y = 0; y < size; ++y) {
-			for (int x = 0; x < size; ++x) {
-				if ((x + y) % 2 == 1) {
-					img.SetRGB(x, y, 0x00, 0x00, 0x80);
-					img.SetAlpha(x, y, 255);
-				} else {
-					img.SetRGB(x, y, 0, 0, 0);
-					img.SetAlpha(x, y, 0);
-				}
-			}
-		}
-		return std::make_unique<wxBitmap>(img);
-	}
-
-	std::unique_ptr<EditorIcon> makeEditorIcon(std::string_view pathSmall, std::string_view pathLarge) {
+    std::unique_ptr<EditorIcon> makeEditorIcon(std::string_view pathSmall, std::string_view pathLarge)
+    {
 		return std::make_unique<EditorIcon>(
-			std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(pathSmall)),
-			std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(pathLarge))
+            std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(pathSmall)), std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(pathLarge))
 		);
 	}
 
-	std::unique_ptr<EditorIcon> makeSingleEditorIcon(std::string_view path) {
-		return std::make_unique<EditorIcon>(
-			std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(path))
-		);
+    std::unique_ptr<EditorIcon> makeSingleEditorIcon(std::string_view path)
+    {
+        return std::make_unique<EditorIcon>(std::make_unique<wxBitmap>(IMAGE_MANAGER.GetBitmap(path)));
 	}
 } // namespace
 
@@ -70,11 +52,6 @@ void EditorIconRegistry::Clear() {
 
 bool EditorIconRegistry::Load() {
 	Clear();
-
-	RegisterIcon(EDITOR_SPRITE_SELECTION_MARKER, std::make_unique<EditorIcon>(
-		createSelectionMarkerBitmap(16),
-		createSelectionMarkerBitmap(32)
-	));
 
 	RegisterIcon(EDITOR_SPRITE_BRUSH_CD_1x1, makeEditorIcon(IMAGE_CIRCULAR_1_SMALL, IMAGE_CIRCULAR_1));
 	RegisterIcon(EDITOR_SPRITE_BRUSH_CD_3x3, makeEditorIcon(IMAGE_CIRCULAR_2_SMALL, IMAGE_CIRCULAR_2));

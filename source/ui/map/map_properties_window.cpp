@@ -212,9 +212,6 @@ void MapPropertiesWindow::UpdateProtocolList(std::string_view required_client_id
 	protocol_choice->Clear();
 
 	ClientVersionList protocols;
-	if (g_settings.getInteger(Config::USE_OTBM_4_FOR_ALL_MAPS)) {
-		protocols = ClientVersion::getAllVisible();
-	} else {
 		MapVersionID map_version = indexToMapVersion(version_choice->GetSelection());
 		if (map_version == MAP_OTBM_UNKNOWN) {
 			map_version = MAP_OTBM_1;
@@ -231,7 +228,6 @@ void MapPropertiesWindow::UpdateProtocolList(std::string_view required_client_id
 			}
 		} else {
 			protocols = ClientVersion::getAllForOTBMVersion(map_version);
-		}
 	}
 
     auto retainProfile = [&protocols](const std::string& id) {

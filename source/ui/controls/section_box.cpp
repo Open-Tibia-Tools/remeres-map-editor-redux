@@ -11,8 +11,31 @@
 
 namespace rme::ui::controls {
 
-    SectionBox::SectionBox(wxWindow* parent, const wxString& title, int labelWidthDip) :
-        m_labelWidthPx(labelWidthDip > 0 && parent ? parent->FromDIP(labelWidthDip) : 0)
+    namespace {
+
+        void ApplyTooltipIfUnset(wxSizer* sizer, const wxString& tooltip)
+        {
+            if (!sizer || tooltip.IsEmpty()) {
+                return;
+            }
+            for (wxSizerItem* item : sizer->GetChildren()) {
+                if (!item) {
+                    continue;
+                }
+                if (wxWindow* w = item->GetWindow()) {
+                    if (w->GetToolTipText().IsEmpty()) {
+                        w->SetToolTip(tooltip);
+                    }
+                } else if (wxSizer* childSizer = item->GetSizer()) {
+                    ApplyTooltipIfUnset(childSizer, tooltip);
+                }
+            }
+        }
+
+    } // namespace
+
+    SectionBox::SectionBox(wxWindow* parent, const wxString& title, int labelWidthDip, LabelAlign labelAlign) :
+        m_labelWidthPx(labelWidthDip > 0 && parent ? parent->FromDIP(labelWidthDip) : 0), m_labelAlign(labelAlign)
     {
         m_boxSizer = new wxStaticBoxSizer(wxVERTICAL, parent, wxEmptyString);
         wxStaticBox* box = m_boxSizer->GetStaticBox();
@@ -43,7 +66,8 @@ namespace rme::ui::controls {
     wxStaticText* SectionBox::CreateFormLabel(const wxString& label)
     {
         wxStaticBox* box = m_box.get();
-        const long lblStyle = m_labelWidthPx > 0 ? (wxALIGN_RIGHT | wxST_NO_AUTORESIZE) : wxALIGN_RIGHT;
+        const int alignFlag = (m_labelAlign == LabelAlign::Left) ? wxALIGN_LEFT : wxALIGN_RIGHT;
+        const long lblStyle = m_labelWidthPx > 0 ? (alignFlag | wxST_NO_AUTORESIZE) : alignFlag;
         auto* lbl = new wxStaticText(box, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, lblStyle);
         lbl->SetLabelText(label);
         lbl->SetFont(Theme::GetFont(9, false));
@@ -56,7 +80,7 @@ namespace rme::ui::controls {
         return lbl;
     }
 
-    void SectionBox::AddFormRow(const wxString& label, wxWindow* control, bool expandControl)
+    void SectionBox::AddFormRow(const wxString& label, wxWindow* control, bool expandControl, const wxString& tooltip)
     {
         if (!control || !m_box) {
             return;
@@ -66,7 +90,15 @@ namespace rme::ui::controls {
         if (label.IsEmpty()) {
             labelItem = m_currentFormGrid->Add(m_labelWidthPx > 0 ? m_labelWidthPx : m_box->FromDIP(1), m_box->FromDIP(1));
         } else {
-            labelItem = m_currentFormGrid->Add(CreateFormLabel(label), wxSizerFlags().Align(wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL));
+            wxStaticText* lbl = CreateFormLabel(label);
+            if (!tooltip.IsEmpty()) {
+                lbl->SetToolTip(tooltip);
+            }
+            const int sizerAlign = (m_labelAlign == LabelAlign::Left) ? wxALIGN_LEFT : wxALIGN_RIGHT;
+            labelItem = m_currentFormGrid->Add(lbl, wxSizerFlags().Align(sizerAlign | wxALIGN_CENTER_VERTICAL));
+        }
+        if (!tooltip.IsEmpty() && control->GetToolTipText().IsEmpty()) {
+            control->SetToolTip(tooltip);
         }
 
         wxSizerItem* controlItem = nullptr;
@@ -84,7 +116,7 @@ namespace rme::ui::controls {
         });
     }
 
-    void SectionBox::AddFormSizerRow(const wxString& label, wxSizer* sizer, bool expandSizer)
+    void SectionBox::AddFormSizerRow(const wxString& label, wxSizer* sizer, bool expandSizer, const wxString& tooltip)
     {
         if (!sizer || !m_box) {
             return;
@@ -93,8 +125,14 @@ namespace rme::ui::controls {
         if (label.IsEmpty()) {
             m_currentFormGrid->Add(m_labelWidthPx > 0 ? m_labelWidthPx : m_box->FromDIP(1), m_box->FromDIP(1));
         } else {
-            m_currentFormGrid->Add(CreateFormLabel(label), wxSizerFlags().Align(wxALIGN_RIGHT | wxALIGN_CENTER_VERTICAL));
+            wxStaticText* lbl = CreateFormLabel(label);
+            if (!tooltip.IsEmpty()) {
+                lbl->SetToolTip(tooltip);
         }
+            const int sizerAlign = (m_labelAlign == LabelAlign::Left) ? wxALIGN_LEFT : wxALIGN_RIGHT;
+            m_currentFormGrid->Add(lbl, wxSizerFlags().Align(sizerAlign | wxALIGN_CENTER_VERTICAL));
+        }
+        ApplyTooltipIfUnset(sizer, tooltip);
 
         if (expandSizer) {
             m_currentFormGrid->Add(sizer, wxSizerFlags(1).Expand().Align(wxALIGN_CENTER_VERTICAL));

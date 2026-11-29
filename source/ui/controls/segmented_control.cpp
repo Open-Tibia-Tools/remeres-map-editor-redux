@@ -132,6 +132,7 @@ namespace rme::ui::controls {
                 m_hoverIndex.reset();
                 Refresh();
             }
+            event.Skip();
             return;
         }
 
@@ -143,6 +144,7 @@ namespace rme::ui::controls {
                 SetCursor(wxCursor(nextHover.has_value() ? wxCURSOR_HAND : wxCURSOR_ARROW));
                 Refresh();
             }
+            event.Skip();
             return;
         }
 
@@ -152,6 +154,7 @@ namespace rme::ui::controls {
                 SetCurrentIndex(*hit, true);
             }
         }
+        event.Skip();
     }
 
     void SegmentedControl::OnKeyDown(wxKeyEvent& event)

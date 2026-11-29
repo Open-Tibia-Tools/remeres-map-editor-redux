@@ -53,8 +53,8 @@ TEST_CASE("PreferencesModel preserves listbox palette style across persistence",
 TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[preferences]")
 {
     const auto defaults = MakeDefaultPreferenceDraft();
-    REQUIRE(defaults.undoSize == 400);
-    REQUIRE(defaults.undoMemSize == 40);
+    REQUIRE(defaults.undoSize == 10000);
+    REQUIRE(defaults.undoMemSize == 1024);
     REQUIRE(defaults.higherFloorShading == 50);
     REQUIRE(defaults.overlays.primaryCursor.g == 166);
     REQUIRE(defaults.overlays.cursorShowOutline == true);
@@ -66,10 +66,8 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.borderizeDrag == true);
     REQUIRE(defaults.borderizePaste == true);
     REQUIRE(defaults.borderizeDragThreshold == 6000);
-    REQUIRE(defaults.borderizePasteThreshold == 10000);
-    REQUIRE(defaults.searchResultsLimit == 100000);
     REQUIRE(defaults.minimapUpdateDelay == 333);
-    REQUIRE(defaults.useOtbm4ForAllMaps == false);
+    REQUIRE(defaults.largeContainerIcons == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);
 }
@@ -81,57 +79,38 @@ TEST_CASE("NormalizeScreenshotDirectory preserves whitespace-only paths", "[pref
     REQUIRE(NormalizeScreenshotDirectory("/tmp/captures ") == "/tmp/captures ");
 }
 
-TEST_CASE("ComputePreferenceApplyEffects preserves pending effects across save failures and uses live memcached state", "[preferences]")
+TEST_CASE("ComputeUndoMemoryLimitBytes avoids 32-bit overflow above 2047 MB", "[preferences]")
+{
+    REQUIRE(ComputeUndoMemoryLimitBytes(0) == 0u);
+    REQUIRE(ComputeUndoMemoryLimitBytes(-10) == 0u);
+    REQUIRE(ComputeUndoMemoryLimitBytes(1024) == size_t {1024} * size_t {1024} * size_t {1024});
+    REQUIRE(ComputeUndoMemoryLimitBytes(4096) == size_t {4096} * size_t {1024} * size_t {1024});
+    REQUIRE(ComputeUndoMemoryLimitBytes(65536) == size_t {65536} * size_t {1024} * size_t {1024});
+}
+
+TEST_CASE("ComputePreferenceApplyEffects tracks dirty fields accurately", "[preferences]")
 {
     const PreferenceDraft baseline = MakeDefaultPreferenceDraft();
     PreferenceDraft modified = baseline;
     modified.vsyncMode = 0;
-    modified.showTilesetEditor = true;
+    modified.paletteDynamicStyle = "64x64 px";
     modified.floorVisibilityMode = 2;
-    modified.useMemcachedSprites = false;
 
-    // On initial failed save (m_persistedBaseline unchanged) and subsequent retry: effects stay pending.
-    const auto effectsOnRetry = ComputePreferenceApplyEffects(baseline, modified, true);
-    REQUIRE(effectsOnRetry.vsyncChanged);
-    REQUIRE(effectsOnRetry.paletteRebuildNeeded);
-    REQUIRE(effectsOnRetry.floorRefreshNeeded);
-    REQUIRE(effectsOnRetry.memcachedRestartNotice);
+    const auto effects = ComputePreferenceApplyEffects(baseline, modified);
+    REQUIRE(effects.vsyncChanged);
+    REQUIRE(effects.paletteRebuildNeeded);
+    REQUIRE(effects.floorRefreshNeeded);
+    REQUIRE_FALSE(effects.iconBgChanged);
+    REQUIRE_FALSE(effects.hardwareProfileChanged);
+    REQUIRE_FALSE(effects.themeChanged);
 
-    // Reopening Preferences after Apply (persisted queued=false, live still true):
-    PreferenceDraft reopenedBaseline = modified;
-    const auto reopenedUnchanged = ComputePreferenceApplyEffects(reopenedBaseline, reopenedBaseline, true);
-    REQUIRE_FALSE(reopenedUnchanged.vsyncChanged);
-    REQUIRE(reopenedUnchanged.memcachedRestartNotice);
+    PreferenceDraft containerToggle = baseline;
+    containerToggle.largeContainerIcons = !baseline.largeContainerIcons;
+    const auto containerEffects = ComputePreferenceApplyEffects(baseline, containerToggle);
+    REQUIRE(containerEffects.paletteRebuildNeeded);
 
-    // Reverting queued sprite caching back to the live value clears Restart Required.
-    PreferenceDraft revertedMemcached = reopenedBaseline;
-    revertedMemcached.useMemcachedSprites = true;
-    const auto afterRevert = ComputePreferenceApplyEffects(reopenedBaseline, revertedMemcached, true);
-    REQUIRE_FALSE(afterRevert.memcachedRestartNotice);
-}
-
-TEST_CASE("QueuedBoolSettingState tracks Apply, reopen, unrelated save, and restart", "[preferences]")
-{
-    auto state = QueuedBoolSettingState::DefaultInit(true);
-    REQUIRE(state.liveValue == true);
-    REQUIRE(state.queuedToSave == true);
-    REQUIRE_FALSE(state.NeedsRestartNotice(true));
-
-    // User toggles sprite caching off and clicks Apply -> only queued value updates; restart notice triggers.
-    state.StageForSave(false);
-    REQUIRE(state.liveValue == true);
-    REQUIRE(state.queuedToSave == false);
-    REQUIRE(state.NeedsRestartNotice(state.queuedToSave));
-
-    // Reopening Preferences loads persisted _TO_SAVE (false), and saving an unrelated setting keeps it false.
-    const bool reloadedDraftValue = state.ValueForPersistence();
-    REQUIRE_FALSE(reloadedDraftValue);
-    state.StageForSave(reloadedDraftValue);
-    REQUIRE_FALSE(state.ValueForPersistence());
-    REQUIRE(state.liveValue == true);
-
-    // After restart, persisted value becomes live.
-    state.LoadFromPersisted(false);
-    REQUIRE(state.liveValue == false);
-    REQUIRE_FALSE(state.NeedsRestartNotice(false));
+    const auto unchanged = ComputePreferenceApplyEffects(baseline, baseline);
+    REQUIRE_FALSE(unchanged.vsyncChanged);
+    REQUIRE_FALSE(unchanged.paletteRebuildNeeded);
+    REQUIRE_FALSE(unchanged.floorRefreshNeeded);
 }

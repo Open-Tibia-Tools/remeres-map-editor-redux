@@ -5,6 +5,7 @@
 #include <wx/filedlg.h>
 #include <wx/filename.h>
 #include <wx/sizer.h>
+#include <wx/tooltip.h>
 
 #include "ui/controls/themed_button.h"
 #include "ui/theme.h"
@@ -59,6 +60,14 @@ namespace rme::ui::controls {
             }
             e.Skip();
         });
+    }
+
+    void PathPickerRow::DoSetToolTip(wxToolTip* tip)
+    {
+        wxPanel::DoSetToolTip(tip);
+        if (m_textCtrl) {
+            m_textCtrl->SetToolTip(tip ? tip->GetTip() : wxString());
+        }
     }
 
     wxString PathPickerRow::GetPath() const
