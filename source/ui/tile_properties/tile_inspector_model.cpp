@@ -192,7 +192,10 @@ namespace TileInspector {
 	}
 
 	std::string SelectionSummary(std::size_t tiles, std::size_t items, std::size_t kinds) {
-		return std::format("Selection: {} tiles, {} items, {} kinds", tiles, items, kinds);
+		const auto count = [](std::size_t n, std::string_view one, std::string_view many) {
+			return std::format("{} {}", n, n == 1 ? one : many);
+		};
+		return std::format("Selection: {}, {}, {}", count(tiles, "tile", "tiles"), count(items, "item", "items"), count(kinds, "kind", "kinds"));
 	}
 
 	int MaxCount(const CountFacts& facts) noexcept {

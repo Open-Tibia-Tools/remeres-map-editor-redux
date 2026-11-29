@@ -99,6 +99,8 @@ TEST_CASE("aggregate limits and caption", "[tile_inspector]") {
 	CHECK(CanAggregate(kMaxAggregateTiles));
 	CHECK_FALSE(CanAggregate(kMaxAggregateTiles + 1));
 	CHECK(SelectionSummary(12, 40, 7) == "Selection: 12 tiles, 40 items, 7 kinds");
+	CHECK(SelectionSummary(6, 12, 1) == "Selection: 6 tiles, 12 items, 1 kind");
+	CHECK(SelectionSummary(1, 1, 1) == "Selection: 1 tile, 1 item, 1 kind");
 }
 
 TEST_CASE("count limit depends on the item", "[tile_inspector]") {
