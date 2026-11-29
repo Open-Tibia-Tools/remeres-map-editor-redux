@@ -194,11 +194,8 @@ void FindItemDialog::buildLayout() {
 		if (grid_toolbar_) grid_toolbar_->SetGridSpacing(spacingPx);
 	};
 
-	const unsigned toolbar_parts = TilesetGridToolbar::Part_Sort |
-	                               TilesetGridToolbar::Part_Labels |
-	                               TilesetGridToolbar::Part_Size |
-	                               TilesetGridToolbar::Part_Indicators |
-	                               TilesetGridToolbar::Part_Spacing;
+	using Parts = TilesetGridToolbar::Parts;
+	const Parts toolbar_parts = Parts::Sort | Parts::Labels | Parts::Size | Parts::Indicators | Parts::Spacing;
 
 	grid_toolbar_ = new TilesetGridToolbar(
 		results_box->GetStaticBox(),

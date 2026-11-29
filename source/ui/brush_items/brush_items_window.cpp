@@ -336,11 +336,8 @@ void BrushItemsWindow::BuildUI() {
 		}
 	};
 
-	const unsigned parts = TilesetGridToolbar::Part_Sort |
-	                       TilesetGridToolbar::Part_Labels |
-	                       TilesetGridToolbar::Part_Size |
-	                       TilesetGridToolbar::Part_Indicators |
-	                       TilesetGridToolbar::Part_Spacing;
+	using Parts = TilesetGridToolbar::Parts;
+	const Parts parts = Parts::Sort | Parts::Labels | Parts::Size | Parts::Indicators | Parts::Spacing;
 	const bool initShowLabels = g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS);
 	const bool initDogEar = g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR);
 	m_grid->SetShowLabels(initShowLabels);

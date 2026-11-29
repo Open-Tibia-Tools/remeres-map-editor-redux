@@ -206,7 +206,8 @@ void ReplaceToolWindow::InitLayout() {
 	ruleViewActions.icon_size = [this](int size) {
 		ruleBuilder->SetIconSize(size);
 	};
-	m_ruleViewToolbar = new TilesetGridToolbar(ruleToolbar, std::move(ruleViewActions), TilesetGridToolbar::Part_Labels | TilesetGridToolbar::Part_Size);
+	const TilesetGridToolbar::Parts ruleViewParts = TilesetGridToolbar::Parts::Labels | TilesetGridToolbar::Parts::Size;
+	m_ruleViewToolbar = new TilesetGridToolbar(ruleToolbar, std::move(ruleViewActions), ruleViewParts);
 	m_ruleViewToolbar->SetState(ruleBuilder->GetShowLabels(), ruleBuilder->GetIconSize(), false, TilesetSortKey::Name, TilesetSortDirection::Ascending, false);
 	ruleToolbarSizer->Add(m_ruleViewToolbar, wxSizerFlags(1).CenterVertical());
 
@@ -311,7 +312,7 @@ void ReplaceToolWindow::InitLayout() {
 		if (m_exactGrid) m_exactGrid->SetGridSpacing(spacingPx);
 	};
 
-	m_suggestionsToolbar = new TilesetGridToolbar(col3Card, std::move(suggestionActions), TilesetGridToolbar::Part_Standard);
+	m_suggestionsToolbar = new TilesetGridToolbar(col3Card, std::move(suggestionActions), TilesetGridToolbar::Parts::Standard);
 	m_suggestionsToolbar->SetState(m_noFilterGrid->GetShowLabels(), m_noFilterGrid->GetIconSize(), m_noFilterGrid->HasSort(), m_noFilterGrid->GetSortKey(), m_noFilterGrid->GetSortDirection(), false);
 
 	col3Card->GetContentSizer()->Add(m_suggestionsToolbar, wxSizerFlags(0).Expand().Border(wxLEFT | wxRIGHT | wxTOP, padding));

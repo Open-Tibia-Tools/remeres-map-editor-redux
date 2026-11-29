@@ -6,7 +6,7 @@
 - `source/item_definitions/core/item_definition_types.h`: `ItemDecayInfo` (decay configured, `decayTo` target, `duration`) and `ItemDecayState`.
 - `ApplyItemDecayAttribute` (same file, pure) turns one items.xml `decayTo`, `decaytime`/`decay` or `duration` attribute into `ItemDecayInfo`; `source/item_definitions/formats/xml/xml_item_parser.cpp` calls it for `XmlItemFragment::decay`. The resolver copies it into the row and `item_definitions_loader.cpp` resolves the chains once all rows are known. `ItemDefinitionView::decayInfo()` and `decayState()` expose the result.
 - `source/palette/controls/virtual_brush_grid.cpp`: `BrushDecayState` takes the worst state over the brush's own items (RAW: its item; ground: its tiles; wall: its pieces; others: `getRelatedItems`). `source/util/grid_cell_renderer.cpp`: `DrawDecayBadge`.
-- `source/palette/controls/tileset_grid_toolbar.{h,cpp}`: `Part_DecayMarkers`, the hourglass toggle, backed by `Config::PALETTE_INDICATOR_DECAY` (on by default).
+- `source/palette/controls/tileset_grid_toolbar.{h,cpp}`: `Parts::DecayMarkers` (an `enum class` with `|`, `&`, `~` and `Has`), the hourglass toggle, backed by `Config::PALETTE_INDICATOR_DECAY` (on by default).
 - Tests: `tests/test_item_decay.cpp`.
 
 ## 2. When to Use It

@@ -289,7 +289,8 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const DynamicPaletteDefin
 			ApplyFilter();
 		};
 
-		const unsigned parts = TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll | TilesetGridToolbar::Part_DecayMarkers;
+		using Parts = TilesetGridToolbar::Parts;
+		const Parts parts = Parts::Standard | Parts::FilterAll | Parts::DecayMarkers;
 		gridToolbar = new TilesetGridToolbar(tmp_cb, std::move(actions), parts);
 		gridToolbar->SetStacked(true);
 		gridToolbar->SetState(m_showLabels, m_tileSize, m_hasSort, m_sortKey, m_sortDir, m_filterAll, m_isListMode);

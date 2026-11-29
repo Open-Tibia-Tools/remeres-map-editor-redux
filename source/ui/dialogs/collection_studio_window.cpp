@@ -60,7 +60,7 @@ void CollectionStudioWindow::InitLayout() {
 	m_itemToolbar = new TilesetGridToolbar(
 		itemsBox->GetStaticBox(),
 		std::move(itemActions),
-		TilesetGridToolbar::Part_Standard & ~TilesetGridToolbar::Part_FilterAll
+		TilesetGridToolbar::Parts::Standard & ~TilesetGridToolbar::Parts::FilterAll
 	);
 	m_itemToolbar->SetState(false, 32, false, TilesetSortKey::Name, TilesetSortDirection::Ascending, false);
 	itemsBox->Add(m_itemToolbar, wxSizerFlags().Expand().Border(wxBOTTOM, 4));
@@ -107,7 +107,7 @@ void CollectionStudioWindow::InitLayout() {
 	m_brushToolbar = new TilesetGridToolbar(
 		brushesBox->GetStaticBox(),
 		std::move(brushActions),
-		TilesetGridToolbar::Part_Standard & ~TilesetGridToolbar::Part_FilterAll
+		TilesetGridToolbar::Parts::Standard & ~TilesetGridToolbar::Parts::FilterAll
 	);
 	m_brushToolbar->SetState(false, 32, false, TilesetSortKey::Name, TilesetSortDirection::Ascending, false);
 	brushesBox->Add(m_brushToolbar, wxSizerFlags().Expand().Border(wxBOTTOM, 4));

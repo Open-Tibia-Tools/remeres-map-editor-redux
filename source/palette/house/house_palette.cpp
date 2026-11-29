@@ -478,7 +478,7 @@ HousePalette::HousePalette(wxWindow* parent, wxWindowID id) :
 		if (canvas_) canvas_->SetFilter("");
 	};
 
-	toolbar_ = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Sort | TilesetGridToolbar::Part_Search);
+	toolbar_ = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Parts::Sort | TilesetGridToolbar::Parts::Search);
 	box_sizer->Add(toolbar_, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
 
 	// 3. Modern House Card Canvas

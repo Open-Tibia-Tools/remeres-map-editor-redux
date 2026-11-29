@@ -300,7 +300,7 @@ SearchResultWindow::SearchResultWindow(wxWindow* parent) :
 		ApplyFilter("");
 	};
 
-	m_gridToolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Sort | TilesetGridToolbar::Part_Search);
+	m_gridToolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Parts::Sort | TilesetGridToolbar::Parts::Search);
 	m_gridToolbar->SetStacked(true);
 
 	// Add custom actions to the AUI toolbar: Expand All, Collapse All

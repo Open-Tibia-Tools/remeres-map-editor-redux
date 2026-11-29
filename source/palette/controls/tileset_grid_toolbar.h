@@ -66,21 +66,22 @@ public:
 	 * behaviour; a pane that has no sorting, or no search box, simply asks for
 	 * the parts it uses.
 	 */
-	enum Parts : unsigned {
-		Part_Sort = 1u << 0,
-		Part_Labels = 1u << 1,
-		Part_Size = 1u << 2,
-		Part_FilterAll = 1u << 3,
-		Part_Search = 1u << 4,
-		Part_Indicators = 1u << 5,
-		Part_Spacing = 1u << 6,
-		// Decay markers on brush cells. A global setting, not part of Part_Standard: only the
-		// palettes that draw brushes through VirtualBrushGrid show the toggle.
-		Part_DecayMarkers = 1u << 7,
-		Part_Standard = Part_Sort | Part_Labels | Part_Size | Part_Indicators | Part_Spacing | Part_Search,
+	enum class Parts : unsigned {
+		None = 0,
+		Sort = 1u << 0,
+		Labels = 1u << 1,
+		Size = 1u << 2,
+		FilterAll = 1u << 3,
+		Search = 1u << 4,
+		Indicators = 1u << 5,
+		Spacing = 1u << 6,
+		// Decay markers on brush cells. A global setting, not part of Standard: only the palettes
+		// that draw brushes through VirtualBrushGrid show the toggle.
+		DecayMarkers = 1u << 7,
+		Standard = Sort | Labels | Size | Indicators | Spacing | Search,
 	};
 
-	TilesetGridToolbar(wxWindow* parent, Actions actions, unsigned parts = Part_Standard);
+	TilesetGridToolbar(wxWindow* parent, Actions actions, Parts parts = Parts::Standard);
 
 	/** Reflects the current state without invoking the callbacks. */
 	void SetState(
@@ -148,7 +149,7 @@ private:
 	void ApplySearchTheme();
 
 	Actions m_actions;
-	unsigned m_parts = Part_Standard;
+	Parts m_parts = Parts::Standard;
 	wxAuiToolBar* m_toolbar = nullptr;
 	wxSearchCtrl* m_searchCtrl = nullptr;
 	wxBoxSizer* m_toolbarRow = nullptr;
@@ -165,5 +166,19 @@ private:
 	bool m_indicatorDogEar = false;
 	int m_gridSpacing = 4;
 };
+
+// Bit operations on toolbar parts; Has asks whether a set includes a part.
+constexpr TilesetGridToolbar::Parts operator|(TilesetGridToolbar::Parts a, TilesetGridToolbar::Parts b) {
+	return static_cast<TilesetGridToolbar::Parts>(static_cast<unsigned>(a) | static_cast<unsigned>(b));
+}
+constexpr TilesetGridToolbar::Parts operator&(TilesetGridToolbar::Parts a, TilesetGridToolbar::Parts b) {
+	return static_cast<TilesetGridToolbar::Parts>(static_cast<unsigned>(a) & static_cast<unsigned>(b));
+}
+constexpr TilesetGridToolbar::Parts operator~(TilesetGridToolbar::Parts a) {
+	return static_cast<TilesetGridToolbar::Parts>(~static_cast<unsigned>(a));
+}
+constexpr bool Has(TilesetGridToolbar::Parts set, TilesetGridToolbar::Parts part) {
+	return (set & part) != TilesetGridToolbar::Parts::None;
+}
 
 #endif

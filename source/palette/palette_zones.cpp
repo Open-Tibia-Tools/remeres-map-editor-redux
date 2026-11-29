@@ -642,7 +642,7 @@ ZonePalettePanel::ZonePalettePanel(wxWindow* parent, wxWindowID id) :
 		if (canvas_) canvas_->SetFilter("");
 	};
 
-	toolbar_ = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Sort | TilesetGridToolbar::Part_Search);
+	toolbar_ = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Parts::Sort | TilesetGridToolbar::Parts::Search);
 
 	// Expand / Collapse tools on toolbar
 	if (auto* aui = toolbar_->GetToolBar()) {

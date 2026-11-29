@@ -32,7 +32,7 @@ namespace {
 	};
 } // namespace
 
-TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsigned parts) :
+TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, Parts parts) :
 	wxPanel(parent, wxID_ANY),
 	m_actions(std::move(actions)),
 	m_parts(parts) {
@@ -48,34 +48,34 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	m_toolbar->SetToolBitmapSize(iconSize);
 	m_toolbar->SetMargins(1, 1, 1, 1);
 	m_toolbar->SetToolBorderPadding(2);
-	if (parts & Part_Sort) {
+	if (Has(parts, Parts::Sort)) {
 		m_toolbar->AddTool(TOOL_SORT_AZ, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_SORT_ALPHA_DOWN, iconColor), "Sort ascending (A-Z)");
 		m_toolbar->AddTool(TOOL_SORT_ZA, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_SORT_ALPHA_UP, iconColor), "Sort descending (Z-A)");
 	}
-	if (parts & Part_Labels) {
+	if (Has(parts, Parts::Labels)) {
 		m_toolbar->AddTool(TOOL_TOGGLE_LABELS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TAG, iconColor), "Toggle labels", wxITEM_CHECK);
 	}
-	if (parts & Part_Size) {
+	if (Has(parts, Parts::Size)) {
 		m_toolbar->AddTool(TOOL_CHANGE_SIZE, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_MAXIMIZE, iconColor), "Tile size");
 	}
-	if (parts & Part_Indicators) {
+	if (Has(parts, Parts::Indicators)) {
 		m_toolbar->AddTool(TOOL_BRUSH_INDICATORS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_PAINTBRUSH, iconColor), "Brush indicator", wxITEM_CHECK);
 	}
-	if (parts & Part_DecayMarkers) {
+	if (Has(parts, Parts::DecayMarkers)) {
 		const wxBitmapBundle hourglass = IMAGE_MANAGER.GetBitmapBundle(ICON_HOURGLASS, iconColor);
 		m_toolbar->AddTool(TOOL_DECAY_MARKERS, wxEmptyString, hourglass, "Decay markers", wxITEM_CHECK);
 	}
-	if (parts & Part_Spacing) {
+	if (Has(parts, Parts::Spacing)) {
 		m_toolbar->AddTool(TOOL_GRID_SPACING, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor), "Grid spacing");
 	}
-	if (parts & Part_FilterAll) {
+	if (Has(parts, Parts::FilterAll)) {
 		m_toolbar->AddTool(TOOL_FILTER_ALL, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_FILTER, iconColor), "Filter all tilesets and palettes", wxITEM_CHECK);
 	}
-	m_toolbar->ToggleTool(TOOL_TOGGLE_LABELS, m_showLabels && (parts & Part_Labels));
-	if (parts & Part_Indicators) {
+	m_toolbar->ToggleTool(TOOL_TOGGLE_LABELS, m_showLabels && Has(parts, Parts::Labels));
+	if (Has(parts, Parts::Indicators)) {
 		m_toolbar->ToggleTool(TOOL_BRUSH_INDICATORS, m_indicatorDogEar);
 	}
-	if (parts & Part_DecayMarkers) {
+	if (Has(parts, Parts::DecayMarkers)) {
 		m_toolbar->ToggleTool(TOOL_DECAY_MARKERS, g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY));
 		// The setting is shared by every palette: each toolbar follows it on idle, so a toggle in
 		// one palette shows in the others too.
@@ -90,7 +90,7 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	m_toolbarRow->Add(m_toolbar, wxSizerFlags().CenterVertical());
 
 	m_searchRow = new wxBoxSizer(wxHORIZONTAL);
-	if (parts & Part_Search) {
+	if (Has(parts, Parts::Search)) {
 		m_searchCtrl = new PaletteSearchCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_PROCESS_ENTER);
 		m_searchCtrl->SetDescriptiveText("Search...");
 		m_searchCtrl->ShowCancelButton(true);

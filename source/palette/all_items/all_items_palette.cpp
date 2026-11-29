@@ -85,7 +85,8 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 	};
 	actions.filter_focus_lost = []() {};
 
-	toolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_DecayMarkers);
+	using Parts = TilesetGridToolbar::Parts;
+	toolbar = new TilesetGridToolbar(this, std::move(actions), Parts::Standard | Parts::DecayMarkers);
 	toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
 	toolbar->SetIndicatorState(indicator_dogear);
 	toolbar->SetGridSpacing(grid_spacing);
