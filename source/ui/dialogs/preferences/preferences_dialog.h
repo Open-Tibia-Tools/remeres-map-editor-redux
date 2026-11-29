@@ -93,6 +93,9 @@ namespace rme::ui::dialogs {
         wxSpinCtrl* m_minimapDelaySpin = nullptr;
         wxChoice* m_copyPosFormatChoice = nullptr;
         wxStaticText* m_copyPosPreviewLbl = nullptr;
+        rme::ui::controls::PathPickerRow* m_testServerClientRow = nullptr;
+        rme::ui::controls::PathPickerRow* m_testServerServerRow = nullptr;
+        rme::ui::controls::PathPickerRow* m_testServerDirRow = nullptr;
 
         // Tab 2: Editor
         wxCheckBox* m_autoAssignDoorIdChk = nullptr;

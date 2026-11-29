@@ -391,6 +391,9 @@ bool Settings::IO(IOMode mode)
 	Bool(USE_UPDATER, true);
 	Bool(AUTOCHECK_FOR_UPDATES, false);
 	Bool(SHOW_LOAD_WARNINGS_DIALOG, true);
+	String(TEST_SERVER_CLIENT_EXECUTABLE, "");
+	String(TEST_SERVER_SERVER_EXECUTABLE, "");
+	String(TEST_SERVER_SERVER_DIRECTORY, "");
 
 	section("Version");
 	Int(VERSION_ID, 0);

@@ -116,6 +116,9 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::UNDO_MEM_SIZE, draft.undoMemSize);
             g_settings.setInteger(Config::MINIMAP_UPDATE_DELAY, draft.minimapUpdateDelay);
             g_settings.setInteger(Config::COPY_POSITION_FORMAT, draft.copyPositionFormat);
+            g_settings.setString(Config::TEST_SERVER_CLIENT_EXECUTABLE, draft.testServerClientExecutable);
+            g_settings.setString(Config::TEST_SERVER_SERVER_EXECUTABLE, draft.testServerServerExecutable);
+            g_settings.setString(Config::TEST_SERVER_SERVER_DIRECTORY, draft.testServerServerDirectory);
 
             // Editor
             g_settings.setInteger(Config::FLOOR_VISIBILITY_MODE, draft.floorVisibilityMode);
@@ -214,10 +217,13 @@ namespace rme::ui::dialogs {
             Config::ZOOM_SPEED,
         }};
 
-        constexpr std::array<Config::Key, 3> kSnapshotStringKeys {{
+        constexpr std::array<Config::Key, 6> kSnapshotStringKeys {{
             Config::SCREENSHOT_DIRECTORY,
             Config::SCREENSHOT_FORMAT,
             Config::PALETTE_DYNAMIC_STYLE,
+            Config::TEST_SERVER_CLIENT_EXECUTABLE,
+            Config::TEST_SERVER_SERVER_EXECUTABLE,
+            Config::TEST_SERVER_SERVER_DIRECTORY,
         }};
 
         struct RawSettingsSnapshot {
@@ -498,6 +504,27 @@ namespace rme::ui::dialogs {
         layout->Add(clipSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         m_copyPosFormatChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { UpdatePositionPreview(); });
+
+        auto* testServerSec = addSection("Test in server");
+        m_testServerClientRow = new PathPickerRow(testServerSec->Host(), false);
+        m_testServerClientRow->SetHint("OTClient executable");
+        testServerSec->AddFormRow(
+            "Game client:", m_testServerClientRow, true,
+            "OTClient executable that supports launch sessions (--session). Map > Test in Server starts the offline server with a copy "
+            "of the open map, then this client, which logs in at the centre of the view."
+        );
+        m_testServerServerRow = new PathPickerRow(testServerSec->Host(), false);
+        m_testServerServerRow->SetHint("Empty: tfs_server next to the game client");
+        testServerSec->AddFormRow(
+            "Server:", m_testServerServerRow, true, "Offline TFS executable. Leave empty to use tfs_server next to the game client."
+        );
+        m_testServerDirRow = new PathPickerRow(testServerSec->Host(), true);
+        m_testServerDirRow->SetHint("Empty: found above the server executable");
+        testServerSec->AddFormRow(
+            "Server folder:", m_testServerDirRow, true,
+            "The server's datapack folder (config.lua and data/). Leave empty to find it above the server executable."
+        );
+        layout->Add(testServerSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
         scroll->FitInside();
@@ -953,6 +980,9 @@ namespace rme::ui::dialogs {
         draft.undoMemSize = std::clamp(g_settings.getInteger(Config::UNDO_MEM_SIZE), 5, 65536);
         draft.minimapUpdateDelay = std::clamp(g_settings.getInteger(Config::MINIMAP_UPDATE_DELAY), 50, 5000);
         draft.copyPositionFormat = static_cast<int>(PositionFormatFromSetting(g_settings.getInteger(Config::COPY_POSITION_FORMAT)));
+        draft.testServerClientExecutable = g_settings.getString(Config::TEST_SERVER_CLIENT_EXECUTABLE);
+        draft.testServerServerExecutable = g_settings.getString(Config::TEST_SERVER_SERVER_EXECUTABLE);
+        draft.testServerServerDirectory = g_settings.getString(Config::TEST_SERVER_SERVER_DIRECTORY);
 
         draft.floorVisibilityMode = static_cast<int>(SanitizeFloorVisibilityMode(g_settings.getInteger(Config::FLOOR_VISIBILITY_MODE)));
         draft.higherFloorShading = std::clamp(g_settings.getInteger(Config::TRANSPARENT_FLOORS_SHADE), 0, 100);
@@ -1018,6 +1048,9 @@ namespace rme::ui::dialogs {
         m_copyPosFormatChoice->SetSelection(std::clamp(draft.copyPositionFormat, 0, static_cast<int>(m_copyPosFormatChoice->GetCount()) - 1)
         );
         UpdatePositionPreview();
+        m_testServerClientRow->SetPath(wxstr(draft.testServerClientExecutable));
+        m_testServerServerRow->SetPath(wxstr(draft.testServerServerExecutable));
+        m_testServerDirRow->SetPath(wxstr(draft.testServerServerDirectory));
 
         m_floorVisModeChoice->SetSelection(std::clamp(draft.floorVisibilityMode, 0, 1));
         m_higherFloorShadeSlider->SetValue(std::clamp(draft.higherFloorShading, 0, 100));
@@ -1094,6 +1127,13 @@ namespace rme::ui::dialogs {
         draft.undoMemSize = m_undoMemSizeSpin->GetValue();
         draft.minimapUpdateDelay = m_minimapDelaySpin->GetValue();
         draft.copyPositionFormat = std::max(0, m_copyPosFormatChoice->GetSelection());
+        // UTF-8 on both ends (wxstr() reads it back): a path with non-ASCII letters must survive.
+        const auto pathOf = [](const PathPickerRow* row) {
+            return row->GetPath().Trim(true).Trim(false).ToStdString(wxConvUTF8);
+        };
+        draft.testServerClientExecutable = pathOf(m_testServerClientRow);
+        draft.testServerServerExecutable = pathOf(m_testServerServerRow);
+        draft.testServerServerDirectory = pathOf(m_testServerDirRow);
 
         draft.floorVisibilityMode = static_cast<int>(SanitizeFloorVisibilityMode(m_floorVisModeChoice->GetSelection()));
         draft.higherFloorShading = m_higherFloorShadeSlider->GetValue();
@@ -1319,8 +1359,10 @@ namespace rme::ui::dialogs {
         for (auto& r : m_overlayRows) {
             refreshRgbaRow(r);
         }
-        if (m_screenshotDirRow) {
-            m_screenshotDirRow->RefreshTheme();
+        for (auto* row : {m_screenshotDirRow, m_testServerClientRow, m_testServerServerRow, m_testServerDirRow}) {
+            if (row) {
+                row->RefreshTheme();
+            }
         }
         if (m_copyPosPreviewLbl) {
             m_copyPosPreviewLbl->SetForegroundColour(Theme::Get(Theme::Role::Accent));

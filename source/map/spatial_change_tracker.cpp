@@ -18,6 +18,7 @@ SpatialChangeTracker::SpatialChangeTracker(SpatialChangeTracker&& other) noexcep
 	dirty_chunks_(std::move(other.dirty_chunks_)),
 	listeners_(std::move(other.listeners_)),
 	region_listeners_(std::move(other.region_listeners_)),
+	area_listeners_(std::move(other.area_listeners_)),
 	next_listener_id_(other.next_listener_id_),
 	lifetime_token_(std::move(other.lifetime_token_)) {
     if (lifetime_token_) {
@@ -26,6 +27,7 @@ SpatialChangeTracker::SpatialChangeTracker(SpatialChangeTracker&& other) noexcep
     other.all_dirty_ = false;
 	other.listeners_.clear();
 	other.region_listeners_.clear();
+	other.area_listeners_.clear();
 }
 
 SpatialChangeTracker& SpatialChangeTracker::operator=(SpatialChangeTracker&& other) noexcept {
@@ -39,6 +41,7 @@ SpatialChangeTracker& SpatialChangeTracker::operator=(SpatialChangeTracker&& oth
 		dirty_chunks_ = std::move(other.dirty_chunks_);
 		listeners_ = std::move(other.listeners_);
 		region_listeners_ = std::move(other.region_listeners_);
+		area_listeners_ = std::move(other.area_listeners_);
 		next_listener_id_ = other.next_listener_id_;
 		lifetime_token_ = std::move(other.lifetime_token_);
         if (lifetime_token_) {
@@ -47,6 +50,7 @@ SpatialChangeTracker& SpatialChangeTracker::operator=(SpatialChangeTracker&& oth
         other.all_dirty_ = false;
 		other.listeners_.clear();
 		other.region_listeners_.clear();
+		other.area_listeners_.clear();
 	}
 	return *this;
 }
@@ -72,6 +76,18 @@ void SpatialChangeTracker::markTileDirty(int32_t x, int32_t y, int32_t z) {
 	notifyRegionListeners(cx, cy, cx, cy, z, false);
 }
 
+void SpatialChangeTracker::markTileContentDirty(const Position& pos) {
+	if (pos.z < 0 || pos.z >= MAP_LAYERS) {
+		return;
+	}
+	markTileDirty(pos.x, pos.y, pos.z);
+	notifyAreaListeners(DirtyArea { .start_x = pos.x, .start_y = pos.y, .end_x = pos.x, .end_y = pos.y, .z = pos.z });
+}
+
+void SpatialChangeTracker::markMapContentChanged() {
+	notifyAreaListeners(DirtyArea { .whole_map = true });
+}
+
 void SpatialChangeTracker::markNodeDirty(int32_t nx, int32_t ny, int32_t z) {
 	if (z < 0 || z >= MAP_LAYERS) {
 		return;
@@ -80,6 +96,7 @@ void SpatialChangeTracker::markNodeDirty(int32_t nx, int32_t ny, int32_t z) {
 	const int32_t tile_x = nx << NODE_SHIFT;
 	const int32_t tile_y = ny << NODE_SHIFT;
 	++generation_;
+	notifyAreaListeners(DirtyArea { .start_x = tile_x, .start_y = tile_y, .end_x = tile_x + NODE_SIZE - 1, .end_y = tile_y + NODE_SIZE - 1, .z = z });
 
 	if (all_dirty_) {
 		notifyListeners();
@@ -151,6 +168,7 @@ void SpatialChangeTracker::markAllDirty() {
 	all_dirty_ = true;
 	dirty_chunks_.clear();
 	++generation_;
+	notifyAreaListeners(DirtyArea { .whole_map = true });
 	notifyListeners();
 	notifyRegionListeners(0, 0, 0, 0, 0, true);
 }
@@ -210,6 +228,26 @@ void SpatialChangeTracker::notifyRegionListeners(int32_t min_cx, int32_t min_cy,
 	for (const auto& entry : region_listeners_) {
 		if (entry.callback) {
 			entry.callback(min_cx, min_cy, max_cx, max_cy, z, all_dirty);
+		}
+	}
+}
+
+uint32_t SpatialChangeTracker::addAreaListener(AreaListener listener) {
+	const uint32_t id = next_listener_id_++;
+	area_listeners_.push_back(AreaListenerEntry { id, std::move(listener) });
+	return id;
+}
+
+void SpatialChangeTracker::removeAreaListener(uint32_t listener_id) {
+	std::erase_if(area_listeners_, [listener_id](const AreaListenerEntry& entry) {
+		return entry.id == listener_id;
+	});
+}
+
+void SpatialChangeTracker::notifyAreaListeners(const DirtyArea& area) {
+	for (const auto& entry : area_listeners_) {
+		if (entry.callback) {
+			entry.callback(area);
 		}
 	}
 }

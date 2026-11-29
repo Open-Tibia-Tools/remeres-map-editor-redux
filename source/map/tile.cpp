@@ -418,7 +418,7 @@ void Tile::modify() {
 
 	if (Editor* editor = g_gui.GetCurrentEditor()) {
 		const Position position = getPosition();
-		editor->map.getChangeTracker().markTileDirty(position);
+		editor->map.getChangeTracker().markTileContentDirty(position);
 		if (!ownedLocation && editor->map.getTile(position) == this) {
 			g_minimap.MarkTileDirty(editor->map, position);
 		}

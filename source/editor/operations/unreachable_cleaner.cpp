@@ -539,6 +539,7 @@ UnreachableCleanerResult UnreachableCleaner::Clean(Editor& editor, const Unreach
 
 	for (const auto& pos : to_remove) {
 		(void)map.setTile(pos, nullptr);
+		map.getChangeTracker().markTileContentDirty(pos);
 		++result.tiles_removed;
 		++remove_done;
 

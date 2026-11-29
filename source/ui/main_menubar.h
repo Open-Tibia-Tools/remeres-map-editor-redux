@@ -185,6 +185,8 @@ namespace MenuBar {
         SCRIPTS_MANAGER,
         SCRIPTS_OPEN_FOLDER,
         SCRIPTS_RELOAD,
+
+        TEST_IN_SERVER,
     };
 }
 
@@ -196,6 +198,7 @@ class FileMenuHandler;
 class NavigationMenuHandler;
 class PaletteMenuHandler;
 class ScriptMenuHandler;
+class TestServerLauncher;
 
 class MainMenuBar : public wxEvtHandler {
 	friend class MenuBarLoader;
@@ -301,6 +304,7 @@ public:
 	void OnMapCleanup(wxCommandEvent& event);
 	void OnMapCleanInvalidZones(wxCommandEvent& event);
 	void OnMapProperties(wxCommandEvent& event);
+	void OnTestInServer(wxCommandEvent& event);
 
 	void OnToolbars(wxCommandEvent& event);
 	void OnNewView(wxCommandEvent& event);
@@ -357,6 +361,8 @@ protected:
 	FileMenuHandler* fileMenuHandler;
 	NavigationMenuHandler* navigationMenuHandler;
 	PaletteMenuHandler* paletteMenuHandler;
+	// Owns the game client started by Map > Test in Server; closing the editor closes it.
+	std::unique_ptr<TestServerLauncher> testServerLauncher;
 
 public:
 	ScriptMenuHandler* scriptMenuHandler;
