@@ -152,7 +152,7 @@ namespace {
     FindBestMatchInList(const std::vector<std::unique_ptr<ClientVersion>>& list, OtbVersionID id, const ClientVersion* preferred)
     {
         const auto candidates = ToCandidates(list);
-        const std::string_view preferredId = preferred ? std::string_view(preferred->getName()) : std::string_view {};
+        const std::string preferredId = preferred ? preferred->getName() : std::string {};
         if (const auto idx = rme::app::client_config::FindBestMatchVersionIndex(candidates, static_cast<uint32_t>(id), preferredId)) {
             return list[*idx].get();
         }
@@ -380,7 +380,7 @@ ClientVersion* ClientVersion::getBestMatchOrCatalog(OtbVersionID id)
 {
     const auto savedCandidates = ToCandidates(client_versions);
     const auto catalogCandidates = ToCandidates(template_versions);
-    const std::string_view preferredId = latest_version ? std::string_view(latest_version->getName()) : std::string_view {};
+    const std::string preferredId = latest_version ? latest_version->getName() : std::string {};
     if (const auto sel
         = rme::app::client_config::SelectBestMatchOrCatalog(savedCandidates, catalogCandidates, static_cast<uint32_t>(id), preferredId)) {
         return sel->fromCatalog ? template_versions[sel->index].get() : client_versions[sel->index].get();
