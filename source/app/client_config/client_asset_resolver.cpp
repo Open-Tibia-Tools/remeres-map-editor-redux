@@ -61,6 +61,16 @@ namespace rme::app::client_config {
             return abs.lexically_normal();
         }
 
+        std::string NormalizePathForCompare(std::string_view raw)
+        {
+            const std::filesystem::path norm = NormalizeAbsolute(PathFromUtf8(TrimCopy(raw)));
+            std::string normalized = PathToGenericUtf8(norm);
+#ifdef _WIN32
+            normalized = LowercaseCopy(normalized);
+#endif
+            return normalized;
+        }
+
     } // namespace
 
     DataSourceKind ToDataSourceKind(ItemDefinitionMode mode) noexcept
@@ -659,6 +669,18 @@ namespace rme::app::client_config {
             }
         }
         return trimmed;
+    }
+
+    bool IsAutoItemsDbFromClientPath(const ClientConfigDraft& draft, const ClientAssetResolveResult& resolution)
+    {
+        if (draft.itemsDbUserOverwritten || !resolution.itemsDbFromClientPath || resolution.resolvedItemsDb.empty()) {
+            return false;
+        }
+        const std::string draftPath = TrimCopy(draft.itemsDbPath);
+        if (draftPath.empty()) {
+            return false;
+        }
+        return NormalizePathForCompare(draftPath) == NormalizePathForCompare(resolution.resolvedItemsDb);
     }
 
     std::vector<VersionComboEntry>

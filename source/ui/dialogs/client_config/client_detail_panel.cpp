@@ -291,7 +291,12 @@ namespace rme::ui::dialogs {
                 MarkFieldEdited(m_nameEdit, "name");
             }
         });
-        m_descEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { MarkFieldEdited(m_descEdit, "description"); });
+        m_descEdit->Bind(wxEVT_TEXT, [this](wxCommandEvent&) {
+            if (!m_updatingForm && m_currentDraft) {
+                m_currentDraft->description = nstr(m_descEdit->GetValue());
+                MarkFieldEdited(m_descEdit, "description");
+            }
+        });
 
         m_clientPathRow->Bind(EVT_PATH_PICKER_CHANGED, [this](wxCommandEvent&) {
             if (!m_updatingForm && m_currentDraft) {
@@ -718,16 +723,23 @@ namespace rme::ui::dialogs {
         if (m_updatingForm || !m_currentDraft) {
             return;
         }
+
+        const std::string dataDirText = nstr(m_dataDirRow->GetPath().Trim(true).Trim(false));
+        const std::string nextDataDir = NormalizeDataDirForStorage(
+            dataDirText, WxPathToFs(FileSystem::GetDataDirectory()), WxPathToFs(FileSystem::GetExecDirectory())
+        );
+        if (nextDataDir == m_currentDraft->dataDirectory) {
+            return;
+        }
+
+        const bool wasPendingDetection = m_pendingDetection;
         InvalidatePendingDetection();
 
         const auto kind = static_cast<DataSourceKind>(std::clamp(m_sourceSeg->GetCurrentIndex(), 0, 3));
         const bool preserveProtoOtb = (m_currentDraft->definitionMode == ItemDefinitionMode::ProtobufOtb);
         const bool noOtb = (kind == DataSourceKind::Dat) || (kind == DataSourceKind::Proto && !preserveProtoOtb);
 
-        const std::string dataDirText = nstr(m_dataDirRow->GetPath().Trim(true).Trim(false));
-        m_currentDraft->dataDirectory = NormalizeDataDirForStorage(
-            dataDirText, WxPathToFs(FileSystem::GetDataDirectory()), WxPathToFs(FileSystem::GetExecDirectory())
-        );
+        m_currentDraft->dataDirectory = nextDataDir;
 
         if (!noOtb && !m_currentDraft->itemsDbUserOverwritten) {
             const std::filesystem::path clientPath = WxPathToFs(m_clientPathRow->GetPath().Trim(true).Trim(false));
@@ -750,6 +762,10 @@ namespace rme::ui::dialogs {
                     MarkFieldEdited(m_itemsDbRow->TextCtrl(), "itemsDb");
                 }
             }
+        }
+
+        if (wasPendingDetection) {
+            RunAsyncDetection();
         }
     }
 
@@ -1010,7 +1026,7 @@ namespace rme::ui::dialogs {
         m_spritesFileRow->SetPath(Utf8ToWx(!res.resolvedSpritesFile.empty() ? res.resolvedSpritesFile : draft->spritesFile));
         if (!draft->itemsDbPath.empty()) {
             m_itemsDbRow->SetPath(Utf8ToWx(draft->itemsDbPath));
-            m_autoItemsDbFromClientPath = false;
+            m_autoItemsDbFromClientPath = IsAutoItemsDbFromClientPath(*draft, res);
         } else {
             m_itemsDbRow->SetPath(Utf8ToWx(res.resolvedItemsDb));
             m_autoItemsDbFromClientPath = res.itemsDbFromClientPath;

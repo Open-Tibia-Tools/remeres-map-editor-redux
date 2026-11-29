@@ -422,6 +422,28 @@ TEST_CASE("ResolveCommittedItemsDbPath and CanSwitchOrCommitClientDraft guard pe
     const auto clientDir = temp.root / "ClientB";
     const auto itemsOtb = clientDir / "items.otb";
     REQUIRE(ResolveCommittedItemsDbPath(itemsOtb.string(), false, true, false, clientDir.string()) == itemsOtb.string());
+
+    // IsAutoItemsDbFromClientPath preserves provenance across draft reloads when matching client items.otb.
+    ClientConfigDraft autoDraft;
+    autoDraft.itemsDbPath = itemsOtb.string();
+    autoDraft.itemsDbUserOverwritten = false;
+
+    ClientAssetResolveResult autoRes;
+    autoRes.resolvedItemsDb = (clientDir / "." / "items.otb").string();
+    autoRes.itemsDbFromClientPath = true;
+    REQUIRE(IsAutoItemsDbFromClientPath(autoDraft, autoRes));
+
+    ClientConfigDraft userDraft = autoDraft;
+    userDraft.itemsDbUserOverwritten = true;
+    REQUIRE_FALSE(IsAutoItemsDbFromClientPath(userDraft, autoRes));
+
+    ClientAssetResolveResult dataRes = autoRes;
+    dataRes.itemsDbFromClientPath = false;
+    REQUIRE_FALSE(IsAutoItemsDbFromClientPath(autoDraft, dataRes));
+
+    ClientConfigDraft customPathDraft = autoDraft;
+    customPathDraft.itemsDbPath = (temp.root / "OtherClient" / "items.otb").string();
+    REQUIRE_FALSE(IsAutoItemsDbFromClientPath(customPathDraft, autoRes));
 }
 
 TEST_CASE("ResolveDataSourceSwitch preserves unmatched existing version and compatibility fields", "[client_config]")
