@@ -51,7 +51,10 @@
 #include "ui/menubar/palette_menu_handler.h"
 #include "ui/menubar/menubar_action_manager.h"
 #include "ingame_preview/ingame_preview_manager.h"
+#include "ui/dialogs/keyboard_shortcuts_dialog.h"
 
+#include <algorithm>
+#include <wx/accel.h>
 #include <wx/chartype.h>
 
 #include "editor/editor.h"
@@ -183,7 +186,19 @@ void MainMenuBar::UpdateFloorMenu() {
 }
 
 bool MainMenuBar::Load(const FileName& path, std::vector<std::string>& warnings, wxString& error) {
+	shortcut_overrides = rme::ui::shortcuts::ReadOverrides(g_settings.getTable());
+	std::erase_if(shortcut_overrides, [&warnings](const auto& override_entry) {
+		const auto& [action, shortcut] = override_entry;
+		if (shortcut.empty() || IsValidShortcut(shortcut)) {
+			return false;
+		}
+		warnings.push_back("Invalid keyboard shortcut '" + shortcut + "' for " + action + " in config.toml; the default is used.");
+		return true;
+	});
+	shortcut_entries.clear();
 	if (MenuBarLoader::Load(path, menubar, this, items, actions, recentFilesManager, warnings, error)) {
+		// An action listed in two menus shows the same shortcut in both.
+		ApplyShortcutOverrides(shortcut_overrides);
 		Update();
 		LoadValues();
 		return true;
@@ -194,6 +209,52 @@ bool MainMenuBar::Load(const FileName& path, std::vector<std::string>& warnings,
 // LoadItem moved to MenuBarLoader
 
 // LoadItem moved to MenuBarLoader
+
+void MainMenuBar::RegisterShortcutEntry(const std::string& action, MenuBar::ActionID id, const std::string& menu_path, const std::string& default_shortcut) {
+	// An action listed twice in menubar.xml shares one shortcut; the first place names it.
+	if (std::ranges::any_of(shortcut_entries, [&](const MenuBar::ShortcutEntry& entry) { return entry.action == action; })) {
+		return;
+	}
+	shortcut_entries.push_back(MenuBar::ShortcutEntry { .action = action, .id = id, .menu_path = menu_path, .default_shortcut = default_shortcut });
+}
+
+bool MainMenuBar::IsValidShortcut(const std::string& shortcut) {
+	// wxAcceleratorEntry::Create reads the text after a tab, as in a menu label.
+	std::unique_ptr<wxAcceleratorEntry> entry(wxAcceleratorEntry::Create("\t" + wxstr(shortcut)));
+	return entry != nullptr;
+}
+
+void MainMenuBar::ApplyShortcutOverrides(rme::ui::shortcuts::ShortcutOverrides overrides) {
+	shortcut_overrides = std::move(overrides);
+	for (const MenuBar::ShortcutEntry& entry : shortcut_entries) {
+		const auto found = items.find(entry.id);
+		if (found == items.end()) {
+			continue;
+		}
+		const std::string shortcut = rme::ui::shortcuts::EffectiveShortcut(shortcut_overrides, entry.action, entry.default_shortcut);
+		for (wxMenuItem* item : found->second) {
+			// Setting the label also rebuilds the frame's accelerator table.
+			const wxString base = item->GetItemLabel().BeforeFirst('\t');
+			item->SetItemLabel(shortcut.empty() ? base : base + "\t" + wxstr(shortcut));
+		}
+	}
+}
+
+void MainMenuBar::OnKeyboardShortcuts(wxCommandEvent& WXUNUSED(event)) {
+	KeyboardShortcutsDialog dialog(frame, shortcut_entries, shortcut_overrides);
+	if (dialog.ShowModal() != wxID_OK) {
+		return;
+	}
+
+	const rme::ui::shortcuts::ShortcutOverrides previous = shortcut_overrides;
+	rme::ui::shortcuts::WriteOverrides(g_settings.getTable(), dialog.GetOverrides());
+	if (!g_settings.save()) {
+		rme::ui::shortcuts::WriteOverrides(g_settings.getTable(), previous);
+		DialogUtil::PopupDialog(frame, "Keyboard Shortcuts", "Could not save the shortcuts to config.toml. Check that the file can be written.", wxOK | wxICON_ERROR);
+		return;
+	}
+	ApplyShortcutOverrides(dialog.GetOverrides());
+}
 
 void MainMenuBar::OnNew(wxCommandEvent& event) {
 	fileMenuHandler->OnNew(event);

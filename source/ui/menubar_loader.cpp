@@ -37,7 +37,7 @@ bool MenuBarLoader::Load(const FileName& path, wxMenuBar* menubar, MainMenuBar* 
 	// Load succeded
 	for (pugi::xml_node menuNode = node.first_child(); menuNode; menuNode = menuNode.next_sibling()) {
 		// For each child node, load it
-		wxObject* i = LoadItem(menuNode, nullptr, mb, items, actions, recentFilesManager, warnings, error);
+		wxObject* i = LoadItem(menuNode, nullptr, mb, items, actions, recentFilesManager, warnings, error, std::string());
 		wxMenu* m = dynamic_cast<wxMenu*>(i);
 		if (m) {
 			menubar->Append(m, m->GetTitle());
@@ -55,7 +55,16 @@ bool MenuBarLoader::Load(const FileName& path, wxMenuBar* menubar, MainMenuBar* 
 	return true;
 }
 
-wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuBar* mb, std::unordered_map<MenuBar::ActionID, std::list<wxMenuItem*>>& items, const std::unordered_map<std::string, std::unique_ptr<MenuBar::Action>>& actions, RecentFilesManager& recentFilesManager, std::vector<std::string>& warnings, wxString& error) {
+namespace {
+	// "Edit > Border Options > Item": the menu labels without their mnemonic marks.
+	std::string joinMenuPath(const std::string& menu_path, std::string label) {
+		std::erase(label, '$');
+		std::erase(label, '&');
+		return menu_path.empty() ? label : menu_path + " > " + label;
+	}
+}
+
+wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuBar* mb, std::unordered_map<MenuBar::ActionID, std::list<wxMenuItem*>>& items, const std::unordered_map<std::string, std::unique_ptr<MenuBar::Action>>& actions, RecentFilesManager& recentFilesManager, std::vector<std::string>& warnings, wxString& error, const std::string& menu_path) {
 	pugi::xml_attribute attribute;
 
 	const std::string& nodeName = as_lower_str(node.name());
@@ -65,6 +74,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		}
 
 		std::string name = attribute.as_string();
+		const std::string path = joinMenuPath(menu_path, name);
 		std::replace(name.begin(), name.end(), '$', '&');
 
 		wxMenu* menu = new wxMenu;
@@ -76,7 +86,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 			}
 		} else if ((attribute = node.attribute("special")) && std::string(attribute.as_string()) == "SCRIPTS") {
 			for (pugi::xml_node menuNode = node.first_child(); menuNode; menuNode = menuNode.next_sibling()) {
-				LoadItem(menuNode, menu, mb, items, actions, recentFilesManager, warnings, error);
+				LoadItem(menuNode, menu, mb, items, actions, recentFilesManager, warnings, error, path);
 			}
 			if (mb && mb->scriptMenuHandler) {
 				mb->scriptMenuHandler->LoadScriptsMenu(menu);
@@ -84,7 +94,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		} else {
 			for (pugi::xml_node menuNode = node.first_child(); menuNode; menuNode = menuNode.next_sibling()) {
 				// Load an add each item in order
-				LoadItem(menuNode, menu, mb, items, actions, recentFilesManager, warnings, error);
+				LoadItem(menuNode, menu, mb, items, actions, recentFilesManager, warnings, error, path);
 			}
 		}
 
@@ -106,19 +116,16 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		}
 
 		std::string name = attribute.as_string();
+		const std::string path = joinMenuPath(menu_path, name);
 		std::replace(name.begin(), name.end(), '$', '&');
 		if (!(attribute = node.attribute("action"))) {
 			return nullptr;
 		}
 
 		const std::string& action = attribute.as_string();
-		std::string hotkey = node.attribute("hotkey").as_string();
-		if (!hotkey.empty()) {
-			hotkey = '\t' + hotkey;
-		}
+		const std::string default_hotkey = node.attribute("hotkey").as_string();
 
 		const std::string& help = node.attribute("help").as_string();
-		name += hotkey;
 
 		auto it = actions.find(action);
 		if (it == actions.end()) {
@@ -127,10 +134,18 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		}
 
 		const MenuBar::Action& act = *it->second;
-		wxAcceleratorEntry* entry = wxAcceleratorEntry::Create(wxstr(hotkey));
-		if (entry) {
-			delete entry; // accelerators.push_back(entry);
-		} else {
+
+		// The user's shortcut for this command, if any, replaces the one in menubar.xml.
+		std::string hotkey = default_hotkey;
+		if (mb) {
+			mb->RegisterShortcutEntry(action, MenuBar::ActionID(act.id), path, default_hotkey);
+			hotkey = rme::ui::shortcuts::EffectiveShortcut(mb->GetShortcutOverrides(), action, default_hotkey);
+		}
+		if (!hotkey.empty()) {
+			name += '\t' + hotkey;
+		}
+
+		if (!default_hotkey.empty() && !MainMenuBar::IsValidShortcut(default_hotkey)) {
 			warnings.push_back("Invalid hotkey.");
 		}
 

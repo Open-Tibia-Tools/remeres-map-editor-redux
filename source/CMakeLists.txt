@@ -330,6 +330,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/keyboard_shortcuts_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme_contrast.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.h
@@ -407,6 +408,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_frame.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_menubar.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/menubar_action_manager.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/shortcut_map.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/search_handler.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/view_settings_handler.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/map_actions_handler.h
@@ -532,6 +534,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/keyboard_shortcuts_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/updater.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/managers/version_manager.cpp
@@ -837,6 +840,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_frame.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_menubar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/menubar_action_manager.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/shortcut_map.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/search_handler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/view_settings_handler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/map_actions_handler.cpp

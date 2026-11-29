@@ -20,9 +20,12 @@
 
 #include <wx/docview.h>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <string_view>
+#include <vector>
 #include "ui/managers/recent_files_manager.h"
+#include "ui/menubar/shortcut_map.h"
 
 namespace MenuBar {
 	struct Action;
@@ -185,7 +188,17 @@ namespace MenuBar {
         SCRIPTS_MANAGER,
         SCRIPTS_OPEN_FOLDER,
         SCRIPTS_RELOAD,
+
+        KEYBOARD_SHORTCUTS,
     };
+
+	/// A menu command whose keyboard shortcut the user can change.
+	struct ShortcutEntry {
+		std::string action; // name in menubar.xml, the key in config.toml [shortcuts]
+		ActionID id;
+		std::string menu_path; // "Edit > Undo"
+		std::string default_shortcut; // from menubar.xml, may be empty
+	};
 }
 
 class MainFrame;
@@ -216,6 +229,17 @@ public:
 	void CheckItem(MenuBar::ActionID id, bool check);
 	bool IsItemChecked(MenuBar::ActionID id) const;
 
+	// Keyboard shortcuts: menubar.xml gives the defaults, config.toml [shortcuts] the user's changes.
+	[[nodiscard]] const std::vector<MenuBar::ShortcutEntry>& GetShortcutEntries() const {
+		return shortcut_entries;
+	}
+	[[nodiscard]] const rme::ui::shortcuts::ShortcutOverrides& GetShortcutOverrides() const {
+		return shortcut_overrides;
+	}
+	// Puts the shortcuts on the menu items at once; saving them is the caller's job.
+	void ApplyShortcutOverrides(rme::ui::shortcuts::ShortcutOverrides overrides);
+	[[nodiscard]] static bool IsValidShortcut(const std::string& shortcut);
+
 	// Handlers
 	void OnNew(wxCommandEvent& event);
 	void OnOpen(wxCommandEvent& event);
@@ -234,6 +258,7 @@ public:
 	void OnReloadDataFiles(wxCommandEvent& event); // RELOAD_DATA
 	void OnMissingItemsReport(wxCommandEvent& event);
 	void OnPreferences(wxCommandEvent& event);
+	void OnKeyboardShortcuts(wxCommandEvent& event);
     void OnClientConfig(wxCommandEvent& event);
     void OnListExtensions(wxCommandEvent& event);
     void OnGotoWebsite(wxCommandEvent& event);
@@ -350,6 +375,11 @@ protected:
 	std::unordered_map<MenuBar::ActionID, std::list<wxMenuItem*>> items;
 
 	std::unordered_map<std::string, std::unique_ptr<MenuBar::Action>> actions;
+
+	// Filled by MenuBarLoader, one entry per action in menu order.
+	void RegisterShortcutEntry(const std::string& action, MenuBar::ActionID id, const std::string& menu_path, const std::string& default_shortcut);
+	std::vector<MenuBar::ShortcutEntry> shortcut_entries;
+	rme::ui::shortcuts::ShortcutOverrides shortcut_overrides;
 
 	SearchHandler* searchHandler;
 	ViewSettingsHandler* viewSettingsHandler;
