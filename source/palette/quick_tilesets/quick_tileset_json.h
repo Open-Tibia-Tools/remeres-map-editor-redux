@@ -100,6 +100,20 @@ namespace QuickTilesets {
 		return it == versions.end() ? State {} : Decode(*it);
 	}
 
+	// The section of `version` as Encode writes it (an empty state when there is none), so two
+	// sections compare equal when they hold the same data.
+	[[nodiscard]] inline nlohmann::json NormalizedSection(const nlohmann::json& document, std::string_view version) {
+		return Encode(DecodeVersion(document, version));
+	}
+
+	// True when another editor instance saved this version's section since `saved_section` was
+	// read or written here: replacing the section now would drop that instance's changes.
+	[[nodiscard]] inline bool SectionChangedElsewhere(
+		const nlohmann::json& document, std::string_view version, const nlohmann::json& saved_section
+	) {
+		return NormalizedSection(document, version) != saved_section;
+	}
+
 	// Replaces only the section of `version`; other client versions stay as they are on disk.
 	inline void MergeVersionSection(nlohmann::json& document, std::string_view version, const State& state) {
 		document["versions"][std::string(version)] = Encode(state);

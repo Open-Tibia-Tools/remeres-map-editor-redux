@@ -68,6 +68,8 @@ namespace QuickTilesets {
 
 	// A drag started by BeginDrag() is running.
 	[[nodiscard]] bool IsDragging();
+	// A drag started by BeginDrag() from `source` is running (drops happen in this process).
+	[[nodiscard]] bool IsDraggingFrom(const wxWindow* source);
 
 	// "&" shows as a mnemonic in menus and notebook tabs.
 	[[nodiscard]] std::string EscapeMnemonics(std::string_view text);

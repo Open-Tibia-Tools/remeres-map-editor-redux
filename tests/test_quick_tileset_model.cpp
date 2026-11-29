@@ -294,3 +294,27 @@ TEST_CASE("brush menu offers favorites, sets and removal", "[quick_tilesets][men
 	REQUIRE(inside[4].command == Command::RemoveFromTab);
 	REQUIRE_FALSE(inside[4].in_tab_submenu);
 }
+
+TEST_CASE("a save notices a section another instance changed", "[quick_tilesets][store]") {
+	State mine;
+	Remember(mine, Item { .key = "b:grass", .palette = 0 });
+	nlohmann::json document = EmptyDocument();
+	MergeVersionSection(document, "1310", mine);
+	const nlohmann::json saved = NormalizedSection(document, "1310");
+
+	// Nobody else wrote: the section on disk is what this instance saved.
+	REQUIRE_FALSE(SectionChangedElsewhere(document, "1310", saved));
+	// Another client version's section does not matter.
+	MergeVersionSection(document, "860", State {});
+	REQUIRE_FALSE(SectionChangedElsewhere(document, "1310", saved));
+
+	// Another instance added a favorite to the same version.
+	State theirs = mine;
+	const std::vector<Item> sand { Item { .key = "b:sand", .palette = 0 } };
+	AddFavorites(theirs, sand);
+	MergeVersionSection(document, "1310", theirs);
+	REQUIRE(SectionChangedElsewhere(document, "1310", saved));
+
+	// A version that was never written compares equal to an empty state.
+	REQUIRE_FALSE(SectionChangedElsewhere(EmptyDocument(), "1098", NormalizedSection(EmptyDocument(), "1098")));
+}

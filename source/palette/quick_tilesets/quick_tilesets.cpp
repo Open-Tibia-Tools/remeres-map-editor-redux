@@ -31,6 +31,7 @@ namespace QuickTilesets {
 		Store g_store;
 		QuickTilesetsWindow* g_window = nullptr;
 		bool g_dragging = false;
+		const wxWindow* g_drag_source = nullptr;
 		bool g_error_reported = false;
 
 		wxString StoragePath() {
@@ -193,7 +194,9 @@ namespace QuickTilesets {
 		wxDropSource drop_source(source);
 		drop_source.SetData(data);
 		g_dragging = true;
+		g_drag_source = source;
 		drop_source.DoDragDrop(wxDrag_CopyOnly);
+		g_drag_source = nullptr;
 		g_dragging = false;
 		if (g_window) {
 			g_window->QueueRefresh(false);
@@ -267,6 +270,10 @@ namespace QuickTilesets {
 
 	bool IsDragging() {
 		return g_dragging;
+	}
+
+	bool IsDraggingFrom(const wxWindow* source) {
+		return g_dragging && source && g_drag_source == source;
 	}
 
 	std::string EscapeMnemonics(std::string_view text) {

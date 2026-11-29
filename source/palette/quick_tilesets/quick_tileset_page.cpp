@@ -147,6 +147,10 @@ namespace QuickTilesets {
 
 	bool QuickTilesetPage::Drop(VirtualBrushGrid* grid, wxCoord x, wxCoord y, const DragPayload& payload) {
 		const std::string destination = tab_id_;
+		if (destination.empty() && IsDraggingFrom(grid)) {
+			// A shaky click on Recent became a drag that ended where it started: nothing to do.
+			return false;
+		}
 		if (destination.empty()) {
 			// Recent is not editable: a drop there starts a new set. The name dialog runs
 			// after the drag loop has ended (a modal dialog inside it is unusable on GTK).

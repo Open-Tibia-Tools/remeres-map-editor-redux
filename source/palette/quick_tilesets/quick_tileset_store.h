@@ -7,6 +7,7 @@
 
 #include "palette/quick_tilesets/quick_tileset_model.h"
 
+#include <nlohmann/json.hpp>
 #include <wx/string.h>
 
 #include <functional>
@@ -50,12 +51,16 @@ namespace QuickTilesets {
 		MutateResult Mutate(const std::function<bool(State&)>& change);
 
 	private:
-		// Re-reads the file, replaces only this version's section and commits atomically.
-		std::optional<std::string> Save() const;
+		// Under the file lock: re-reads the file, refuses when another instance changed this
+		// version's section since it was loaded or saved here, else replaces only this section and
+		// commits atomically.
+		std::optional<std::string> Save();
 
 		wxString path_;
 		std::string version_;
 		State state_;
+		// This version's section as last read from or written to the file.
+		nlohmann::json saved_section_;
 		bool loaded_ = false;
 		bool read_only_ = false;
 	};
