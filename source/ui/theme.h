@@ -100,6 +100,12 @@ public:
 		return wxWindow::FromDIP(units * 4, nullptr);
 	}
 
+	// Fixed-width font for reports and other column-aligned text.
+	static wxFont GetMonospaceFont(int pointSize = 9) {
+		wxFont font(wxFontInfo(wxWindow::FromDIP(pointSize, nullptr)).Family(wxFONTFAMILY_TELETYPE));
+		return font;
+	}
+
 	static wxFont GetFont(int pointSize = 9, bool bold = false) {
 		wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
 		font.SetPointSize(wxWindow::FromDIP(pointSize, nullptr));

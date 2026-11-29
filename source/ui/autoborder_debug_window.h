@@ -63,6 +63,7 @@ private:
 	wxTimer timer;
 
 	std::optional<Position> locked_position;
+	const Editor* locked_editor = nullptr; // the map the lock was taken on
 	wxString last_report;
 };
 

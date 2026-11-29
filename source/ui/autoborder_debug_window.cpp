@@ -9,6 +9,7 @@
 #include "app/settings.h"
 #include "brushes/ground/auto_border.h"
 #include "brushes/ground/ground_border_calculator.h"
+#include "app/managers/version_manager.h"
 #include "brushes/ground/ground_brush.h"
 #include "editor/action.h"
 #include "editor/action_queue.h"
@@ -22,6 +23,7 @@
 #include "rendering/ui/map_display.h"
 #include "ui/gui.h"
 #include "ui/map_tab.h"
+#include "ui/theme.h"
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
@@ -296,7 +298,7 @@ AutoborderDebugWindow::AutoborderDebugWindow(wxWindow* parent) :
 	root->Add(summary, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8)));
 
 	report = new wxTextCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_MULTILINE | wxTE_READONLY | wxTE_DONTWRAP | wxHSCROLL);
-	report->SetFont(wxFont(wxFontInfo().Family(wxFONTFAMILY_TELETYPE)));
+	report->SetFont(Theme::GetMonospaceFont());
 	root->Add(report, wxSizerFlags(1).Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(8)));
 
 	SetSizer(root);
@@ -351,8 +353,10 @@ void AutoborderDebugWindow::OnOptionChanged(wxCommandEvent& WXUNUSED(event)) {
 
 void AutoborderDebugWindow::OnLockChanged(wxCommandEvent& WXUNUSED(event)) {
 	locked_position.reset();
+	locked_editor = nullptr;
 	if (lock_tile->GetValue()) {
 		locked_position = TargetPosition();
+		locked_editor = g_gui.GetCurrentEditor();
 	}
 	UpdateReport();
 }
@@ -366,7 +370,8 @@ void AutoborderDebugWindow::OnCopy(wxCommandEvent& WXUNUSED(event)) {
 
 std::optional<Position> AutoborderDebugWindow::TargetPosition() const {
 	if (locked_position) {
-		return locked_position;
+		// A lock belongs to the map it was taken on; another map tab has no locked tile.
+		return g_gui.GetCurrentEditor() == locked_editor ? locked_position : std::nullopt;
 	}
 	MapTab* tab = g_gui.GetCurrentMapTab();
 	if (!tab || !tab->GetCanvas()) {
@@ -396,6 +401,12 @@ void AutoborderDebugWindow::SyncChoicesFromOptions(const BorderUpdate::Options& 
 }
 
 void AutoborderDebugWindow::UpdateReport() {
+	// During a failed client switch no version is loaded while the map stays open.
+	if (!g_version.IsVersionLoaded()) {
+		summary->SetLabel("No client version is loaded.");
+		apply_button->Enable(false);
+		return;
+	}
 	Brush* brush = g_gui.GetCurrentBrush();
 	const bool follow = follow_settings->GetValue();
 	if (follow) {
@@ -449,13 +460,14 @@ void AutoborderDebugWindow::OnApply(wxCommandEvent& WXUNUSED(event)) {
 	Editor* editor = g_gui.GetCurrentEditor();
 	const std::optional<Position> position = TargetPosition();
 	Tile* tile = editor && position ? editor->map.getTile(*position) : nullptr;
-	if (!tile) {
+	if (!tile || !g_version.IsVersionLoaded()) {
 		return;
 	}
 
 	std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor->map);
 	GroundBorderCalculator::calculate(&editor->map, new_tile.get(), CurrentOptions(g_gui.GetCurrentBrush()));
-	if (ItemIds(*new_tile) == ItemIds(*tile)) {
+	// Clearing the optional-border flag changes no item id but is still a change.
+	if (ItemIds(*new_tile) == ItemIds(*tile) && new_tile->hasOptionalBorder() == tile->hasOptionalBorder()) {
 		return;
 	}
 

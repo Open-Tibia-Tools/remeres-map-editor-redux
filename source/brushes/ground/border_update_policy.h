@@ -6,6 +6,7 @@
 #define RME_BRUSHES_GROUND_BORDER_UPDATE_POLICY_H_
 
 #include <algorithm>
+#include <ranges>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -249,35 +250,39 @@ namespace BorderUpdate {
 	// the fused result would have stood for.
 	template <typename Traits, typename T, typename Block, typename CanRewrite>
 	SpecificCaseOutcome ApplySpecificCase(std::vector<T>& items, const Block& block, CanRewrite&& can_rewrite) {
-		std::size_t matches = 0;
-		for (const T& item : items) {
-			if (!Traits::isBorderLayer(item)) {
-				break;
+		// A condition is an item id, or the group number of a match_group condition (any border of
+		// that group with the case's alignment).
+		const auto satisfies = [&block](const T& item, uint32_t condition) {
+			if (block.match_group > 0 && condition == block.match_group && Traits::borderGroup(item) == block.match_group
+				&& Traits::borderAlignment(item) == block.group_match_alignment) {
+				return true;
 			}
-			if (!Traits::isBorder(item)) {
-				continue;
-			}
+			return Traits::id(item) == condition;
+		};
+		const auto border_layer_end = std::ranges::find_if(items, [](const T& item) {
+			return !Traits::isBorderLayer(item);
+		});
+		const auto borders = std::ranges::subrange(items.begin(), border_layer_end);
 
-			if (block.match_group > 0) {
-				if (Traits::borderGroup(item) == block.match_group && Traits::borderAlignment(item) == block.group_match_alignment) {
-					++matches;
-					continue;
-				}
-			}
-
-			for (const auto match_id : block.items_to_match) {
-				if (Traits::id(item) == match_id) {
-					++matches;
-				}
+		// Every condition needs its own border: two copies of one id do not satisfy two conditions.
+		for (const auto condition : block.items_to_match) {
+			const bool satisfied = std::ranges::any_of(borders, [&](const T& item) {
+				return Traits::isBorder(item) && satisfies(item, condition);
+			});
+			if (!satisfied) {
+				return SpecificCaseOutcome::NotMatched;
 			}
 		}
 
-		if (matches < block.items_to_match.size()) {
-			return SpecificCaseOutcome::NotMatched;
-		}
-
-		const bool touches_protected_item = std::ranges::any_of(items, [&](const T& item) {
-			return Traits::isBorder(item) && !can_rewrite(Traits::id(item)) && std::ranges::find(block.items_to_match, Traits::id(item)) != block.items_to_match.end();
+		// The case applies whole or not at all: any protected border it matches, by id or by group,
+		// leaves the tile unchanged.
+		const bool touches_protected_item = std::ranges::any_of(borders, [&](const T& item) {
+			if (!Traits::isBorder(item) || can_rewrite(Traits::id(item))) {
+				return false;
+			}
+			return std::ranges::any_of(block.items_to_match, [&](const auto condition) {
+				return satisfies(item, condition);
+			});
 		});
 		if (touches_protected_item) {
 			return SpecificCaseOutcome::Protected;

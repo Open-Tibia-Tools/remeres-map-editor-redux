@@ -650,6 +650,8 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		return;
 	}
 	GroundBrush* ground_brush = brush->as<GroundBrush>();
+	// Same scope and placement as the normal paint path, on both floors.
+	const BorderUpdate::Options border_options = groundBorderOptions(ground_brush);
 
 	const int offset_x = std::clamp(g_settings.getInteger(Config::DRAW_ON_FLOOR_BELOW_OFFSET_X), -1, 1);
 	const int offset_y = std::clamp(g_settings.getInteger(Config::DRAW_ON_FLOOR_BELOW_OFFSET_Y), -1, 1);
@@ -688,7 +690,8 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		auto* tile = location->get();
 		if (tile) {
 			std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-			if (g_settings.getInteger(Config::USE_AUTOMAGIC)) {
+			// A scoped update leaves other brushes' borders; the border pass removes the stale ones.
+			if (g_settings.getInteger(Config::USE_AUTOMAGIC) && !border_options.preservesOtherBrushes()) {
 				TileOperations::cleanBorders(new_tile.get());
 			}
 			ground_brush->draw(&editor.map, new_tile.get(), nullptr);
@@ -730,11 +733,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			auto* tile = location->get();
 			if (tile) {
 				std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-				TileOperations::borderize(new_tile.get(), &editor.map);
+				TileOperations::borderize(new_tile.get(), &editor.map, border_options);
 				action->addChange(std::make_unique<Change>(std::move(new_tile)));
 			} else {
 				std::unique_ptr<Tile> new_tile(editor.map.allocator(location));
-				TileOperations::borderize(new_tile.get(), &editor.map);
+				TileOperations::borderize(new_tile.get(), &editor.map, border_options);
 				if (!new_tile->empty()) {
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				}
@@ -772,11 +775,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 				auto* t = location->get();
 				if (t) {
 					std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-					TileOperations::borderize(new_t.get(), &editor.map);
+					TileOperations::borderize(new_t.get(), &editor.map, border_options);
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				} else {
 					std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-					TileOperations::borderize(new_t.get(), &editor.map);
+					TileOperations::borderize(new_t.get(), &editor.map, border_options);
 					if (!new_t->empty()) {
 						action->addChange(std::make_unique<Change>(std::move(new_t)));
 					}
@@ -796,11 +799,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			auto* t = location->get();
 			if (t) {
 				std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-				TileOperations::borderize(new_t.get(), &editor.map);
+				TileOperations::borderize(new_t.get(), &editor.map, border_options);
 				action->addChange(std::make_unique<Change>(std::move(new_t)));
 			} else {
 				std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-				TileOperations::borderize(new_t.get(), &editor.map);
+				TileOperations::borderize(new_t.get(), &editor.map, border_options);
 				if (!new_t->empty()) {
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				}
