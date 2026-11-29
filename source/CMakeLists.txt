@@ -486,6 +486,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/util/virtual_item_grid.h
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.h
     ${CMAKE_CURRENT_LIST_DIR}/util/sprite_fit.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/ui_tile_animation.h
 )
 
 
@@ -924,6 +925,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_table_ctrl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/virtual_item_grid.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/util/ui_tile_animation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_surface.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/brush_items/brush_items_window.cpp

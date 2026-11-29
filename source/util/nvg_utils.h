@@ -45,7 +45,7 @@ namespace NvgUtils {
 		return GetPatternSlot(it, it.hasFlag(ItemFlag::Stackable), subtype);
 	}
 
-	// Creates a composite RGBA buffer from a GameSprite.
+	// Creates a composite RGBA buffer from a GameSprite, for one animation frame.
 	// Returns a unique_ptr to the buffer, or nullptr on failure.
 	inline std::unique_ptr<uint8_t[]> CreateCompositeRGBA(
 		GameSprite& gs,
@@ -53,8 +53,10 @@ namespace NvgUtils {
 		int& outH,
 		std::optional<bool> is_stackable_opt = std::nullopt,
 		std::optional<uint16_t> subtype_opt = std::nullopt,
-		std::optional<ItemDefinitionView> item_def_opt = std::nullopt
+		std::optional<ItemDefinitionView> item_def_opt = std::nullopt,
+		int frame = 0
 	) {
+		frame = (frame > 0 && frame < gs.frames) ? frame : 0;
 		ItemDefinitionView it;
 		if (item_def_opt.has_value()) {
 			it = *item_def_opt;
@@ -89,7 +91,7 @@ namespace NvgUtils {
 		}
 
 		auto buildComposite = [&](int pat_x, int pat_y) -> std::unique_ptr<uint8_t[]> {
-			const auto metrics = gs.getPlainLayoutMetrics(-1, pat_x, pat_y, 0, 0);
+			const auto metrics = gs.getPlainLayoutMetrics(-1, pat_x, pat_y, 0, frame);
 			outW = metrics.total_width;
 			outH = metrics.total_height;
 
@@ -101,7 +103,6 @@ namespace NvgUtils {
 			auto composite = std::make_unique<uint8_t[]>(bufferSize);
 			std::fill(composite.get(), composite.get() + bufferSize, 0);
 			int pattern_z = 0;
-			int frame = 0;
 
 			bool hasVisiblePixels = false;
 
@@ -181,7 +182,7 @@ namespace NvgUtils {
 	// Generates RGBA pixel data for a given item ID and optional subtype (fluid / charges / count).
 	// Returns a texture ID created in the given NanoVG context.
 	// Returns 0 if generation fails.
-	inline int CreateItemTexture(NVGcontext* vg, uint16_t id, std::optional<uint16_t> subtype = std::nullopt) {
+	inline int CreateItemTexture(NVGcontext* vg, uint16_t id, std::optional<uint16_t> subtype = std::nullopt, int frame = 0) {
 		const auto it = g_item_definitions.get(id);
 		GameSprite* gs = it ? dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(it.clientId())) : nullptr;
 		if (!gs) {
@@ -189,7 +190,7 @@ namespace NvgUtils {
 		}
 
 		int w, h;
-		auto composite = CreateCompositeRGBA(*gs, w, h, it.hasFlag(ItemFlag::Stackable), subtype, it);
+		auto composite = CreateCompositeRGBA(*gs, w, h, it.hasFlag(ItemFlag::Stackable), subtype, it, frame);
 		if (!composite) {
 			return 0;
 		}

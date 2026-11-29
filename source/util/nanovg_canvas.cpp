@@ -11,6 +11,7 @@
 
 #define NANOVG_GL3_IMPLEMENTATION
 #include "util/nvg_utils.h"
+#include "util/ui_tile_animation.h"
 #include "game/subtype_pattern.h"
 #include <nanovg_gl.h>
 #include "rendering/core/graphics.h"
@@ -31,8 +32,10 @@ ScopedGLContext::ScopedGLContext(NanoVGCanvas* canvas) : m_canvas(canvas) {
 }
 
 NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
-	wxGLCanvas(parent, GLContextManager::CanvasAttributes(), id, wxDefaultPosition, wxDefaultSize, style) {
+	wxGLCanvas(parent, GLContextManager::CanvasAttributes(), id, wxDefaultPosition, wxDefaultSize, style),
+	m_animationTimer(this) {
 	SetBackgroundStyle(wxBG_STYLE_PAINT);
+	Bind(wxEVT_TIMER, &NanoVGCanvas::OnAnimationTimer, this, m_animationTimer.GetId());
 
 	Bind(wxEVT_PAINT, &NanoVGCanvas::OnPaint, this);
 	Bind(wxEVT_SIZE, &NanoVGCanvas::OnSize, this);
@@ -55,6 +58,7 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 }
 
 NanoVGCanvas::~NanoVGCanvas() {
+	m_animationTimer.Stop();
 	if (m_glContext) {
 		if (MakeContextCurrent()) {
 			ClearImageCache();
@@ -129,12 +133,39 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 	nvgTranslate(vg, 0, static_cast<float>(-m_scrollPos));
 
 	// Call subclass implementation
+	m_animationDelayMs = 0;
 	OnNanoVGPaint(vg, w, h);
 
 	nvgRestore(vg);
 	nvgEndFrame(vg);
 
 	SwapBuffers();
+
+	if (m_animationDelayMs > 0) {
+		m_animationTimer.StartOnce(m_animationDelayMs);
+	}
+}
+
+void NanoVGCanvas::OnAnimationTimer(wxTimerEvent& WXUNUSED(evt)) {
+	// A hidden view stops here; it starts again with its next paint.
+	if (!IsShownOnScreen()) {
+		return;
+	}
+	// While another program is in front nothing is redrawn; the view only checks
+	// back now and then, so the animation goes on when the editor returns.
+	constexpr int kInactiveCheckMs = 500;
+	if (wxTheApp && !wxTheApp->IsActive()) {
+		m_animationTimer.StartOnce(kInactiveCheckMs);
+		return;
+	}
+	Refresh(false);
+}
+
+void NanoVGCanvas::NoteAnimatedSprite(const GameSprite& sprite) {
+	const int delay = rme::ui::animation::RepaintDelayMs(sprite);
+	if (delay > 0 && (m_animationDelayMs == 0 || delay < m_animationDelayMs)) {
+		m_animationDelayMs = delay;
+	}
 }
 
 void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
@@ -194,10 +225,17 @@ void NanoVGCanvas::SetScrollPosition(int pos) {
 
 int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
 	const auto slot = NvgUtils::GetCompositeSlot(itemId, subtype);
+	int frame = 0;
+	if (const auto definition = g_item_definitions.get(itemId)) {
+		if (const auto* gs = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(definition.clientId()))) {
+			frame = rme::ui::animation::CurrentFrame(*gs);
+			NoteAnimatedSprite(*gs);
+		}
+	}
 	// m_imageCache is shared with outfit (lookType << 16), icon and sprite pointer keys.
 	// Tag item keys so their 26-bit range cannot overlap those spaces.
 	constexpr uint64_t kItemImageKeyTag = 1ULL << 62;
-	const uint64_t imageKey = kItemImageKeyTag | slot.CacheKey(itemId);
+	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(kItemImageKeyTag | slot.CacheKey(itemId), frame);
 	int tex = GetCachedImage(imageKey);
 	if (tex != 0) {
 		return (tex > 0) ? tex : 0;
@@ -208,7 +246,7 @@ int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> 
 		return 0;
 	}
 
-	tex = NvgUtils::CreateItemTexture(vg, itemId, subtype);
+	tex = NvgUtils::CreateItemTexture(vg, itemId, subtype, frame);
 	if (tex > 0) {
 		AddCachedImage(imageKey, tex);
 	} else {
@@ -231,8 +269,15 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 		return 0;
 	}
 
-	// Use full pointer as unique ID for 64-bit systems
-	uint64_t spriteId = reinterpret_cast<uint64_t>(sprite);
+	GameSprite* gs = dynamic_cast<GameSprite*>(sprite);
+	int frame = 0;
+	if (gs) {
+		frame = rme::ui::animation::CurrentFrame(*gs);
+		NoteAnimatedSprite(*gs);
+	}
+
+	// Use full pointer as unique ID for 64-bit systems; each animation frame has its own entry.
+	const uint64_t spriteId = rme::ui::animation::FrameCacheKey(reinterpret_cast<uint64_t>(sprite), frame);
 
 	// Check cache first
 	int existingTex = GetCachedImage(spriteId);
@@ -241,10 +286,9 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 	}
 
 	int tex = 0;
-	// Try to get as GameSprite for RGBA access (Fast Path)
-	GameSprite* gs = dynamic_cast<GameSprite*>(sprite);
+	// GameSprite: RGBA access (Fast Path)
 	if (gs && !gs->spriteList.empty()) {
-		tex = CreateGameSpriteTexture(vg, gs, spriteId);
+		tex = CreateGameSpriteTexture(vg, gs, spriteId, std::nullopt, frame);
 	} else {
 		// Generic Fallback (Slow Path via wxDC)
 		tex = CreateGenericSpriteTexture(vg, sprite, spriteId);
@@ -323,7 +367,7 @@ int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, EditorIcon* icon,
 	return tex;
 }
 
-int NanoVGCanvas::CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt) {
+int NanoVGCanvas::CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt, int frame) {
 	if (!gs) {
 		return 0;
 	}
@@ -331,7 +375,7 @@ int NanoVGCanvas::CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64
 	// same pattern choice (stack pile, hangable side) as the item textures.
 	int w = 0;
 	int h = 0;
-	const auto composite = NvgUtils::CreateCompositeRGBA(*gs, w, h, is_stackable_opt);
+	const auto composite = NvgUtils::CreateCompositeRGBA(*gs, w, h, is_stackable_opt, std::nullopt, std::nullopt, frame);
 	if (!composite) {
 		return 0;
 	}

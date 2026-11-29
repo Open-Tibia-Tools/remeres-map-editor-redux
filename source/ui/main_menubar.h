@@ -185,6 +185,8 @@ namespace MenuBar {
         SCRIPTS_MANAGER,
         SCRIPTS_OPEN_FOLDER,
         SCRIPTS_RELOAD,
+
+        SHOW_UI_TILE_ANIMATIONS,
     };
 }
 

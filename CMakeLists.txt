@@ -391,3 +391,6 @@ rme_add_catch2_test(test_client_version_selector tests/test_client_version_selec
 
 # --- Unit tests for fitting composed sprites into UI slots (#1174) ---
 rme_add_catch2_test(test_sprite_fit tests/test_sprite_fit.cpp)
+
+# --- Unit tests for animated UI tiles: repaint timing and per-frame texture keys (#1174) ---
+rme_add_catch2_test(test_ui_tile_animation tests/test_ui_tile_animation.cpp)

@@ -179,6 +179,7 @@
 	<menu name="Show">
 		<!-- item/zone filters -->
 		<item name="Show Animation" hotkey="L" action="SHOW_PREVIEW" help="Show item animations."/>
+		<item name="Animate UI Tiles" action="SHOW_UI_TILE_ANIMATIONS" help="Animate items in palettes, item lists, properties and other windows."/>
 		<item name="Show Light" hotkey="Shift+L" action="SHOW_LIGHTS" help="Show lights."/>
 		<item name="Show Light Strength" hotkey="Shift+K" action="SHOW_LIGHT_STR" help="Show indicators of light strength."/>
 		<item name="Show Technical Items" hotkey="Shift+T" action="SHOW_TECHNICAL_ITEMS" help="Shows some of special items that are not visible in game."/>

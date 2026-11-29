@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 
+#include <wx/timer.h>
+
 #include "rendering/core/graphics.h"
 
 struct NVGcontext;
@@ -140,7 +142,7 @@ protected:
 	 * @return NanoVG image handle, or 0 on failure
 	 */
 	int GetOrCreateImage(uint64_t id, const uint8_t* data, int width, int height);
-	int CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt = std::nullopt);
+	int CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt = std::nullopt, int frame = 0);
 	int CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uint64_t spriteId);
 
 	/**
@@ -194,6 +196,13 @@ private:
 	void OnMouseWheel(wxMouseEvent& evt);
 	void OnEraseBackground(wxEraseEvent& evt);
 	void OnScroll(wxScrollWinEvent& evt);
+	void OnAnimationTimer(wxTimerEvent& evt);
+
+	// Animated UI tiles: a paint that drew an animated sprite asks for the next
+	// repaint at its next frame (the soonest of all it drew).
+	void NoteAnimatedSprite(const GameSprite& sprite);
+	int m_animationDelayMs = 0;
+	wxTimer m_animationTimer;
 
 	std::unique_ptr<wxGLContext> m_glContext;
 	std::unique_ptr<NVGcontext, NVGDeleter> m_nvg;

@@ -87,6 +87,7 @@ void ViewSettingsHandler::LoadValues() {
 	menuBar->CheckItem(SHOW_PATHING, g_settings.getBoolean(Config::SHOW_BLOCKING));
 	menuBar->CheckItem(SHOW_TOOLTIPS, g_settings.getBoolean(Config::SHOW_TOOLTIPS));
 	menuBar->CheckItem(SHOW_PREVIEW, g_settings.getBoolean(Config::SHOW_PREVIEW));
+	menuBar->CheckItem(SHOW_UI_TILE_ANIMATIONS, g_settings.getBoolean(Config::SHOW_UI_TILE_ANIMATIONS));
 	menuBar->CheckItem(SHOW_WALL_HOOKS, g_settings.getBoolean(Config::SHOW_WALL_HOOKS));
 	menuBar->CheckItem(SHOW_TOWNS, g_settings.getBoolean(Config::SHOW_TOWNS));
 	menuBar->CheckItem(ALWAYS_SHOW_ZONES, g_settings.getBoolean(Config::ALWAYS_SHOW_ZONES));
@@ -162,6 +163,14 @@ void ViewSettingsHandler::OnChangeViewSettings(wxCommandEvent& event) {
 	g_settings.setInteger(Config::SHOW_BLOCKING, menuBar->IsItemChecked(SHOW_PATHING));
 	g_settings.setInteger(Config::SHOW_TOOLTIPS, menuBar->IsItemChecked(SHOW_TOOLTIPS));
 	g_settings.setInteger(Config::SHOW_PREVIEW, menuBar->IsItemChecked(SHOW_PREVIEW));
+	if (const bool animate_ui = menuBar->IsItemChecked(SHOW_UI_TILE_ANIMATIONS); animate_ui != g_settings.getBoolean(Config::SHOW_UI_TILE_ANIMATIONS)) {
+		g_settings.setInteger(Config::SHOW_UI_TILE_ANIMATIONS, animate_ui);
+		// Every palette, list and grid repaints, also in floating panes and other
+		// windows: animated tiles start, or settle on their first frame.
+		for (wxWindow* window : wxTopLevelWindows) {
+			window->Refresh(false);
+		}
+	}
 	g_settings.setInteger(Config::SHOW_WALL_HOOKS, menuBar->IsItemChecked(SHOW_WALL_HOOKS));
 	g_settings.setInteger(Config::SHOW_TOWNS, menuBar->IsItemChecked(SHOW_TOWNS));
 
