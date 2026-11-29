@@ -184,6 +184,7 @@ EditTownDialog::EditTownDialog(wxWindow* parent, Map* map, Town* town, bool is_n
 	auto* okBtn = new wxButton(this, wxID_OK, is_new_ ? "Create Town" : "OK");
 	okBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_CHECK));
 	okBtn->SetToolTip(is_new_ ? "Create town" : "Save changes");
+	okBtn->SetDefault();
 	btnSizer->Add(okBtn, wxSizerFlags(1).Center());
 
 	auto* cancelBtn = new wxButton(this, wxID_CANCEL, "Cancel");

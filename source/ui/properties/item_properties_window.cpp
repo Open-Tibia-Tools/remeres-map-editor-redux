@@ -74,6 +74,7 @@ ItemPropertiesWindow::ItemPropertiesWindow(wxWindow* win_parent, const Map* map,
 	wxSizer* subsizer_btn = new wxBoxSizer(wxHORIZONTAL);
 	wxButton* okBtn = new wxButton(this, wxID_OK, "OK");
 	okBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_CHECK));
+	okBtn->SetDefault();
 	subsizer_btn->Add(okBtn, wxSizerFlags(1).Center().Border(wxTOP | wxBOTTOM, 10));
 	wxButton* cancelBtn = new wxButton(this, wxID_CANCEL, "Cancel");
 	cancelBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_XMARK));
@@ -153,7 +154,7 @@ void ItemPropertiesWindow::createTeleportFields(wxFlexGridSizer* subsizer, wxWin
 		wxSizer* possizer = new wxBoxSizer(wxHORIZONTAL);
 		// Plain text fields, not wxSpinCtrl: the native spin control on wxMSW does not pass
 		// WM_PASTE on, so a pasted position could not fill all three fields. No
-		// wxTE_PROCESS_ENTER, so Enter still confirms the dialog.
+		// wxTE_PROCESS_ENTER: Enter goes straight to the default OK button.
 		const int map_width = edit_map->getWidth();
 		const int map_height = edit_map->getHeight();
         const wxSize xySize = FromDIP(wxSize(60, 20));
