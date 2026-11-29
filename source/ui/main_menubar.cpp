@@ -17,13 +17,14 @@
 
 #include "app/main.h"
 
-#include "ui/main_menubar.h"
+#include "ui/brush_items/brush_items_window.h"
 #include "ui/dialog_util.h"
 #include "ui/gui.h"
-#include "ui/tool_options_window.h"
-#include "ui/tile_properties/tile_properties_panel.h"
-#include "ui/brush_items/brush_items_window.h"
+#include "ui/main_menubar.h"
 #include "ui/managers/search_manager.h"
+#include "ui/numbertextctrl.h"
+#include "ui/tile_properties/tile_properties_panel.h"
+#include "ui/tool_options_window.h"
 
 #include "map/map_statistics.h"
 #include "map/map_search.h"
@@ -39,9 +40,8 @@
 
 #include "ui/extension_window.h"
 #include "ui/find_item_window.h"
-#include "app/preferences.h"
-#include "ui/result_window.h"
 #include "ui/menubar/script_menu_handler.h"
+#include "ui/result_window.h"
 
 #include "ui/menubar/search_handler.h"
 #include "ui/menubar/view_settings_handler.h"
@@ -232,6 +232,11 @@ void MainMenuBar::OnPreferences(wxCommandEvent& event) {
 	fileMenuHandler->OnPreferences(event);
 }
 
+void MainMenuBar::OnClientConfig(wxCommandEvent& event)
+{
+    fileMenuHandler->OnClientConfig(event);
+}
+
 void MainMenuBar::OnQuit(wxCommandEvent& event) {
 	fileMenuHandler->OnQuit(event);
 }
@@ -346,6 +351,10 @@ void MainMenuBar::OnSearchForPickupableOnMap(wxCommandEvent& event) {
 	searchHandler->OnSearchForPickupableOnMap(event);
 }
 
+void MainMenuBar::OnSearchForMissingGroundOnMap(wxCommandEvent& event) {
+	searchHandler->OnSearchForMissingGroundOnMap(event);
+}
+
 void MainMenuBar::OnSearchForStuffOnSelection(wxCommandEvent& event) {
 	searchHandler->OnSearchForStuffOnSelection(event);
 }
@@ -398,6 +407,10 @@ void MainMenuBar::OnSelectionMethodChange(wxCommandEvent& event) {
 	viewSettingsHandler->OnSelectionMethodChange(event);
 }
 
+void MainMenuBar::OnMagicWandModeChange(wxCommandEvent& event) {
+	viewSettingsHandler->OnMagicWandModeChange(event);
+}
+
 void MainMenuBar::OnCopy(wxCommandEvent& WXUNUSED(event)) {
 	g_gui.DoCopy();
 }
@@ -407,7 +420,11 @@ void MainMenuBar::OnCut(wxCommandEvent& WXUNUSED(event)) {
 }
 
 void MainMenuBar::OnPaste(wxCommandEvent& WXUNUSED(event)) {
-	g_gui.PreparePaste();
+    if (NumberTextCtrl* focused = dynamic_cast<NumberTextCtrl*>(wxWindow::FindFocus())) {
+        focused->Paste();
+        return;
+    }
+    g_gui.PreparePaste();
 }
 
 void MainMenuBar::OnToggleAutomagic(wxCommandEvent& event) {

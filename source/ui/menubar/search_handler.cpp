@@ -1,19 +1,18 @@
 #include "ui/menubar/search_handler.h"
 #include "app/definitions.h"
 
-#include "ui/gui.h"
+#include "editor/action_queue.h"
+#include "editor/editor.h"
+#include "editor/operations/clean_operations.h"
+#include "editor/operations/search_query.h"
+#include "game/items.h"
+#include "map/map.h"
 #include "ui/dialog_util.h"
 #include "ui/find_item_window.h"
-#include "ui/result_window.h"
-#include "ui/map_window.h"
+#include "ui/gui.h"
 #include "ui/map_tab.h"
-#include "app/preferences.h"
-#include "editor/editor.h"
-#include "editor/operations/search_query.h"
-#include "editor/operations/clean_operations.h"
-#include "map/map.h"
-#include "editor/action_queue.h"
-#include "game/items.h"
+#include "ui/map_window.h"
+#include "ui/result_window.h"
 
 #include <algorithm>
 #include <format>
@@ -146,6 +145,11 @@ void SearchHandler::OnSearchForCreatureOnMap(wxCommandEvent& WXUNUSED(event)) {
 
 void SearchHandler::OnSearchForPickupableOnMap(wxCommandEvent& WXUNUSED(event)) {
 	DispatchSearch(SearchCategory::Pickupable, false, "Find Pickupable (Map)");
+}
+
+void SearchHandler::OnSearchForMissingGroundOnMap(wxCommandEvent& WXUNUSED(event))
+{
+    DispatchSearch(SearchCategory::MissingGround, false, "Find Missing Grounds (Map)");
 }
 
 // Selection searches

@@ -1,11 +1,10 @@
 #include "ui/menubar/menubar_action_manager.h"
 
 #include "app/main.h"
-#include "ui/main_menubar.h"
-#include "ui/gui.h"
-#include "editor/editor.h"
 #include "editor/action_queue.h"
-#include "app/preferences.h"
+#include "editor/editor.h"
+#include "ui/gui.h"
+#include "ui/main_menubar.h"
 #include "ui/managers/recent_files_manager.h"
 #include "util/image_manager.h"
 
@@ -36,10 +35,11 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(RELOAD_DATA, wxITEM_NORMAL, ICON_SYNC, OnReloadDataFiles);
 	// MAKE_ACTION(RECENT_FILES, wxITEM_NORMAL, OnRecent);
 	MAKE_ACTION_ICON(PREFERENCES, wxITEM_NORMAL, ICON_GEAR, OnPreferences);
-	MAKE_ACTION_ICON(EXIT, wxITEM_NORMAL, ICON_POWER_OFF, OnQuit);
+    MAKE_ACTION_ICON(CLIENT_CONFIG, wxITEM_NORMAL, ICON_SERVER, OnClientConfig);
+    MAKE_ACTION_ICON(EXIT, wxITEM_NORMAL, ICON_POWER_OFF, OnQuit);
 
-	MAKE_ACTION_ICON(UNDO, wxITEM_NORMAL, ICON_UNDO, OnUndo);
-	MAKE_ACTION_ICON(REDO, wxITEM_NORMAL, ICON_REDO, OnRedo);
+    MAKE_ACTION_ICON(UNDO, wxITEM_NORMAL, ICON_UNDO, OnUndo);
+    MAKE_ACTION_ICON(REDO, wxITEM_NORMAL, ICON_REDO, OnRedo);
 
 	MAKE_ACTION_ICON(FIND_ITEM, wxITEM_NORMAL, ICON_SEARCH, OnSearchForItem);
 	MAKE_ACTION_ICON(REPLACE_ITEMS, wxITEM_NORMAL, ICON_SYNC, OnReplaceItems);
@@ -51,6 +51,7 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_TELEPORT, wxITEM_NORMAL, ICON_SEARCH, OnSearchForTeleportOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_CREATURE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForCreatureOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_MAP_PICKUPABLE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForPickupableOnMap);
+	MAKE_ACTION_ICON(SEARCH_ON_MAP_MISSING_GROUND, wxITEM_NORMAL, ICON_SEARCH, OnSearchForMissingGroundOnMap);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_EVERYTHING, wxITEM_NORMAL, ICON_SEARCH, OnSearchForStuffOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_UNIQUE, wxITEM_NORMAL, ICON_SEARCH, OnSearchForUniqueOnSelection);
 	MAKE_ACTION_ICON(SEARCH_ON_SELECTION_ACTION, wxITEM_NORMAL, ICON_SEARCH, OnSearchForActionOnSelection);
@@ -68,6 +69,8 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(SELECT_MODE_VISIBLE, wxITEM_RADIO, ICON_EYE, OnSelectionTypeChange);
 	MAKE_ACTION_ICON(SELECT_METHOD_STANDARD, wxITEM_RADIO, ICON_WAND_MAGIC_SPARKLES, OnSelectionMethodChange);
 	MAKE_ACTION_ICON(SELECT_METHOD_PIXEL_PERFECT, wxITEM_RADIO, ICON_BULLSEYE, OnSelectionMethodChange);
+	MAKE_ACTION_ICON(SELECT_MAGIC_WAND_VIEWPORT, wxITEM_RADIO, ICON_EXPAND, OnMagicWandModeChange);
+	MAKE_ACTION_ICON(SELECT_MAGIC_WAND_NEIGHBOUR, wxITEM_RADIO, ICON_LINK, OnMagicWandModeChange);
 
 	MAKE_ACTION_ICON(AUTOMAGIC, wxITEM_CHECK, ICON_WAND_SPARKLES, OnToggleAutomagic);
 	MAKE_ACTION_ICON(BORDERIZE_SELECTION, wxITEM_NORMAL, ICON_BORDER_ALL, OnBorderizeSelection);
@@ -125,6 +128,7 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(SHOW_TECHNICAL_ITEMS, wxITEM_CHECK, ICON_GEAR, OnChangeViewSettings);
 	MAKE_ACTION_ICON(SHOW_INVALID_TILES, wxITEM_CHECK, ICON_TRIANGLE_EXCLAMATION, OnChangeViewSettings);
 	MAKE_ACTION_ICON(SHOW_INVALID_ZONES, wxITEM_CHECK, ICON_TRIANGLE_EXCLAMATION, OnChangeViewSettings);
+	MAKE_ACTION_ICON(SHOW_MISSING_GROUND, wxITEM_CHECK, ICON_SQUARE_MINUS, OnChangeViewSettings);
 	MAKE_ACTION_ICON(SHOW_WAYPOINTS, wxITEM_CHECK, ICON_FLAG, OnChangeViewSettings);
 	MAKE_ACTION_ICON(SHOW_GRID, wxITEM_CHECK, ICON_BORDER_ALL, OnChangeViewSettings);
 	MAKE_ACTION_ICON(SHOW_CREATURES, wxITEM_CHECK, ICON_DRAGON, OnChangeViewSettings);
@@ -242,6 +246,7 @@ void MenuBarActionManager::UpdateState(MainMenuBar* mb) {
 	mb->EnableItem(SEARCH_ON_MAP_TELEPORT, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_CREATURE, is_host);
 	mb->EnableItem(SEARCH_ON_MAP_PICKUPABLE, is_host);
+	mb->EnableItem(SEARCH_ON_MAP_MISSING_GROUND, is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_EVERYTHING, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_UNIQUE, has_selection && is_host);
 	mb->EnableItem(SEARCH_ON_SELECTION_ACTION, has_selection && is_host);

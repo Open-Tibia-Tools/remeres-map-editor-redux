@@ -16,11 +16,13 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "app/settings.h"
-#include "ui/gui_ids.h"
 #include "app/client_version.h"
 #include "app/main.h"
-#include "ui/managers/vsync_policy.h"
+#include "app/preferences/overlay_defaults.h"
+#include "app/preferences/preferences_model.h"
 #include "rendering/indicators/technical_item_registry.h"
+#include "ui/gui_ids.h"
+#include "ui/managers/vsync_policy.h"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/fmt/ostr.h>
@@ -238,8 +240,9 @@ static void populateDefaultTechnicalItems(toml::table& table) {
 	table.insert_or_assign("technical_items", std::move(tech_sec));
 }
 
-void Settings::IO(IOMode mode) {
-	if (mode == LOAD) {
+bool Settings::IO(IOMode mode)
+{
+    if (mode == LOAD) {
 		const auto config_path = FileSystem::GetConfigFilePath();
 		try {
 			std::ifstream config_file(config_path, std::ios::binary);
@@ -318,24 +321,6 @@ void Settings::IO(IOMode mode) {
 		}                                                                                                                        \
 	} while (false)
 
-#define IntToSave(key, dflt)                                         \
-	do {                                                             \
-		std::string k = toLower(#key);                               \
-		if (mode == DEFAULT) {                                       \
-			setInteger(key, dflt);                                   \
-		} else if (mode == SAVE) {                                   \
-			cur_sec->insert_or_assign(k, getInteger(key##_TO_SAVE)); \
-		} else if (mode == LOAD) {                                   \
-			const auto bool_val = (*cur_sec)[k].value<bool>();       \
-			const auto int_val = (*cur_sec)[k].value<int64_t>();     \
-			const int val = bool_val.has_value()                     \
-				? (*bool_val ? 1 : 0)                                \
-				: (int_val.has_value() ? static_cast<int>(*int_val) : (int)dflt); \
-			setInteger(key, val);                                    \
-			setInteger(key##_TO_SAVE, val);                          \
-		}                                                            \
-	} while (false)
-
 #define Float(key, dflt)                                               \
 	do {                                                               \
 		std::string k = toLower(#key);                                 \
@@ -372,6 +357,7 @@ void Settings::IO(IOMode mode) {
 	Bool(SHOW_INVALID_TILES, true);
 	Bool(SHOW_WAYPOINTS, true);
 	Bool(SHOW_INVALID_ZONES, true);
+	Bool(SHOW_MISSING_GROUND, false);
 	Bool(SHOW_GRID, false);
 	Bool(SHOW_EXTRA, true);
 	Bool(SHOW_SHADE, true);
@@ -404,6 +390,7 @@ void Settings::IO(IOMode mode) {
 	Bool(GOTO_WEBSITE_ON_BOOT, false);
 	Bool(USE_UPDATER, true);
 	Bool(AUTOCHECK_FOR_UPDATES, false);
+	Bool(SHOW_LOAD_WARNINGS_DIALOG, true);
 
 	section("Version");
 	Int(VERSION_ID, 0);
@@ -415,15 +402,16 @@ void Settings::IO(IOMode mode) {
 	String(ASSETS_DATA_DIRS, "");
 
 	section("Editor");
-	Int(WORKER_THREADS, 1);
 	Bool(MERGE_MOVE, false);
 	Bool(MERGE_PASTE, false);
-	Int(UNDO_SIZE, 400);
-	Int(UNDO_MEM_SIZE, 40);
+    Int(UNDO_SIZE, 10000);
+    Int(UNDO_MEM_SIZE, 1024);
 	Bool(GROUP_ACTIONS, true);
 	Int(SELECTION_TYPE, SELECT_CURRENT_FLOOR);
 	Bool(COMPENSATED_SELECT, true);
 	Bool(PIXEL_PERFECT_SELECTION, false);
+	// 0 = viewport scan, 1 = connected neighbours; see MagicWand::SearchMode.
+	Int(MAGIC_WAND_MODE, 0);
 	Float(SCROLL_SPEED, 3.5f);
 	Float(ZOOM_SPEED, 1.4f);
 	Bool(SWITCH_MOUSEBUTTONS, false);
@@ -433,7 +421,6 @@ void Settings::IO(IOMode mode) {
 	Bool(BORDERIZE_PASTE, true);
 	Bool(BORDERIZE_DRAG, true);
 	Int(BORDERIZE_DRAG_THRESHOLD, 6000);
-	Int(BORDERIZE_PASTE_THRESHOLD, 10000);
 	Bool(ALWAYS_MAKE_BACKUP, false);
 	Bool(USE_AUTOMAGIC, true);
 	Bool(HOUSE_BRUSH_REMOVE_ITEMS, false);
@@ -441,19 +428,16 @@ void Settings::IO(IOMode mode) {
 	Bool(ERASER_LEAVE_UNIQUE, true);
 	Bool(DOODAD_BRUSH_ERASE_LIKE, false);
 	Bool(WARN_FOR_DUPLICATE_ID, true);
-	Bool(AUTO_CREATE_SPAWN, false);
+	Bool(AUTO_CREATE_SPAWN, true);
 	Int(DEFAULT_SPAWNTIME, 60);
 	Int(MAX_SPAWN_RADIUS, 30);
 	Int(CURRENT_SPAWN_RADIUS, 5);
 	Int(DEFAULT_CLIENT_VERSION, OTB_VERSION_NONE);
 	Bool(RAW_LIKE_SIMONE, true);
 	Bool(ONLY_ONE_INSTANCE, true);
-	Bool(SHOW_TILESET_EDITOR, false);
-	Bool(USE_OTBM_4_FOR_ALL_MAPS, false);
 	Bool(SAVE_WITH_OTB_MAGIC_NUMBER, false);
 	Int(WAYPOINT_STORAGE_FORMAT, static_cast<int>(Config::WaypointStorageFormat::OTBM));
 	Bool(TFS_TILE_ZONES, false);
-	Int(REPLACE_SIZE, 500);
 	Int(COPY_POSITION_FORMAT, 0);
 	String(RECENT_EDITED_MAP_PATH, "");
 	String(RECENT_EDITED_MAP_POSITION, "");
@@ -470,7 +454,6 @@ void Settings::IO(IOMode mode) {
 	Int(ADVANCED_ITEM_FINDER_GRID_SPACING, 4);
 	Int(ADVANCED_ITEM_FINDER_INDICATOR_DOGEAR, 0);
 	Int(ADVANCED_ITEM_FINDER_SHOW_LABELS, 0);
-	Int(SEARCH_RESULTS_LIMIT, 100000);
 
 	section("Graphics");
 	Bool(TEXTURE_MANAGEMENT, true);
@@ -484,8 +467,7 @@ void Settings::IO(IOMode mode) {
 	Bool(HIDE_ITEMS_WHEN_ZOOMED, true);
 	String(SCREENSHOT_DIRECTORY, "");
 	String(SCREENSHOT_FORMAT, "png");
-	IntToSave(USE_MEMCACHED_SPRITES, 1); // Default to enabled (true)
-	Int(MINIMAP_UPDATE_DELAY, 333);
+    Int(MINIMAP_UPDATE_DELAY, 333);
 	Bool(MINIMAP_VIEW_BOX, true);
 	String(MINIMAP_EXPORT_DIR, "");
 	String(TILESET_EXPORT_DIR, "");
@@ -495,92 +477,79 @@ void Settings::IO(IOMode mode) {
 	Int(ANTI_ALIASING, 0);
 	Int(HARDWARE_PROFILE_MODE, 0);
 
-	Int(CURSOR_RED, 0);
-	Int(CURSOR_GREEN, 166);
-	Int(CURSOR_BLUE, 0);
-	Int(CURSOR_ALPHA, 128);
-	Int(CURSOR_BLEND_MODE, 0);
-	Int(CURSOR_ALT_RED, 0);
-	Int(CURSOR_ALT_GREEN, 166);
-	Int(CURSOR_ALT_BLUE, 0);
-	Int(CURSOR_ALT_ALPHA, 128);
-	Int(CURSOR_ALT_BLEND_MODE, 0);
-	Bool(CURSOR_SHOW_OUTLINE, true);
-	Int(RANDOMIZE_DOODADS, 0);
+    constexpr auto& od = rme::app::preferences::kOverlayDefaults;
+    Int(CURSOR_RED, od.primaryCursor.r);
+    Int(CURSOR_GREEN, od.primaryCursor.g);
+    Int(CURSOR_BLUE, od.primaryCursor.b);
+    Int(CURSOR_ALPHA, od.primaryCursor.a);
+    Int(CURSOR_BLEND_MODE, od.primaryCursor.blendMode);
+    Int(CURSOR_ALT_RED, od.altCursor.r);
+    Int(CURSOR_ALT_GREEN, od.altCursor.g);
+    Int(CURSOR_ALT_BLUE, od.altCursor.b);
+    Int(CURSOR_ALT_ALPHA, od.altCursor.a);
+    Int(CURSOR_ALT_BLEND_MODE, od.altCursor.blendMode);
+    Bool(CURSOR_SHOW_OUTLINE, od.cursorShowOutline);
+    Int(RANDOMIZE_DOODADS, 0);
 
-	section("Zones");
-	Bool(ZONE_BORDERS_ENABLED, false);
-	Int(ZONE_BORDER_COLOR_R, 13);
-	Int(ZONE_BORDER_COLOR_G, 13);
-	Int(ZONE_BORDER_COLOR_B, 18);
-	Int(ZONE_BORDER_COLOR_A, 250);
-	Int(ZONE_BORDER_BLEND_MODE, 0);
+    section("Zones");
+    Bool(ZONE_BORDERS_ENABLED, od.zoneBordersEnabled);
+    Int(ZONE_BORDER_COLOR_R, od.zoneBorder.r);
+    Int(ZONE_BORDER_COLOR_G, od.zoneBorder.g);
+    Int(ZONE_BORDER_COLOR_B, od.zoneBorder.b);
+    Int(ZONE_BORDER_COLOR_A, od.zoneBorder.a);
+    Int(ZONE_BORDER_BLEND_MODE, od.zoneBorder.blendMode);
 
-	Int(ZONE_PZ_COLOR_R, 20);
-	Int(ZONE_PZ_COLOR_G, 117);
-	Int(ZONE_PZ_COLOR_B, 255);
-	Int(ZONE_PZ_COLOR_A, 122);
-	Int(ZONE_PZ_BLEND_MODE, 0);
+    Int(ZONE_PZ_COLOR_R, od.zonePz.r);
+    Int(ZONE_PZ_COLOR_G, od.zonePz.g);
+    Int(ZONE_PZ_COLOR_B, od.zonePz.b);
+    Int(ZONE_PZ_COLOR_A, od.zonePz.a);
+    Int(ZONE_PZ_BLEND_MODE, od.zonePz.blendMode);
 
-	Int(ZONE_NOPVP_COLOR_R, 0);
-	Int(ZONE_NOPVP_COLOR_G, 219);
-	Int(ZONE_NOPVP_COLOR_B, 92);
-	Int(ZONE_NOPVP_COLOR_A, 117);
-	Int(ZONE_NOPVP_BLEND_MODE, 0);
+    Int(ZONE_NOPVP_COLOR_R, od.zoneNoPvp.r);
+    Int(ZONE_NOPVP_COLOR_G, od.zoneNoPvp.g);
+    Int(ZONE_NOPVP_COLOR_B, od.zoneNoPvp.b);
+    Int(ZONE_NOPVP_COLOR_A, od.zoneNoPvp.a);
+    Int(ZONE_NOPVP_BLEND_MODE, od.zoneNoPvp.blendMode);
 
-	Int(ZONE_NOLOGOUT_COLOR_R, 255);
-	Int(ZONE_NOLOGOUT_COLOR_G, 122);
-	Int(ZONE_NOLOGOUT_COLOR_B, 0);
-	Int(ZONE_NOLOGOUT_COLOR_A, 122);
-	Int(ZONE_NOLOGOUT_BLEND_MODE, 0);
+    Int(ZONE_NOLOGOUT_COLOR_R, od.zoneNoLogout.r);
+    Int(ZONE_NOLOGOUT_COLOR_G, od.zoneNoLogout.g);
+    Int(ZONE_NOLOGOUT_COLOR_B, od.zoneNoLogout.b);
+    Int(ZONE_NOLOGOUT_COLOR_A, od.zoneNoLogout.a);
+    Int(ZONE_NOLOGOUT_BLEND_MODE, od.zoneNoLogout.blendMode);
 
-	Int(ZONE_PVP_COLOR_R, 245);
-	Int(ZONE_PVP_COLOR_G, 26);
-	Int(ZONE_PVP_COLOR_B, 51);
-	Int(ZONE_PVP_COLOR_A, 122);
-	Int(ZONE_PVP_BLEND_MODE, 0);
+    Int(ZONE_PVP_COLOR_R, od.zonePvp.r);
+    Int(ZONE_PVP_COLOR_G, od.zonePvp.g);
+    Int(ZONE_PVP_COLOR_B, od.zonePvp.b);
+    Int(ZONE_PVP_COLOR_A, od.zonePvp.a);
+    Int(ZONE_PVP_BLEND_MODE, od.zonePvp.blendMode);
 
-	Int(ZONE_BLOCKING_COLOR_R, 0);
-	Int(ZONE_BLOCKING_COLOR_G, 0);
-	Int(ZONE_BLOCKING_COLOR_B, 0);
-	Int(ZONE_BLOCKING_COLOR_A, 89);
-	Int(ZONE_BLOCKING_BLEND_MODE, 0);
+    Int(ZONE_BLOCKING_COLOR_R, od.zoneBlocking.r);
+    Int(ZONE_BLOCKING_COLOR_G, od.zoneBlocking.g);
+    Int(ZONE_BLOCKING_COLOR_B, od.zoneBlocking.b);
+    Int(ZONE_BLOCKING_COLOR_A, od.zoneBlocking.a);
+    Int(ZONE_BLOCKING_BLEND_MODE, od.zoneBlocking.blendMode);
 
-	Int(ZONE_SPAWN_COLOR_R, 255);
-	Int(ZONE_SPAWN_COLOR_G, 0);
-	Int(ZONE_SPAWN_COLOR_B, 128);
-	Int(ZONE_SPAWN_COLOR_A, 89);
-	Int(ZONE_SPAWN_BLEND_MODE, 1);
+    Int(ZONE_SPAWN_COLOR_R, od.zoneSpawn.r);
+    Int(ZONE_SPAWN_COLOR_G, od.zoneSpawn.g);
+    Int(ZONE_SPAWN_COLOR_B, od.zoneSpawn.b);
+    Int(ZONE_SPAWN_COLOR_A, od.zoneSpawn.a);
+    Int(ZONE_SPAWN_BLEND_MODE, od.zoneSpawn.blendMode);
 
-	Int(HOUSE_ACTIVE_COLOR_R, 89);
-	Int(HOUSE_ACTIVE_COLOR_G, 191);
-	Int(HOUSE_ACTIVE_COLOR_B, 13);
-	Int(HOUSE_ACTIVE_COLOR_A, 133);
-	Int(HOUSE_ACTIVE_BLEND_MODE, 1);
+    Int(HOUSE_ACTIVE_COLOR_R, od.houseActive.r);
+    Int(HOUSE_ACTIVE_COLOR_G, od.houseActive.g);
+    Int(HOUSE_ACTIVE_COLOR_B, od.houseActive.b);
+    Int(HOUSE_ACTIVE_COLOR_A, od.houseActive.a);
+    Int(HOUSE_ACTIVE_BLEND_MODE, od.houseActive.blendMode);
 
-	Int(HOUSE_INACTIVE_COLOR_R, 92);
-	Int(HOUSE_INACTIVE_COLOR_G, 56);
-	Int(HOUSE_INACTIVE_COLOR_B, 166);
-	Int(HOUSE_INACTIVE_COLOR_A, 133);
-	Int(HOUSE_INACTIVE_BLEND_MODE, 1);
+    Int(HOUSE_INACTIVE_COLOR_R, od.houseInactive.r);
+    Int(HOUSE_INACTIVE_COLOR_G, od.houseInactive.g);
+    Int(HOUSE_INACTIVE_COLOR_B, od.houseInactive.b);
+    Int(HOUSE_INACTIVE_COLOR_A, od.houseInactive.a);
+    Int(HOUSE_INACTIVE_BLEND_MODE, od.houseInactive.blendMode);
 
-	section("UI");
-	Bool(USE_LARGE_CONTAINER_ICONS, true);
-	Bool(USE_LARGE_CHOOSE_ITEM_ICONS, true);
-	Bool(USE_LARGE_TERRAIN_TOOLBAR, true);
-	Bool(USE_LARGE_COLLECTION_TOOLBAR, true);
-	Bool(USE_LARGE_DOODAD_SIZEBAR, true);
-	Bool(USE_LARGE_ITEM_SIZEBAR, true);
-	Bool(USE_LARGE_HOUSE_SIZEBAR, true);
-	Bool(USE_LARGE_RAW_SIZEBAR, true);
-	Bool(USE_GUI_SELECTION_SHADOW, false);
+    section("UI");
+    Bool(USE_LARGE_CONTAINER_ICONS, true);
 	Int(PALETTE_COL_COUNT, 8);
-	String(PALETTE_TERRAIN_STYLE, "large icons");
-	String(PALETTE_COLLECTION_STYLE, "large icons");
-	String(PALETTE_DOODAD_STYLE, "large icons");
-	String(PALETTE_ITEM_STYLE, "listbox");
-	String(PALETTE_RAW_STYLE, "listbox");
-	Int(PALETTE_CREATURE_STYLE, 0);
 
 	section("Window");
 	String(PALETTE_LAYOUT, "");
@@ -595,10 +564,8 @@ void Settings::IO(IOMode mode) {
 	Int(REPLACE_TOOL_WINDOW_WIDTH, 1400);
 	Int(REPLACE_TOOL_WINDOW_HEIGHT, 850);
 	Bool(WINDOW_MAXIMIZED, true);
-	Bool(WELCOME_DIALOG, true);
-	Int(PREFERENCES_WINDOW_WIDTH, 1200);
-	Int(PREFERENCES_WINDOW_HEIGHT, 500);
-	Int(THEME, 0);
+    Bool(WELCOME_DIALOG, true);
+    Int(THEME, 0);
 	Int(ADVANCED_ITEM_FINDER_WINDOW_X, -1);
 	Int(ADVANCED_ITEM_FINDER_WINDOW_Y, -1);
 	Int(ADVANCED_ITEM_FINDER_WINDOW_WIDTH, 1480);
@@ -653,55 +620,58 @@ void Settings::IO(IOMode mode) {
 
 	if (mode == LOAD) {
 		const bool hasExplicitTileSize = cur_sec && cur_sec->contains("palette_tile_size");
-		std::string style = getString(PALETTE_DYNAMIC_STYLE);
-		int tileSize = getInteger(PALETTE_TILE_SIZE);
-		if (!hasExplicitTileSize) {
-			if (style == "64x64 px") {
-				setInteger(PALETTE_TILE_SIZE, 64);
-			} else if (style == "128x128 px") {
-				setInteger(PALETTE_TILE_SIZE, 128);
-			} else if (style == "32x32 px" || style == "small icons" || style == "large icons") {
-				setInteger(PALETTE_TILE_SIZE, 32);
-				setString(PALETTE_DYNAMIC_STYLE, "32x32 px");
-			} else {
-				setInteger(PALETTE_TILE_SIZE, 32);
-			}
-		} else if (tileSize == 32 || tileSize == 64 || tileSize == 128) {
-			setString(PALETTE_DYNAMIC_STYLE, std::to_string(tileSize) + "x" + std::to_string(tileSize) + " px");
-		}
-	}
+        const std::string style = getString(PALETTE_DYNAMIC_STYLE);
+        const int tileSize = getInteger(PALETTE_TILE_SIZE);
+        if (!hasExplicitTileSize) {
+            setInteger(PALETTE_TILE_SIZE, rme::app::preferences::TileSizeForPaletteStyle(style, tileSize));
+            if (style == "small icons" || style == "large icons") {
+                setString(PALETTE_DYNAMIC_STYLE, "32x32 px");
+            }
+        } else {
+            setString(PALETTE_DYNAMIC_STYLE, rme::app::preferences::ResolvePaletteStyleForPersistence(style, tileSize));
+        }
+    }
 
-	if (mode == SAVE) {
-		int tileSize = getInteger(PALETTE_TILE_SIZE);
-		if (tileSize == 32 || tileSize == 64 || tileSize == 128) {
-			setString(PALETTE_DYNAMIC_STYLE, std::to_string(tileSize) + "x" + std::to_string(tileSize) + " px");
-			cur_sec->insert_or_assign("palette_dynamic_style", getString(PALETTE_DYNAMIC_STYLE));
-		}
-		const auto config_path = FileSystem::GetConfigSavePath();
-		std::ofstream file(config_path, std::ios::binary);
-		if (file.is_open()) {
-			file << g_settings_table;
-			if (file.fail()) {
-				spdlog::error("Failed to write to {}", FileSystem::PathToUtf8(config_path));
-			}
-			file.close();
-		} else {
-			spdlog::error("Failed to open {} for writing", FileSystem::PathToUtf8(config_path));
-		}
-	}
+    bool saved = true;
+    if (mode == SAVE) {
+        const std::string resolvedStyle
+            = rme::app::preferences::ResolvePaletteStyleForPersistence(getString(PALETTE_DYNAMIC_STYLE), getInteger(PALETTE_TILE_SIZE));
+        setString(PALETTE_DYNAMIC_STYLE, resolvedStyle);
+        if (cur_sec) {
+            cur_sec->insert_or_assign("palette_dynamic_style", resolvedStyle);
+        }
+        const auto config_path = FileSystem::GetConfigSavePath();
+        std::ofstream file(config_path, std::ios::binary);
+        if (file.is_open()) {
+            file << g_settings_table;
+            file.flush();
+            if (file.fail()) {
+                spdlog::error("Failed to write to {}", FileSystem::PathToUtf8(config_path));
+                saved = false;
+            }
+            file.close();
+            if (file.fail()) {
+                saved = false;
+            }
+        } else {
+            spdlog::error("Failed to open {} for writing", FileSystem::PathToUtf8(config_path));
+            saved = false;
+        }
+    }
 
 #undef section
 #undef Bool
 #undef Int
-#undef IntToSave
 #undef Float
 #undef String
+    return saved;
 }
 
 void Settings::load() {
 	IO(LOAD);
 }
 
-void Settings::save(bool endoftheworld) {
-	IO(SAVE);
+bool Settings::save(bool endoftheworld)
+{
+    return IO(SAVE);
 }

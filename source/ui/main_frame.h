@@ -9,8 +9,10 @@
 
 #include <chrono>
 
+class Editor;
 class MainMenuBar;
 class MainToolBar;
+class MapTab;
 class wxActivityIndicator;
 
 class MainFrame : public wxFrame {
@@ -21,20 +23,25 @@ public:
 	void UpdateMenubar();
 	bool DoQueryClose();
 	bool DoQuerySave(bool doclose = true);
-	bool DoQuerySaveTileset(bool doclose = true);
+    bool DoQuerySave(Editor& editor, MapTab* map_tab, bool doclose = true);
+    bool DoQuerySaveTileset(bool doclose = true);
 	bool DoQueryImportCreatures();
 	bool LoadMap(FileName name);
 
 	void AddRecentFile(const FileName& file);
+    bool RemoveRecentFile(const wxString& path);
+    std::size_t ClearMissingRecentFiles();
 	void LoadRecentFiles();
 	void SaveRecentFiles();
 	std::vector<wxString> GetRecentFiles();
 
-	MainToolBar* GetAuiToolBar() const {
+    MainToolBar* GetAuiToolBar() const
+    {
 		return tool_bar.get();
 	}
 
-	MainMenuBar* GetMainMenuBar() const {
+    MainMenuBar* GetMainMenuBar() const
+    {
 		return menu_bar.get();
 	}
 

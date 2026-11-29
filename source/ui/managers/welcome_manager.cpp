@@ -16,7 +16,12 @@ WelcomeManager::~WelcomeManager() {
 
 void WelcomeManager::ShowWelcomeDialog(const wxBitmap& icon) {
 	std::vector<wxString> recent_files = g_gui.root->GetRecentFiles();
-	welcomeDialog = new WelcomeDialog(__W_RME_APPLICATION_NAME__, "Version " + __W_RME_VERSION__, g_gui.root->FromDIP(wxSize(1320, 820)), icon, recent_files);
+    StartupRecentCallbacks callbacks {
+        .remove_recent_file = [](const wxString& path) { return g_gui.root ? g_gui.root->RemoveRecentFile(path) : false; },
+        .clear_missing_recent_files = []() -> std::size_t { return g_gui.root ? g_gui.root->ClearMissingRecentFiles() : 0; },
+    };
+    welcomeDialog
+        = new WelcomeDialog(__W_RME_APPLICATION_NAME__, g_gui.root->FromDIP(wxSize(1320, 820)), icon, recent_files, std::move(callbacks));
 	welcomeDialog->Bind(wxEVT_CLOSE_WINDOW, &WelcomeManager::OnWelcomeDialogClosed, this);
 	welcomeDialog->Bind(WELCOME_DIALOG_ACTION, &WelcomeManager::OnWelcomeDialogAction, this);
 	welcomeDialog->Show();

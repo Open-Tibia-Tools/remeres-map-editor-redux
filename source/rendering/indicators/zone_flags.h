@@ -50,17 +50,27 @@ inline constexpr uint32_t ZONE_FLAG_HOUSE           = 1u << 22; // Bit 22: House
 inline constexpr uint32_t ZONE_FLAG_ITEM_BLOCKING   = 1u << 23; // Bit 23: Extended pathing shader item blocking tint
 inline constexpr uint32_t ZONE_FLAG_HOUSE_GROUND    = 1u << 24; // Bit 24: House ground tile (vs item/wall)
 inline constexpr uint32_t ZONE_FLAG_INDICATOR_SHIFT = 25u;
-inline constexpr uint32_t ZONE_FLAG_INDICATOR_MASK  = 0xFu << ZONE_FLAG_INDICATOR_SHIFT;
+inline constexpr uint32_t ZONE_FLAG_INDICATOR_MASK = 0x1Fu << ZONE_FLAG_INDICATOR_SHIFT;
 
 [[nodiscard]] constexpr uint32_t MakeIndicatorZoneFlag(uint8_t indicator_type) noexcept {
-	return static_cast<uint32_t>(indicator_type) << ZONE_FLAG_INDICATOR_SHIFT;
+    return (static_cast<uint32_t>(indicator_type) & 0x1Fu) << ZONE_FLAG_INDICATOR_SHIFT;
 }
 [[nodiscard]] constexpr uint8_t GetIndicatorTypeFromZoneFlags(uint32_t flags) noexcept {
-	return static_cast<uint8_t>((flags >> ZONE_FLAG_INDICATOR_SHIFT) & 0xFu);
+    return static_cast<uint8_t>((flags >> ZONE_FLAG_INDICATOR_SHIFT) & 0x1Fu);
 }
 
 [[nodiscard]] constexpr uint32_t MakeHighlightItemsFlags() noexcept {
 	return ZONE_FLAG_HIGHLIGHT_ITEMS | ZONE_FLAG_MULTIPLICATIVE;
+}
+
+/// Builds flags for a dedicated `ZONE_FLAG_BORDER_PASS` quad, enabling multiplicative blend when requested.
+[[nodiscard]] constexpr uint32_t MakeZoneBorderPassFlags(uint32_t base_flags, int border_blend_mode = 0) noexcept
+{
+    uint32_t flags = (base_flags & ~ZONE_FLAG_MULTIPLICATIVE) | ZONE_FLAG_BORDER_PASS;
+    if (border_blend_mode == 1) {
+        flags |= ZONE_FLAG_MULTIPLICATIVE;
+    }
+    return flags;
 }
 
 } // namespace rme::rendering

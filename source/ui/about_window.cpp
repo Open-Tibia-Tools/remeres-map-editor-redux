@@ -22,6 +22,7 @@
 
 #include "ui/about_window.h"
 #include "util/image_manager.h"
+#include <filesystem>
 #include <fstream>
 #include <typeinfo>
 #include <memory>
@@ -35,7 +36,7 @@ AboutWindow::AboutWindow(wxWindow* parent) :
 	wxDialog(parent, wxID_ANY, "About", wxDefaultPosition, wxDefaultSize, wxRESIZE_BORDER | wxCAPTION | wxCLOSE_BOX) {
 	wxString about;
 
-	about << "OTAcademy Map Editor\n";
+    about << __W_RME_APPLICATION_NAME__ << "\n";
 	about << "(based on Remere's Map Editor)\n\n";
 	about << "This program is a map editor for game servers\nthat derivied from OpenTibia project.\n\n";
 	about << "Brought to you by OTAcademy\n\n";
@@ -128,7 +129,9 @@ void AboutWindow::OnClickLicense(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 	path.SetFullName("COPYING.txt");
-	std::ifstream gpl(path.GetFullPath().ToStdWstring());
+	// std::filesystem::path keeps non-ASCII install paths intact on every platform;
+	// std::ifstream only takes a std::wstring as an MSVC extension.
+	std::ifstream gpl(std::filesystem::path(path.GetFullPath().ToStdWstring()));
 
 	std::string gpl_str;
 	char ch;
