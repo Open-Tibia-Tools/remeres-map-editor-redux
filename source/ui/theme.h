@@ -109,6 +109,15 @@ public:
 		return font;
 	}
 
+    static wxFont GetMonospaceFont(int pointSize = 9, bool bold = false)
+    {
+        wxFont font(wxFontInfo(pointSize).Family(wxFONTFAMILY_TELETYPE));
+        if (bold) {
+            font.MakeBold();
+        }
+        return font;
+    }
+
 private:
 	static Type current_type;
 	static wxColour GetDark(Role role);

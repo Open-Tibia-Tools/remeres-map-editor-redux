@@ -1,11 +1,10 @@
 #include "ui/menubar/menubar_action_manager.h"
 
 #include "app/main.h"
-#include "ui/main_menubar.h"
-#include "ui/gui.h"
-#include "editor/editor.h"
 #include "editor/action_queue.h"
-#include "app/preferences.h"
+#include "editor/editor.h"
+#include "ui/gui.h"
+#include "ui/main_menubar.h"
 #include "ui/managers/recent_files_manager.h"
 #include "util/image_manager.h"
 
@@ -36,10 +35,11 @@ void MenuBarActionManager::RegisterActions(MainMenuBar* mb, std::unordered_map<s
 	MAKE_ACTION_ICON(RELOAD_DATA, wxITEM_NORMAL, ICON_SYNC, OnReloadDataFiles);
 	// MAKE_ACTION(RECENT_FILES, wxITEM_NORMAL, OnRecent);
 	MAKE_ACTION_ICON(PREFERENCES, wxITEM_NORMAL, ICON_GEAR, OnPreferences);
-	MAKE_ACTION_ICON(EXIT, wxITEM_NORMAL, ICON_POWER_OFF, OnQuit);
+    MAKE_ACTION_ICON(CLIENT_CONFIG, wxITEM_NORMAL, ICON_SERVER, OnClientConfig);
+    MAKE_ACTION_ICON(EXIT, wxITEM_NORMAL, ICON_POWER_OFF, OnQuit);
 
-	MAKE_ACTION_ICON(UNDO, wxITEM_NORMAL, ICON_UNDO, OnUndo);
-	MAKE_ACTION_ICON(REDO, wxITEM_NORMAL, ICON_REDO, OnRedo);
+    MAKE_ACTION_ICON(UNDO, wxITEM_NORMAL, ICON_UNDO, OnUndo);
+    MAKE_ACTION_ICON(REDO, wxITEM_NORMAL, ICON_REDO, OnRedo);
 
 	MAKE_ACTION_ICON(FIND_ITEM, wxITEM_NORMAL, ICON_SEARCH, OnSearchForItem);
 	MAKE_ACTION_ICON(REPLACE_ITEMS, wxITEM_NORMAL, ICON_SYNC, OnReplaceItems);

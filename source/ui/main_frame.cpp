@@ -13,7 +13,6 @@
 #include "util/file_system.h"
 #include "editor/hotkey_manager.h"
 
-#include "app/preferences.h"
 #include "app/updater.h"
 #include "editor/editor.h"
 #include "editor/managers/editor_manager.h"
@@ -467,6 +466,16 @@ void MainFrame::OnExit(wxCloseEvent& event) {
 
 void MainFrame::AddRecentFile(const FileName& file) {
 	menu_bar->recentFilesManager.AddFile(file);
+}
+
+bool MainFrame::RemoveRecentFile(const wxString& path)
+{
+    return menu_bar->recentFilesManager.RemoveFile(path);
+}
+
+std::size_t MainFrame::ClearMissingRecentFiles()
+{
+    return menu_bar->recentFilesManager.ClearMissingFiles();
 }
 
 void MainFrame::LoadRecentFiles() {

@@ -57,16 +57,11 @@ protected:
 	void DrawSunkenBorder(NVGcontext* vg, float x, float y);
 	void DrawRaisedBorder(NVGcontext* vg, float x, float y);
 
-	void SetOverlay(Sprite* espr);
-	void SetEditorOverlay(EditorIcon* icon);
-
 	int type;
 	bool state; // pressed/unpressed
 	RenderSize size;
 	Sprite* sprite = nullptr;
 	EditorIcon* editor_icon = nullptr;
-	Sprite* overlay = nullptr;
-	EditorIcon* editor_overlay = nullptr;
 
 	DECLARE_DYNAMIC_CLASS(DCButton)
 };

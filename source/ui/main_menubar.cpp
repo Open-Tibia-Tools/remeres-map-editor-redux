@@ -40,9 +40,8 @@
 
 #include "ui/extension_window.h"
 #include "ui/find_item_window.h"
-#include "app/preferences.h"
-#include "ui/result_window.h"
 #include "ui/menubar/script_menu_handler.h"
+#include "ui/result_window.h"
 
 #include "ui/menubar/search_handler.h"
 #include "ui/menubar/view_settings_handler.h"
@@ -231,6 +230,11 @@ void MainMenuBar::OnSaveAsGzip(wxCommandEvent& event) {
 
 void MainMenuBar::OnPreferences(wxCommandEvent& event) {
 	fileMenuHandler->OnPreferences(event);
+}
+
+void MainMenuBar::OnClientConfig(wxCommandEvent& event)
+{
+    fileMenuHandler->OnClientConfig(event);
 }
 
 void MainMenuBar::OnQuit(wxCommandEvent& event) {

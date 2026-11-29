@@ -25,23 +25,22 @@
 #include "rendering/core/hardware_profile.h"
 #include "editor/hotkey_manager.h"
 
-#include "game/sprites.h"
-#include "ui/icons/editor_icon_registry.h"
-#include "util/image_manager.h"
+#include "app/updater.h"
 #include "editor/editor.h"
-#include "ui/dialogs/goto_position_dialog.h"
-#include "palette/palette_window.h"
-#include "app/preferences.h"
+#include "game/sprites.h"
 #include "net/net_connection.h"
-#include "lua/lua_script_manager.h"
-#include "lua/lua_scripts_window.h"
-#include "ui/result_window.h"
+#include "palette/palette_window.h"
 #include "rendering/ui/minimap_window.h"
 #include "ui/about_window.h"
+#include "ui/dialogs/goto_position_dialog.h"
+#include "ui/icons/editor_icon_registry.h"
 #include "ui/main_menubar.h"
-#include "app/updater.h"
-#include <wx/stattext.h>
+#include "ui/result_window.h"
+#include "util/image_manager.h"
 #include <wx/slider.h>
+#include <wx/stattext.h>
+#include "lua/lua_script_manager.h"
+#include "lua/lua_scripts_window.h"
 
 #include "game/materials.h"
 #include "map/map.h"
@@ -363,10 +362,6 @@ void Application::MacOpenFiles(const wxArrayString& fileNames) {
 
 void Application::FixVersionDiscrapencies() {
 	// Here the registry should be fixed, if the version has been changed
-	if (g_settings.getInteger(Config::VERSION_ID) != 0 && g_settings.getInteger(Config::VERSION_ID) < MAKE_VERSION_ID(1, 0, 5)) {
-		g_settings.setInteger(Config::USE_MEMCACHED_SPRITES_TO_SAVE, 0);
-	}
-
 	if (g_settings.getInteger(Config::VERSION_ID) < __RME_VERSION_ID__ && ClientVersion::getLatestVersion() != nullptr) {
 		g_settings.setInteger(Config::DEFAULT_CLIENT_VERSION, ClientVersion::getLatestVersion()->getProtocolID());
 	}

@@ -17,8 +17,6 @@
 
 #include "app/main.h"
 
-#include "app/settings.h"
-
 #include "ui/dcbutton.h"
 #include "ui/icons/editor_icon.h"
 #include "ui/icons/editor_icon_registry.h"
@@ -30,13 +28,8 @@
 
 IMPLEMENT_DYNAMIC_CLASS(DCButton, NanoVGCanvas)
 
-DCButton::DCButton() :
-	NanoVGCanvas(nullptr, wxID_ANY, 0),
-	type(DC_BTN_NORMAL),
-	state(false),
-	size(RENDER_SIZE_16x16),
-	sprite(nullptr),
-	overlay(nullptr) {
+DCButton::DCButton() : NanoVGCanvas(nullptr, wxID_ANY, 0), type(DC_BTN_NORMAL), state(false), size(RENDER_SIZE_16x16), sprite(nullptr)
+{
 	SetSize(FromDIP(wxSize(36, 36)));
 	SetMinSize(FromDIP(wxSize(36, 36)));
 	Bind(wxEVT_LEFT_DOWN, &DCButton::OnClick, this);
@@ -44,12 +37,8 @@ DCButton::DCButton() :
 }
 
 DCButton::DCButton(wxWindow* parent, wxWindowID id, wxPoint pos, int type, RenderSize sz, int sprite_id) :
-	NanoVGCanvas(parent, id, 0),
-	type(type),
-	state(false),
-	size(sz),
-	sprite(nullptr),
-	overlay(nullptr) {
+    NanoVGCanvas(parent, id, 0), type(type), state(false), size(sz), sprite(nullptr)
+{
 
 	wxSize winSize;
 	if (sz == RENDER_SIZE_64x64) {
@@ -100,29 +89,11 @@ void DCButton::SetEditorIcon(EditorIcon* icon) {
 	Refresh();
 }
 
-void DCButton::SetOverlay(Sprite* espr) {
-	overlay = espr;
-	editor_overlay = nullptr;
-	Refresh();
-}
-
-void DCButton::SetEditorOverlay(EditorIcon* icon) {
-	editor_overlay = icon;
-	overlay = nullptr;
-	Refresh();
-}
-
 void DCButton::SetValue(bool val) {
 	ASSERT(type == DC_BTN_TOGGLE);
 	bool oldval = state;
 	state = val;
 	if (state != oldval) {
-		if (GetValue() && g_settings.getInteger(Config::USE_GUI_SELECTION_SHADOW)) {
-			SetEditorOverlay(EditorIconRegistry::GetIcon(EDITOR_SPRITE_SELECTION_MARKER));
-		} else {
-			SetOverlay(nullptr);
-			SetEditorOverlay(nullptr);
-		}
 		Refresh();
 	}
 }
@@ -195,22 +166,6 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		nvgRect(vg, 2, 2, imgSize, imgSize);
 		nvgFillPaint(vg, imgPaint);
 		nvgFill(vg);
-
-		if (type == DC_BTN_TOGGLE && GetValue()) {
-			int overlayTex = 0;
-			if (editor_overlay) {
-				overlayTex = GetOrCreateEditorIconTexture(vg, editor_overlay, sprite_sz);
-			} else if (overlay) {
-				overlayTex = GetOrCreateSpriteTexture(vg, overlay);
-			}
-			if (overlayTex > 0) {
-				NVGpaint ovPaint = nvgImagePattern(vg, 2, 2, imgSize, imgSize, 0, overlayTex, 1.0f);
-				nvgBeginPath(vg);
-				nvgRect(vg, 2, 2, imgSize, imgSize);
-				nvgFillPaint(vg, ovPaint);
-				nvgFill(vg);
-			}
-		}
 	}
 }
 

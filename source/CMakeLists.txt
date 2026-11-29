@@ -5,15 +5,12 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/app/definitions.h
     ${CMAKE_CURRENT_LIST_DIR}/app/extension.h
     ${CMAKE_CURRENT_LIST_DIR}/app/main.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_layout.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/general_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/editor_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/graphics_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/interface_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/client_version_page.h
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/map_compatibility_page.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/overlay_defaults.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_model.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_config_types.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_asset_resolver.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_version_selector.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/saved_clients_store.h
     ${CMAKE_CURRENT_LIST_DIR}/app/rme_forward_declarations.h
     ${CMAKE_CURRENT_LIST_DIR}/app/settings.h
     ${CMAKE_CURRENT_LIST_DIR}/app/threads.h
@@ -33,6 +30,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/brushes/carpet/carpet_brush_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/carpet/carpet_border_calculator.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/creature/creature_brush.h
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/creature/creature_placement.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/creature/monster_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/creature/npc_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/doodad/doodad_brush.h
@@ -323,6 +321,17 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/modern_button.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/hover_tip_popup.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/themed_button.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/choice_wheel_guard.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/section_box.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/segmented_control.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/path_picker_row.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/field_highlight_controller.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/color_swatch_button.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/status_badge.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/custom_version_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme_contrast.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.h
@@ -457,7 +466,10 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_formatters.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_info_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_list_box.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_map_presentation.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_recent_store.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_types.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/welcome/startup_value_fit.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/map_statistics_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/live_dialogs.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar_loader.h
@@ -508,14 +520,20 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/app/client_asset_detector.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/client_version.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/extension.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_layout.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/general_page.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/editor_page.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/graphics_page.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/interface_page.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/client_version_page.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/map_compatibility_page.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_model.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_asset_resolver.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_version_selector.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/app/client_config/saved_clients_store.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/section_box.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/segmented_control.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/path_picker_row.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/field_highlight_controller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/color_swatch_button.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/status_badge.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/custom_version_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/updater.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/managers/version_manager.cpp

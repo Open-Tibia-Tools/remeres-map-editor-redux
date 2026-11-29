@@ -10,9 +10,8 @@
 
 class ClientVersion;
 
-wxColour StartupStatusColour(StartupCompatibilityStatus status);
-std::vector<StartupInfoField> BuildStartupMapFields(const OTBMStartupPeekResult* info);
-std::vector<StartupInfoField> BuildStartupClientFields(ClientVersion* client);
+std::vector<StartupInfoField> BuildStartupMapFields(const OTBMStartupPeekResult* info, const ClientVersion* compared_client = nullptr);
+std::vector<StartupInfoField> BuildStartupClientFields(ClientVersion* client, const OTBMStartupPeekResult* compared_map = nullptr);
 wxString FormatStartupClientPath(const wxString& full_path);
 
 #endif

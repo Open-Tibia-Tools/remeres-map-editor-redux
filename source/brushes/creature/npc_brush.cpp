@@ -6,7 +6,6 @@
 
 #include "brushes/creature/npc_brush.h"
 #include "ui/gui.h"
-#include "app/settings.h"
 #include "map/tile.h"
 #include "game/creature.h"
 #include "map/basemap.h"
@@ -15,17 +14,6 @@
 
 NpcBrush::NpcBrush(CreatureType* type) :
 	CreatureBrush(type) {
-}
-
-bool NpcBrush::canDraw(BaseMap* map, const Position& position) const {
-	Tile* tile = map->getTile(position);
-	if (creature_type && tile && !tile->isBlocking()) {
-		if (tile->getLocation()->getSpawnCount() != 0 || g_settings.getInteger(Config::AUTO_CREATE_SPAWN)) {
-			// NPCs can be placed in protection zones as well as outside
-			return true;
-		}
-	}
-	return false;
 }
 
 void NpcBrush::draw_creature(BaseMap* map, Tile* tile) {

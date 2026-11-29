@@ -63,6 +63,16 @@ inline constexpr uint32_t ZONE_FLAG_INDICATOR_MASK = 0x1Fu << ZONE_FLAG_INDICATO
 	return ZONE_FLAG_HIGHLIGHT_ITEMS | ZONE_FLAG_MULTIPLICATIVE;
 }
 
+/// Builds flags for a dedicated `ZONE_FLAG_BORDER_PASS` quad, enabling multiplicative blend when requested.
+[[nodiscard]] constexpr uint32_t MakeZoneBorderPassFlags(uint32_t base_flags, int border_blend_mode = 0) noexcept
+{
+    uint32_t flags = (base_flags & ~ZONE_FLAG_MULTIPLICATIVE) | ZONE_FLAG_BORDER_PASS;
+    if (border_blend_mode == 1) {
+        flags |= ZONE_FLAG_MULTIPLICATIVE;
+    }
+    return flags;
+}
+
 } // namespace rme::rendering
 
 class Tile;
