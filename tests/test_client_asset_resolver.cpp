@@ -346,4 +346,18 @@ TEST_CASE("NormalizeDataDirForStorage preserves relative and custom user data pa
     externalReq.appDir = appDir;
     externalReq.dataRootDir = dataRoot;
     REQUIRE(ResolveClientAssets(externalReq).resolvedDataDir == ToNativePathString(externalData));
+
+    SECTION("dataRootDir raw relative match takes precedence over appDir data/ prefix")
+    {
+        const auto nestedData = dataRoot / "data" / "1525";
+        std::filesystem::create_directories(nestedData);
+        REQUIRE(NormalizeDataDirForStorage("data/1525", dataRoot, appDir) == "data/1525");
+        REQUIRE(NormalizeDataDirForStorage("1525", dataRoot, appDir) == "1525");
+    }
+
+    SECTION("SanitizeAssetRelativePath preserves UTF-8 relative paths")
+    {
+        const std::string utf8Rel = "zas\xC3\xB3\xC5\x82/appearances-1.dat";
+        REQUIRE(SanitizeAssetRelativePath(utf8Rel, {}, "appearances.dat") == utf8Rel);
+    }
 }

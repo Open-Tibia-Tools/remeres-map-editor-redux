@@ -53,13 +53,24 @@ namespace {
         return std::filesystem::path(raw.ToStdWstring());
     }
 
+    std::filesystem::path pathFromUtf8(std::string_view raw)
+    {
+        const std::u8string u8(reinterpret_cast<const char8_t*>(raw.data()), raw.size());
+        return std::filesystem::path(u8);
+    }
+
+    std::string pathToGenericUtf8(const std::filesystem::path& p)
+    {
+        const auto u8 = p.generic_u8string();
+        return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
+    }
+
     bool isSafeRelativePath(std::string_view raw_name)
     {
         if (raw_name.empty()) {
             return false;
         }
-        const auto u8 = std::u8string(reinterpret_cast<const char8_t*>(raw_name.data()), raw_name.size());
-        const std::filesystem::path rel(u8);
+        const std::filesystem::path rel = pathFromUtf8(raw_name);
         if (rel.is_absolute()) {
             return false;
         }
@@ -83,12 +94,11 @@ namespace {
             if (!isSafeRelativePath(candidate_name)) {
                 continue;
             }
-            const auto u8 = std::u8string(reinterpret_cast<const char8_t*>(candidate_name.data()), candidate_name.size());
-            const std::filesystem::path rel = std::filesystem::path(u8).lexically_normal();
+            const std::filesystem::path rel = pathFromUtf8(candidate_name).lexically_normal();
             const std::filesystem::path full_path = base_dir / rel;
             if (std::filesystem::is_regular_file(full_path, ec)) {
                 ResolvedClientFile resolved;
-                resolved.filename = rel.generic_string();
+                resolved.filename = pathToGenericUtf8(rel);
                 resolved.path = wxFileName(wxString(full_path.wstring()));
                 resolved.exists = true;
                 return resolved;
@@ -557,7 +567,7 @@ void ClientAssetDetector::internalDetectProtobuf(const ClientVersion& client, Cl
 
     // unserialize catalog-content.json
     ResolvedClientFile appearances_file;
-    const std::filesystem::path catalog_dir = std::filesystem::path(catalog_file.filename).parent_path();
+    const std::filesystem::path catalog_dir = pathFromUtf8(catalog_file.filename).parent_path();
     try {
         json::json root;
         catalog_stream >> root;
@@ -579,7 +589,7 @@ void ClientAssetDetector::internalDetectProtobuf(const ClientVersion& client, Cl
             if (entry.contains("file") && entry["file"].is_string()) {
                 const auto appearancesFileName = entry["file"].get<std::string>();
                 const std::string catalogRel
-                    = catalog_dir.empty() ? appearancesFileName : (catalog_dir / appearancesFileName).generic_string();
+                    = catalog_dir.empty() ? appearancesFileName : pathToGenericUtf8(catalog_dir / pathFromUtf8(appearancesFileName));
                 appearances_file = resolveClientFile(client_path, {catalogRel, appearancesFileName, "assets/" + appearancesFileName});
             }
         };

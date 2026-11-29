@@ -150,6 +150,20 @@ TEST_CASE("SavedClientsStore atomic save preserves destination on error and dist
     REQUIRE(std::filesystem::exists(savedPath));
     REQUIRE_FALSE(std::filesystem::exists(temp.root / "saved_clients.toml.tmp"));
 
+    // Overwriting an existing saved_clients.toml atomically updates persisted contents.
+    ClientProfileRecord updated = initial;
+    updated.name = "Replaced";
+    updated.version = 1099;
+    updated.clientPath = "C:\\Clients\\Tibia1099";
+    REQUIRE(SaveSavedClientsToFile(savedPath, std::vector<ClientProfileRecord> {updated}));
+    REQUIRE_FALSE(std::filesystem::exists(temp.root / "saved_clients.toml.tmp"));
+    const auto reloadedRes = LoadSavedClientsFromFile(savedPath);
+    REQUIRE(reloadedRes.ok);
+    REQUIRE(reloadedRes.profiles.size() == 1);
+    REQUIRE(reloadedRes.profiles[0].name == "Replaced");
+    REQUIRE(reloadedRes.profiles[0].version == 1099u);
+    REQUIRE(reloadedRes.profiles[0].clientPath == "C:\\Clients\\Tibia1099");
+
     // Writing to a directory path fails cleanly without leaving temp artifacts.
     const auto dirPath = temp.root / "dir_target";
     std::filesystem::create_directories(dirPath);

@@ -129,30 +129,42 @@ namespace rme::app::client_config {
         const std::filesystem::path chosen = PathFromUtf8(trimmed);
         std::error_code ec;
 
+        const auto tryRelativeToDataRoot = [&](const std::filesystem::path& candidate) -> std::optional<std::string> {
+            if (dataRootDir.empty()) {
+                return std::nullopt;
+            }
+            const auto rel = std::filesystem::relative(candidate, dataRootDir, ec).lexically_normal();
+            std::string relStr = PathToGenericUtf8(rel);
+            while (relStr.size() > 1 && relStr.back() == '/') {
+                relStr.pop_back();
+            }
+            if (!ec && !relStr.empty() && relStr != "." && !relStr.starts_with("..")) {
+                return relStr;
+            }
+            return std::nullopt;
+        };
+
         if (chosen.is_absolute()) {
-            if (!dataRootDir.empty()) {
-                const auto rel = std::filesystem::relative(chosen, dataRootDir, ec).lexically_normal();
-                std::string relStr = PathToGenericUtf8(rel);
-                while (relStr.size() > 1 && relStr.back() == '/') {
-                    relStr.pop_back();
-                }
-                if (!ec && !relStr.empty() && relStr != "." && !relStr.starts_with("..")) {
-                    return relStr;
-                }
+            if (const auto relStr = tryRelativeToDataRoot(chosen)) {
+                return *relStr;
             }
             return ToNativePathString(chosen);
+        }
+
+        if (!dataRootDir.empty()) {
+            const auto candidateFromData = (dataRootDir / chosen).lexically_normal();
+            if (std::filesystem::exists(candidateFromData, ec)) {
+                if (const auto relStr = tryRelativeToDataRoot(candidateFromData)) {
+                    return *relStr;
+                }
+            }
         }
 
         if (!appDir.empty() && !dataRootDir.empty()) {
             const auto candidateFromApp = (appDir / chosen).lexically_normal();
             if (std::filesystem::exists(candidateFromApp, ec)) {
-                const auto rel = std::filesystem::relative(candidateFromApp, dataRootDir, ec).lexically_normal();
-                std::string relStr = PathToGenericUtf8(rel);
-                while (relStr.size() > 1 && relStr.back() == '/') {
-                    relStr.pop_back();
-                }
-                if (!ec && !relStr.empty() && relStr != "." && !relStr.starts_with("..")) {
-                    return relStr;
+                if (const auto relStr = tryRelativeToDataRoot(candidateFromApp)) {
+                    return *relStr;
                 }
             }
         }
@@ -198,7 +210,7 @@ namespace rme::app::client_config {
 
         if (!rawPath.is_absolute()) {
             const std::filesystem::path norm = rawPath.lexically_normal();
-            const std::string normStr = norm.generic_string();
+            const std::string normStr = PathToGenericUtf8(norm);
             if (!normStr.empty() && normStr != "." && !normStr.starts_with("..")) {
                 return normStr;
             }
