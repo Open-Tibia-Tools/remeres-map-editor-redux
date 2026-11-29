@@ -88,6 +88,52 @@ namespace rme::app::preferences {
     [[nodiscard]] float SliderToSpeedFloat(int sliderVal, bool inverted) noexcept;
 
     [[nodiscard]] std::string NormalizeScreenshotFormat(std::string_view raw);
+    [[nodiscard]] std::string NormalizeScreenshotDirectory(std::string_view raw);
+
+    struct PreferenceApplyEffects {
+        bool iconBgChanged = false;
+        bool hardwareProfileChanged = false;
+        bool themeChanged = false;
+        bool paletteRebuildNeeded = false;
+        bool floorRefreshNeeded = false;
+        bool vsyncChanged = false;
+        bool memcachedRestartNotice = false;
+    };
+
+    /// Pure state model mirroring IntToSave queued persistence across restarts.
+    struct QueuedBoolSettingState {
+        bool liveValue = true;
+        bool queuedToSave = true;
+
+        [[nodiscard]] static QueuedBoolSettingState DefaultInit(bool defaultValue) noexcept
+        {
+            return QueuedBoolSettingState {.liveValue = defaultValue, .queuedToSave = defaultValue};
+        }
+
+        void LoadFromPersisted(bool persistedValue) noexcept
+        {
+            liveValue = persistedValue;
+            queuedToSave = persistedValue;
+        }
+
+        void StageForSave(bool newValue) noexcept
+        {
+            queuedToSave = newValue;
+        }
+
+        [[nodiscard]] bool ValueForPersistence() const noexcept
+        {
+            return queuedToSave;
+        }
+
+        [[nodiscard]] bool NeedsRestartNotice(bool candidateValue) const noexcept
+        {
+            return liveValue != candidateValue;
+        }
+    };
+
+    [[nodiscard]] PreferenceApplyEffects
+    ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft, bool liveUseMemcachedSprites) noexcept;
 
     [[nodiscard]] int PaletteStyleSelectionIndex(std::string_view style) noexcept;
     [[nodiscard]] std::string PaletteStyleFromSelectionIndex(int index);

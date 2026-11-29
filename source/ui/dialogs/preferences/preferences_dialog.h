@@ -148,6 +148,7 @@ namespace rme::ui::dialogs {
         std::array<wxCheckBox*, 8> m_iconDensityChks {};
         mutable std::string m_initialPaletteStyle = "32x32 px";
         mutable int m_initialPaletteSelection = 0;
+        rme::app::preferences::PreferenceDraft m_persistedBaseline;
 
         // Tab 5: Compatibility
         wxChoice* m_waypointStorageChoice = nullptr;

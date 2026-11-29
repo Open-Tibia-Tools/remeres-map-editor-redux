@@ -54,6 +54,32 @@ namespace rme::app::preferences {
         return "png";
     }
 
+    std::string NormalizeScreenshotDirectory(std::string_view raw)
+    {
+        return raw.empty() ? std::string() : std::string(raw);
+    }
+
+    PreferenceApplyEffects
+    ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft, bool liveUseMemcachedSprites) noexcept
+    {
+        PreferenceApplyEffects effects;
+        effects.iconBgChanged = (baseline.iconBackground != draft.iconBackground);
+        effects.hardwareProfileChanged = (baseline.hardwareProfileMode != draft.hardwareProfileMode);
+        effects.themeChanged = (baseline.theme != draft.theme);
+        const bool iconDensityChanged = (baseline.largeTerrainToolbar != draft.largeTerrainToolbar)
+            || (baseline.largeCollectionToolbar != draft.largeCollectionToolbar)
+            || (baseline.largeDoodadSizebar != draft.largeDoodadSizebar) || (baseline.largeItemSizebar != draft.largeItemSizebar)
+            || (baseline.largeHouseSizebar != draft.largeHouseSizebar) || (baseline.largeRawSizebar != draft.largeRawSizebar)
+            || (baseline.largeContainerIcons != draft.largeContainerIcons) || (baseline.largeChooseItemIcons != draft.largeChooseItemIcons);
+        effects.paletteRebuildNeeded = effects.themeChanged || iconDensityChanged || (baseline.showTilesetEditor != draft.showTilesetEditor)
+            || (baseline.paletteDynamicStyle != draft.paletteDynamicStyle);
+        effects.floorRefreshNeeded
+            = (baseline.floorVisibilityMode != draft.floorVisibilityMode) || (baseline.higherFloorShading != draft.higherFloorShading);
+        effects.vsyncChanged = (baseline.vsyncMode != draft.vsyncMode);
+        effects.memcachedRestartNotice = (liveUseMemcachedSprites != draft.useMemcachedSprites);
+        return effects;
+    }
+
     int PaletteStyleSelectionIndex(std::string_view style) noexcept
     {
         if (style == "64x64 px") {

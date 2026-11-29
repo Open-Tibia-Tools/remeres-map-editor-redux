@@ -106,6 +106,79 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(mode, std::clamp(val.blendMode, 0, 1));
         }
 
+        void WriteDraftToSettings(const PreferenceDraft& draft)
+        {
+            // General
+            g_settings.setInteger(Config::WELCOME_DIALOG, draft.welcomeDialog);
+            g_settings.setInteger(Config::USE_UPDATER, draft.useUpdater);
+            g_settings.setInteger(Config::ONLY_ONE_INSTANCE, draft.onlyOneInstance);
+            g_settings.setInteger(Config::ALWAYS_MAKE_BACKUP, draft.alwaysMakeBackup);
+            g_settings.setInteger(Config::SHOW_TILESET_EDITOR, draft.showTilesetEditor);
+            g_settings.setInteger(Config::SHOW_LOAD_WARNINGS_DIALOG, draft.showLoadWarningsDialog);
+            g_settings.setInteger(Config::SHOW_MISSING_ITEMS_WARNING, draft.showMissingItemsWarning);
+            g_settings.setInteger(Config::UNDO_SIZE, draft.undoSize);
+            g_settings.setInteger(Config::UNDO_MEM_SIZE, draft.undoMemSize);
+            g_settings.setInteger(Config::WORKER_THREADS, draft.workerThreads);
+            g_settings.setInteger(Config::REPLACE_SIZE, draft.replaceSize);
+            g_settings.setInteger(Config::SEARCH_RESULTS_LIMIT, draft.searchResultsLimit);
+            g_settings.setInteger(Config::MINIMAP_UPDATE_DELAY, draft.minimapUpdateDelay);
+            g_settings.setInteger(Config::COPY_POSITION_FORMAT, draft.copyPositionFormat);
+
+            // Editor
+            g_settings.setInteger(Config::FLOOR_VISIBILITY_MODE, draft.floorVisibilityMode);
+            g_settings.setInteger(Config::TRANSPARENT_FLOORS_SHADE, draft.higherFloorShading);
+            g_settings.setInteger(Config::AUTO_ASSIGN_DOORID, draft.autoAssignDoorId);
+            g_settings.setInteger(Config::ERASER_LEAVE_UNIQUE, draft.eraserLeaveUnique);
+            g_settings.setInteger(Config::DOODAD_BRUSH_ERASE_LIKE, draft.doodadBrushEraseLike);
+            g_settings.setInteger(Config::HOUSE_BRUSH_REMOVE_ITEMS, draft.houseBrushRemoveItems);
+            g_settings.setInteger(Config::AUTO_CREATE_SPAWN, draft.autoCreateSpawn);
+            g_settings.setInteger(Config::WARN_FOR_DUPLICATE_ID, draft.warnDuplicateId);
+            g_settings.setInteger(Config::RAW_LIKE_SIMONE, draft.rawLikeSimone);
+            g_settings.setInteger(Config::GROUP_ACTIONS, draft.groupActions);
+            g_settings.setInteger(Config::MERGE_MOVE, draft.mergeMove);
+            g_settings.setInteger(Config::MERGE_PASTE, draft.mergePaste);
+            g_settings.setInteger(Config::BORDERIZE_DRAG, draft.borderizeDrag);
+            g_settings.setInteger(Config::BORDERIZE_PASTE, draft.borderizePaste);
+            g_settings.setInteger(Config::BORDERIZE_DRAG_THRESHOLD, draft.borderizeDragThreshold);
+            g_settings.setInteger(Config::BORDERIZE_PASTE_THRESHOLD, draft.borderizePasteThreshold);
+
+            // Graphics
+            g_settings.setInteger(Config::VSYNC_MODE, draft.vsyncMode);
+            g_settings.setInteger(Config::ANTI_ALIASING, draft.antiAliasing);
+            g_settings.setInteger(Config::HIDE_ITEMS_WHEN_ZOOMED, draft.hideItemsWhenZoomed);
+            g_settings.setInteger(Config::USE_MEMCACHED_SPRITES_TO_SAVE, draft.useMemcachedSprites);
+            g_settings.setInteger(Config::SHOW_FPS_COUNTER, draft.showFpsCounter);
+            g_settings.setInteger(Config::HARDWARE_PROFILE_MODE, draft.hardwareProfileMode);
+            g_settings.setInteger(Config::USE_GUI_SELECTION_SHADOW, draft.useGuiSelectionShadow);
+            g_settings.setInteger(Config::ICON_BACKGROUND, draft.iconBackground);
+
+            g_settings.setInteger(Config::CURSOR_SHOW_OUTLINE, draft.overlays.cursorShowOutline);
+            g_settings.setInteger(Config::ZONE_BORDERS_ENABLED, draft.overlays.zoneBordersEnabled);
+            for (const auto& m : kOverlayMappings) {
+                WriteRgbaToSettings(draft.overlays.*(m.member), m.r, m.g, m.b, m.a, m.mode);
+            }
+
+            g_settings.setString(Config::SCREENSHOT_DIRECTORY, draft.screenshotDirectory);
+            g_settings.setString(Config::SCREENSHOT_FORMAT, draft.screenshotFormat);
+
+            // Interface
+            g_settings.setInteger(Config::SWITCH_MOUSEBUTTONS, draft.switchMouseButtons);
+            g_settings.setInteger(Config::DOUBLECLICK_PROPERTIES, draft.doubleClickProperties);
+            g_settings.setFloat(Config::SCROLL_SPEED, SliderToSpeedFloat(draft.scrollSpeedSlider, draft.invertScroll));
+            g_settings.setFloat(Config::ZOOM_SPEED, SliderToSpeedFloat(draft.zoomSpeedSlider, false));
+            g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, draft.paletteDynamicStyle);
+            g_settings.setInteger(Config::PALETTE_TILE_SIZE, draft.paletteTileSize);
+            g_settings.setInteger(Config::THEME, draft.theme);
+            for (const auto& m : kIconDensityMappings) {
+                g_settings.setInteger(m.key, draft.*(m.member));
+            }
+
+            // Compatibility
+            g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
+            g_settings.setInteger(Config::USE_OTBM_4_FOR_ALL_MAPS, draft.useOtbm4ForAllMaps);
+            g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
+        }
+
         wxCheckBox* AddCheckBoxRow(SectionBox* sec, const wxString& label, const wxString& tip = wxEmptyString)
         {
             auto* chk = new wxCheckBox(sec->Host(), wxID_ANY, wxEmptyString);
@@ -742,6 +815,7 @@ namespace rme::ui::dialogs {
         draft.useOtbm4ForAllMaps = g_settings.getBoolean(Config::USE_OTBM_4_FOR_ALL_MAPS);
         draft.saveWithOtbMagicNumber = g_settings.getBoolean(Config::SAVE_WITH_OTB_MAGIC_NUMBER);
 
+        m_persistedBaseline = draft;
         PopulateFromDraft(draft);
     }
 
@@ -885,7 +959,7 @@ namespace rme::ui::dialogs {
         }
 
         const wxString ssDir = m_screenshotDirRow->GetPath();
-        draft.screenshotDirectory = ssDir.Strip(wxString::both).IsEmpty() ? std::string() : nstr(ssDir);
+        draft.screenshotDirectory = NormalizeScreenshotDirectory(nstr(ssDir));
         draft.screenshotFormat = NormalizeScreenshotFormat(nstr(m_screenshotFormatChoice->GetStringSelection()));
 
         draft.switchMouseButtons = m_switchMouseButtonsChk->GetValue();
@@ -912,118 +986,22 @@ namespace rme::ui::dialogs {
 
     bool PreferencesDialog::SaveSettings()
     {
-        const PreferenceDraft draft = ReadDraftFromUi();
+        PreferenceDraft draft = ReadDraftFromUi();
+        draft.vsyncMode = static_cast<int>(sanitizeVSyncMode(draft.vsyncMode));
 
-        const bool prevTilesetEdit = g_settings.getBoolean(Config::SHOW_TILESET_EDITOR);
-        const int prevFloorVis = g_settings.getInteger(Config::FLOOR_VISIBILITY_MODE);
-        const int prevHigherShade = g_settings.getInteger(Config::TRANSPARENT_FLOORS_SHADE);
-        const int prevIconBg = g_settings.getInteger(Config::ICON_BACKGROUND);
-        const bool prevMemcached = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES);
-        const auto prevVsync = sanitizeVSyncMode(g_settings.getInteger(Config::VSYNC_MODE));
-        const int prevHardwareProfile = g_settings.getInteger(Config::HARDWARE_PROFILE_MODE);
-        const std::string prevPaletteStyle = g_settings.getString(Config::PALETTE_DYNAMIC_STYLE);
-        const int prevTheme = g_settings.getInteger(Config::THEME);
+        const bool liveMemcached = g_settings.getBoolean(Config::USE_MEMCACHED_SPRITES);
+        const PreferenceApplyEffects effects = ComputePreferenceApplyEffects(m_persistedBaseline, draft, liveMemcached);
 
-        bool paletteRebuildNeeded = (prevTilesetEdit != draft.showTilesetEditor) || (prevPaletteStyle != draft.paletteDynamicStyle);
-
-        // General
-        g_settings.setInteger(Config::WELCOME_DIALOG, draft.welcomeDialog);
-        g_settings.setInteger(Config::USE_UPDATER, draft.useUpdater);
-        g_settings.setInteger(Config::ONLY_ONE_INSTANCE, draft.onlyOneInstance);
-        g_settings.setInteger(Config::ALWAYS_MAKE_BACKUP, draft.alwaysMakeBackup);
-        g_settings.setInteger(Config::SHOW_TILESET_EDITOR, draft.showTilesetEditor);
-        g_settings.setInteger(Config::SHOW_LOAD_WARNINGS_DIALOG, draft.showLoadWarningsDialog);
-        g_settings.setInteger(Config::SHOW_MISSING_ITEMS_WARNING, draft.showMissingItemsWarning);
-        g_settings.setInteger(Config::UNDO_SIZE, draft.undoSize);
-        g_settings.setInteger(Config::UNDO_MEM_SIZE, draft.undoMemSize);
-        g_settings.setInteger(Config::WORKER_THREADS, draft.workerThreads);
-        g_settings.setInteger(Config::REPLACE_SIZE, draft.replaceSize);
-        g_settings.setInteger(Config::SEARCH_RESULTS_LIMIT, draft.searchResultsLimit);
-        g_settings.setInteger(Config::MINIMAP_UPDATE_DELAY, draft.minimapUpdateDelay);
-        g_settings.setInteger(Config::COPY_POSITION_FORMAT, draft.copyPositionFormat);
-
-        // Editor
-        g_settings.setInteger(Config::FLOOR_VISIBILITY_MODE, draft.floorVisibilityMode);
-        g_settings.setInteger(Config::TRANSPARENT_FLOORS_SHADE, draft.higherFloorShading);
-        g_settings.setInteger(Config::AUTO_ASSIGN_DOORID, draft.autoAssignDoorId);
-        g_settings.setInteger(Config::ERASER_LEAVE_UNIQUE, draft.eraserLeaveUnique);
-        g_settings.setInteger(Config::DOODAD_BRUSH_ERASE_LIKE, draft.doodadBrushEraseLike);
-        g_settings.setInteger(Config::HOUSE_BRUSH_REMOVE_ITEMS, draft.houseBrushRemoveItems);
-        g_settings.setInteger(Config::AUTO_CREATE_SPAWN, draft.autoCreateSpawn);
-        g_settings.setInteger(Config::WARN_FOR_DUPLICATE_ID, draft.warnDuplicateId);
-        g_settings.setInteger(Config::RAW_LIKE_SIMONE, draft.rawLikeSimone);
-        g_settings.setInteger(Config::GROUP_ACTIONS, draft.groupActions);
-        g_settings.setInteger(Config::MERGE_MOVE, draft.mergeMove);
-        g_settings.setInteger(Config::MERGE_PASTE, draft.mergePaste);
-        g_settings.setInteger(Config::BORDERIZE_DRAG, draft.borderizeDrag);
-        g_settings.setInteger(Config::BORDERIZE_PASTE, draft.borderizePaste);
-        g_settings.setInteger(Config::BORDERIZE_DRAG_THRESHOLD, draft.borderizeDragThreshold);
-        g_settings.setInteger(Config::BORDERIZE_PASTE_THRESHOLD, draft.borderizePasteThreshold);
-
-        // Graphics
-        const auto requestedVsync = sanitizeVSyncMode(draft.vsyncMode);
-        g_settings.setInteger(Config::VSYNC_MODE, static_cast<int>(requestedVsync));
-        g_settings.setInteger(Config::ANTI_ALIASING, draft.antiAliasing);
-        g_settings.setInteger(Config::HIDE_ITEMS_WHEN_ZOOMED, draft.hideItemsWhenZoomed);
-        g_settings.setInteger(Config::USE_MEMCACHED_SPRITES_TO_SAVE, draft.useMemcachedSprites);
-        g_settings.setInteger(Config::SHOW_FPS_COUNTER, draft.showFpsCounter);
-        g_settings.setInteger(Config::USE_GUI_SELECTION_SHADOW, draft.useGuiSelectionShadow);
-
-        if (prevIconBg != draft.iconBackground) {
-            g_gui.gfx.cleanSoftwareSprites();
-        }
-        g_settings.setInteger(Config::ICON_BACKGROUND, draft.iconBackground);
-
-        g_settings.setInteger(Config::CURSOR_SHOW_OUTLINE, draft.overlays.cursorShowOutline);
-        g_settings.setInteger(Config::ZONE_BORDERS_ENABLED, draft.overlays.zoneBordersEnabled);
-        for (const auto& m : kOverlayMappings) {
-            WriteRgbaToSettings(draft.overlays.*(m.member), m.r, m.g, m.b, m.a, m.mode);
-        }
-
-        g_settings.setString(Config::SCREENSHOT_DIRECTORY, draft.screenshotDirectory);
-        g_settings.setString(Config::SCREENSHOT_FORMAT, draft.screenshotFormat);
-
-        // Interface
-        g_settings.setInteger(Config::SWITCH_MOUSEBUTTONS, draft.switchMouseButtons);
-        g_settings.setInteger(Config::DOUBLECLICK_PROPERTIES, draft.doubleClickProperties);
-        g_settings.setFloat(Config::SCROLL_SPEED, SliderToSpeedFloat(draft.scrollSpeedSlider, draft.invertScroll));
-        g_settings.setFloat(Config::ZOOM_SPEED, SliderToSpeedFloat(draft.zoomSpeedSlider, false));
-        g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, draft.paletteDynamicStyle);
-        g_settings.setInteger(Config::PALETTE_TILE_SIZE, draft.paletteTileSize);
-
-        for (const auto& m : kIconDensityMappings) {
-            const bool newVal = draft.*(m.member);
-            if (g_settings.getBoolean(m.key) != newVal) {
-                g_settings.setInteger(m.key, newVal);
-                paletteRebuildNeeded = true;
-            }
-        }
-
-        // Compatibility
-        g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
-        g_settings.setInteger(Config::USE_OTBM_4_FOR_ALL_MAPS, draft.useOtbm4ForAllMaps);
-        g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
-
-        // Side effects
-        if (prevHardwareProfile != draft.hardwareProfileMode) {
-            g_settings.setInteger(Config::HARDWARE_PROFILE_MODE, draft.hardwareProfileMode);
-            HardwareProfileManager::get().setProfileMode(static_cast<HardwareProfileMode>(draft.hardwareProfileMode));
-        }
-
-        if (prevTheme != draft.theme) {
-            g_settings.setInteger(Config::THEME, draft.theme);
-            Theme::setType(static_cast<Theme::Type>(draft.theme));
-            paletteRebuildNeeded = true;
-            RefreshTheme();
-        }
-
+        WriteDraftToSettings(draft);
         if (!g_settings.save()) {
+            WriteDraftToSettings(m_persistedBaseline);
             DialogUtil::PopupDialog(
                 this, "Save Error", "Failed to save preferences to config.toml. Check file write permissions.", wxOK | wxICON_ERROR
             );
             return false;
         }
 
+        m_persistedBaseline = draft;
         m_initialPaletteStyle = draft.paletteDynamicStyle;
         m_initialPaletteSelection = PaletteStyleSelectionIndex(draft.paletteDynamicStyle);
         for (size_t i = 0; i < kOverlayMappings.size(); ++i) {
@@ -1032,16 +1010,27 @@ namespace rme::ui::dialogs {
             m_overlayRows[i].loadedPercent = AlphaToOpacityPercent(ov.a);
         }
 
-        if (paletteRebuildNeeded) {
+        if (effects.iconBgChanged) {
+            g_gui.gfx.cleanSoftwareSprites();
+        }
+        if (effects.hardwareProfileChanged) {
+            HardwareProfileManager::get().setProfileMode(static_cast<HardwareProfileMode>(draft.hardwareProfileMode));
+        }
+        if (effects.themeChanged) {
+            Theme::setType(static_cast<Theme::Type>(draft.theme));
+            RefreshTheme();
+        }
+
+        if (effects.paletteRebuildNeeded) {
             g_gui.RebuildPalettes();
         }
         g_gui.RefreshView();
-        if (prevFloorVis != draft.floorVisibilityMode || prevHigherShade != draft.higherFloorShading) {
+        if (effects.floorRefreshNeeded) {
             g_gui.UpdateMinimap(true);
             g_gui.UpdateMenubar();
         }
 
-        if (requestedVsync != prevVsync) {
+        if (effects.vsyncChanged) {
             const auto vsyncSummary = g_gl_context.ReapplyVSyncToRegisteredCanvases();
             if (vsyncSummary.adaptive_fallback) {
                 DialogUtil::PopupDialog(
@@ -1060,7 +1049,7 @@ namespace rme::ui::dialogs {
             }
         }
 
-        if (prevMemcached != draft.useMemcachedSprites) {
+        if (effects.memcachedRestartNotice) {
             DialogUtil::PopupDialog(
                 this, "Restart Required", "Changing sprite caching requires a restart of the application to take effect.",
                 wxOK | wxICON_INFORMATION

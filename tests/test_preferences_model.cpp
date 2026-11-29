@@ -73,3 +73,65 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);
 }
+
+TEST_CASE("NormalizeScreenshotDirectory preserves whitespace-only paths", "[preferences]")
+{
+    REQUIRE(NormalizeScreenshotDirectory("").empty());
+    REQUIRE(NormalizeScreenshotDirectory("   ") == "   ");
+    REQUIRE(NormalizeScreenshotDirectory("/tmp/captures ") == "/tmp/captures ");
+}
+
+TEST_CASE("ComputePreferenceApplyEffects preserves pending effects across save failures and uses live memcached state", "[preferences]")
+{
+    const PreferenceDraft baseline = MakeDefaultPreferenceDraft();
+    PreferenceDraft modified = baseline;
+    modified.vsyncMode = 0;
+    modified.showTilesetEditor = true;
+    modified.floorVisibilityMode = 2;
+    modified.useMemcachedSprites = false;
+
+    // On initial failed save (m_persistedBaseline unchanged) and subsequent retry: effects stay pending.
+    const auto effectsOnRetry = ComputePreferenceApplyEffects(baseline, modified, true);
+    REQUIRE(effectsOnRetry.vsyncChanged);
+    REQUIRE(effectsOnRetry.paletteRebuildNeeded);
+    REQUIRE(effectsOnRetry.floorRefreshNeeded);
+    REQUIRE(effectsOnRetry.memcachedRestartNotice);
+
+    // Reopening Preferences after Apply (persisted queued=false, live still true):
+    PreferenceDraft reopenedBaseline = modified;
+    const auto reopenedUnchanged = ComputePreferenceApplyEffects(reopenedBaseline, reopenedBaseline, true);
+    REQUIRE_FALSE(reopenedUnchanged.vsyncChanged);
+    REQUIRE(reopenedUnchanged.memcachedRestartNotice);
+
+    // Reverting queued sprite caching back to the live value clears Restart Required.
+    PreferenceDraft revertedMemcached = reopenedBaseline;
+    revertedMemcached.useMemcachedSprites = true;
+    const auto afterRevert = ComputePreferenceApplyEffects(reopenedBaseline, revertedMemcached, true);
+    REQUIRE_FALSE(afterRevert.memcachedRestartNotice);
+}
+
+TEST_CASE("QueuedBoolSettingState tracks Apply, reopen, unrelated save, and restart", "[preferences]")
+{
+    auto state = QueuedBoolSettingState::DefaultInit(true);
+    REQUIRE(state.liveValue == true);
+    REQUIRE(state.queuedToSave == true);
+    REQUIRE_FALSE(state.NeedsRestartNotice(true));
+
+    // User toggles sprite caching off and clicks Apply -> only queued value updates; restart notice triggers.
+    state.StageForSave(false);
+    REQUIRE(state.liveValue == true);
+    REQUIRE(state.queuedToSave == false);
+    REQUIRE(state.NeedsRestartNotice(state.queuedToSave));
+
+    // Reopening Preferences loads persisted _TO_SAVE (false), and saving an unrelated setting keeps it false.
+    const bool reloadedDraftValue = state.ValueForPersistence();
+    REQUIRE_FALSE(reloadedDraftValue);
+    state.StageForSave(reloadedDraftValue);
+    REQUIRE_FALSE(state.ValueForPersistence());
+    REQUIRE(state.liveValue == true);
+
+    // After restart, persisted value becomes live.
+    state.LoadFromPersisted(false);
+    REQUIRE(state.liveValue == false);
+    REQUIRE_FALSE(state.NeedsRestartNotice(false));
+}
