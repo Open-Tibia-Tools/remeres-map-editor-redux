@@ -5,7 +5,11 @@
 #include "app/main.h"
 #include "app/managers/prepared_version_load.h"
 #include "app/managers/version_manager.h"
+#include "app/client_asset_detector.h"
+#include "app/client_asset_probe.h"
 
+#include <chrono>
+#include <memory>
 #include <spdlog/spdlog.h>
 
 #include "ui/gui.h"
@@ -36,6 +40,39 @@ VersionManager g_version;
 namespace {
 
 constexpr size_t MAX_MISSING_ITEMS_TO_SHOW = 50;
+
+// For a DAT/SPR client whose .spr disagrees with its configured transparency/extended
+// flags: a copy carrying the detected flags, plus one load warning per flag. nullptr when
+// the flags agree, the probe is undecided, or the client is protobuf.
+std::unique_ptr<ClientVersion> CloneWithDetectedSpriteFlags(const ClientVersion& client, std::vector<std::string>& warnings) {
+	if (client.isProtobuf()) {
+		return nullptr;
+	}
+
+	const auto started = std::chrono::steady_clock::now();
+	const auto detected = ClientAssetDetector::detectSpriteFlags(client.getSpritesPath());
+	const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+	spdlog::info("Client {}: sprite format check took {} ms.", client.getName(), elapsed_ms);
+
+	const auto mismatches = client_asset_probe::CompareClientFlags(client.isTransparent(), client.isExtended(), detected);
+	if (mismatches.empty()) {
+		return nullptr;
+	}
+
+	auto verified = client.clone();
+	const std::string sprites_file = client.getSpritesPath().GetFullName().utf8_string();
+	for (const auto& mismatch : mismatches) {
+		if (mismatch.flag == client_asset_probe::ClientFlag::Transparency) {
+			verified->setTransparent(mismatch.detected);
+		} else {
+			verified->setExtended(mismatch.detected);
+		}
+		const std::string message = client_asset_probe::DescribeFlagMismatch(client.getName(), sprites_file, mismatch);
+		spdlog::warn("{}", message);
+		warnings.push_back(message);
+	}
+	return verified;
+}
 
 void appendServerClientMissingItems(std::vector<std::string>& warnings, std::string_view title, const std::vector<MissingItemEntry>& entries) {
 	warnings.push_back(std::format("--- {} ({}) ---", title, entries.size()));
@@ -179,9 +216,15 @@ bool VersionManager::PrepareVersionLoad(
 		return false;
 	}
 
+	// Load with the flags the .spr file really has, without touching the configured client
+	// (a failed or cancelled two-phase switch must leave it unchanged, and it is saved to clients.toml).
+	g_loading.SetLoadDone(0, "Verifying client sprite format...");
+	const std::unique_ptr<ClientVersion> verified_client = CloneWithDetectedSpriteFlags(*target_version, warnings);
+	g_loading.SetLoadDone(0, "Loading canonical asset bundle...");
+
 	AssetLoadRequest asset_request;
 	asset_request.mode = target_version->getItemDefinitionMode();
-	asset_request.client_version = target_version;
+	asset_request.client_version = verified_client ? verified_client.get() : target_version;
 	asset_request.dat_path = target_version->getMetadataPath();
 	asset_request.spr_path = target_version->getSpritesPath();
 	asset_request.otb_path = wxFileName(modular_data_path + "items.otb");

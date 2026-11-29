@@ -7,6 +7,7 @@
 
 #include <wx/filename.h>
 
+#include "app/client_asset_probe.h"
 #include "app/client_version.h"
 
 struct ClientAssetDetectionResult {
@@ -25,6 +26,9 @@ struct ClientAssetDetectionResult {
 class ClientAssetDetector {
 public:
 	[[nodiscard]] static ClientAssetDetectionResult detect(const ClientVersion& client);
+	// Reads transparency (RGB vs RGBA sprites) and extended (u16 vs u32 sprite count)
+	// from a .spr file by sampling sprites spread over its index. Undecided flags are nullopt.
+	[[nodiscard]] static client_asset_probe::SpriteFileFlags detectSpriteFlags(const wxFileName& spr_path);
 
 private:
     static void internalDetectSprDat(const ClientVersion& client, ClientAssetDetectionResult& result);
