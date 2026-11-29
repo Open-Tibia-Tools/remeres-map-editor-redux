@@ -86,10 +86,34 @@ void GroundBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	TerrainPlacement::placeBrushItem(*tile, id);
 }
 
-const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, GroundBrush* second) {
+int32_t GroundBrush::effectiveZOrder(const GroundBrush* brush, const GroundBorderZOrderContext* z_order) {
+	if (!brush) {
+		return 0;
+	}
+	if (!z_order || !z_order->brush) {
+		return brush->getZ();
+	}
+	return EffectiveGroundZOrder(z_order->mode, brush == z_order->brush, brush->getZ());
+}
+
+const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, GroundBrush* second, const GroundBorderZOrderContext* z_order) {
+	if (first && second && z_order && z_order->brush) {
+		const GroundBorderZOrderRule rule = DecideGroundBorderZOrder(z_order->mode, first == z_order->brush, second == z_order->brush);
+		if (rule == GroundBorderZOrderRule::None) {
+			return nullptr;
+		}
+		if (rule == GroundBorderZOrderRule::NeighbourOuterOnTile) {
+			for (const auto& bb : second->borders) {
+				if (bb->outer && bb->matches(first->getID())) {
+					return bb.get();
+				}
+			}
+			return nullptr;
+		}
+	}
 	if (first) {
 		if (second) {
-			if (first->getZ() < second->getZ() && second->hasOuterBorder()) {
+			if (effectiveZOrder(first, z_order) < effectiveZOrder(second, z_order) && second->hasOuterBorder()) {
 				if (first->hasInnerBorder()) {
 					for (const auto& bb : first->borders) {
 						if (!bb->outer && bb->matches(second->getID())) {
@@ -135,8 +159,8 @@ inline GroundBrush* extractGroundBrushFromTile(BaseMap* map, uint32_t x, uint32_
 	return t ? t->getGroundBrush() : nullptr;
 }
 
-void GroundBrush::doBorders(BaseMap* map, Tile* tile) {
-	GroundBorderCalculator::calculate(map, tile);
+void GroundBrush::doBorders(BaseMap* map, Tile* tile, const GroundBorderZOrderContext* z_order) {
+	GroundBorderCalculator::calculate(map, tile, z_order);
 }
 void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) {
 	for (const auto& item_block : border_items) {

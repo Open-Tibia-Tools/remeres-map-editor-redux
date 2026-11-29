@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <initializer_list>
 
-void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
+void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBorderZOrderContext* z_order) {
 	static const auto extractGroundBrushFromTile = [](BaseMap* map, int x, int y, int z) -> GroundBrush* {
 		Tile* tile = map->getTile(x, y, z);
 		if (tile) {
@@ -101,14 +101,14 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 						}
 
 						if (!only_mountain) {
-							const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, other);
+							const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, other, z_order);
 							if (borderBlock) {
 								bool found = false;
 								for (GroundBrush::BorderCluster& borderCluster : borderList) {
 									if (borderCluster.border == borderBlock->autoborder) {
 										borderCluster.alignment |= tiledata;
-										if (borderCluster.z < other->getZ()) {
-											borderCluster.z = other->getZ();
+										if (borderCluster.z < GroundBrush::effectiveZOrder(other, z_order)) {
+											borderCluster.z = GroundBrush::effectiveZOrder(other, z_order);
 										}
 
 										if (!borderBlock->specific_cases.empty()) {
@@ -123,7 +123,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 								if (!found) {
 									GroundBrush::BorderCluster borderCluster;
 									borderCluster.alignment = tiledata;
-									borderCluster.z = other->getZ();
+									borderCluster.z = GroundBrush::effectiveZOrder(other, z_order);
 									borderCluster.border = borderBlock->autoborder;
 
 									borderList.push_back(borderCluster);
@@ -146,7 +146,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr);
+					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, z_order);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -186,7 +186,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr);
+					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, z_order);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -226,15 +226,15 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 			}
 
 			if (tiledata != 0) {
-				const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(nullptr, other);
+				const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(nullptr, other, z_order);
 				if (borderBlock) {
 					if (borderBlock->autoborder) {
 						bool found = false;
 						for (GroundBrush::BorderCluster& borderCluster : borderList) {
 							if (borderCluster.border == borderBlock->autoborder) {
 								borderCluster.alignment |= tiledata;
-								if (borderCluster.z < other->getZ()) {
-									borderCluster.z = other->getZ();
+								if (borderCluster.z < GroundBrush::effectiveZOrder(other, z_order)) {
+									borderCluster.z = GroundBrush::effectiveZOrder(other, z_order);
 								}
 								found = true;
 								break;
@@ -244,7 +244,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 						if (!found) {
 							GroundBrush::BorderCluster borderCluster;
 							borderCluster.alignment = tiledata;
-							borderCluster.z = other->getZ();
+							borderCluster.z = GroundBrush::effectiveZOrder(other, z_order);
 							borderCluster.border = borderBlock->autoborder;
 							borderList.push_back(borderCluster);
 						}

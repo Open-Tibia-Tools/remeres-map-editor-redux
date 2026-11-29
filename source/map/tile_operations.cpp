@@ -94,8 +94,8 @@ namespace TileOperations {
 		}
 	}
 
-	void borderize(Tile* tile, BaseMap* map) {
-		GroundBrush::doBorders(map, tile);
+	void borderize(Tile* tile, BaseMap* map, const GroundBorderZOrderContext* z_order) {
+		GroundBrush::doBorders(map, tile, z_order);
 	}
 
 	void cleanBorders(Tile* tile) {

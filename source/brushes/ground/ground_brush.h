@@ -19,6 +19,7 @@
 #define RME_GROUND_BRUSH_H
 
 #include "brushes/brush.h"
+#include "brushes/ground/ground_border_z_order.h"
 
 //=============================================================================
 
@@ -82,8 +83,12 @@ public:
 		return 0;
 	}
 
-	static void doBorders(BaseMap* map, Tile* tile);
-	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second);
+	// `z_order`: the z-order mode for the brush being painted (nullptr: the brush data decides).
+	static void doBorders(BaseMap* map, Tile* tile, const GroundBorderZOrderContext* z_order = nullptr);
+	// The border block between the tile's ground (`first`) and a neighbouring ground (`second`).
+	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second, const GroundBorderZOrderContext* z_order = nullptr);
+	// The z-order `brush` counts with under `z_order` (its own z-order without a context).
+	[[nodiscard]] static int32_t effectiveZOrder(const GroundBrush* brush, const GroundBorderZOrderContext* z_order);
 
 	int32_t getZ() const override {
 		return z_order;

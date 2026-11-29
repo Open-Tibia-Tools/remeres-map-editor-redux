@@ -10,6 +10,7 @@
 #include "brushes/managers/doodad_preview_manager.h"
 #include "brushes/spawn/spawn_brush.h"
 #include "brushes/creature/creature_brush.h"
+#include "brushes/ground/ground_brush.h"
 #include "ui/managers/status_manager.h"
 #include "palette/managers/palette_manager.h"
 #include "palette/palette_window.h"
@@ -106,6 +107,16 @@ bool BrushManager::SelectBrush(const Brush* whatbrush) {
 	SelectBrushInternal(const_cast<Brush*>(whatbrush));
 	g_gui.root->GetAuiToolBar()->UpdateBrushButtons();
 	return foundInPalette;
+}
+
+const GroundBorderZOrderContext* BrushManager::GetGroundBorderZOrder() {
+	const GroundBrush* ground = current_brush ? current_brush->as<GroundBrush>() : nullptr;
+	const GroundBorderZOrder mode = GroundBorderZOrderFromSetting(g_settings.getInteger(Config::GROUND_BORDER_Z_ORDER));
+	if (!ground || mode == GroundBorderZOrder::Off) {
+		return nullptr;
+	}
+	ground_border_z_order = { ground, mode };
+	return &ground_border_z_order;
 }
 
 void BrushManager::SelectBrushInternal(Brush* brush) {

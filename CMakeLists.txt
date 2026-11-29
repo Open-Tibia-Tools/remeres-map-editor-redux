@@ -283,12 +283,17 @@ endfunction()
 rme_add_full_editor_test(test_universal_rotator tests/test_universal_rotator.cpp)
 
 # --- Unit tests for the magic wand plan and item-level selection (real tiles, items and brushes) ---
-rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp)
+# test_ground_border_z_order_map.cpp shares this full-editor binary: each full-editor target compiles
+# the whole editor, so map-level tests join an existing one.
+rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp tests/test_ground_border_z_order_map.cpp)
 target_link_libraries(test_magic_wand_plan PRIVATE Catch2::Catch2WithMain)
 
 enable_testing()
 add_test(NAME test_universal_rotator COMMAND test_universal_rotator)
 add_test(NAME test_magic_wand_plan COMMAND test_magic_wand_plan)
+
+# --- Unit test for the ground border z-order modes ---
+rme_add_catch2_test(test_ground_border_z_order tests/test_ground_border_z_order.cpp)
 
 # --- Unit test for subtype pattern mapping ---
 rme_add_catch2_test(test_subtype_pattern tests/test_subtype_pattern.cpp)

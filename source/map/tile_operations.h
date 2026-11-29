@@ -13,9 +13,11 @@ class Tile;
 class BaseMap;
 class WallBrush;
 class House;
+struct GroundBorderZOrderContext;
 
 namespace TileOperations {
-	void borderize(Tile* tile, BaseMap* map);
+	// `z_order`: the z-order mode for the brush being painted (nullptr: the brush data decides).
+	void borderize(Tile* tile, BaseMap* map, const GroundBorderZOrderContext* z_order = nullptr);
 	void cleanBorders(Tile* tile);
 
 	void wallize(Tile* tile, BaseMap* map);

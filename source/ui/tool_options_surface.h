@@ -73,6 +73,7 @@ private:
 	void OnEnableAutoborderToggled(wxCommandEvent& event);
 	void OnPreviewBorderToggled(wxCommandEvent& event);
 	void OnDrawOnFloorBelowToggled(wxCommandEvent& event);
+	void OnZOrderChosen(wxCommandEvent& event);
 	void OnDrawOnFloorBelowConfigClicked(wxCommandEvent& event);
 	void OnLockDoorsToggled(wxCommandEvent& event);
 	void OnThicknessChanged(wxCommandEvent& event);
@@ -106,6 +107,8 @@ private:
 	wxCheckBox* enable_autoborder_checkbox = nullptr;
 	wxCheckBox* preview_border_checkbox = nullptr;
 	wxPanel* draw_below_panel = nullptr;
+	wxPanel* z_order_panel = nullptr;
+	wxChoice* z_order_choice = nullptr;
 	wxCheckBox* draw_on_floor_below_checkbox = nullptr;
 	wxBitmapButton* draw_on_floor_below_config_button = nullptr;
 	wxCheckBox* lock_doors_checkbox = nullptr;
