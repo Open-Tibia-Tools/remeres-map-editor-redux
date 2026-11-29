@@ -330,6 +330,15 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_apply_service.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_compatibility_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_editor_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_general_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_graphics_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_interface_tab.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_overlay_row.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_widgets.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme_contrast.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.h
@@ -532,6 +541,14 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_detail_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_apply_service.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_compatibility_tab.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_editor_tab.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_general_tab.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_graphics_tab.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_interface_tab.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_overlay_row.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_widgets.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/updater.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/managers/version_manager.cpp

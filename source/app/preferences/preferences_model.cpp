@@ -19,6 +19,14 @@ namespace rme::app::preferences {
         return std::clamp(static_cast<int>(std::round((static_cast<double>(clamped) * 255.0) / 100.0)), 0, 255);
     }
 
+    uint8_t ResolveOverlayAlpha(int opacityPercent, uint8_t loadedAlpha) noexcept
+    {
+        if (opacityPercent == AlphaToOpacityPercent(loadedAlpha)) {
+            return loadedAlpha;
+        }
+        return static_cast<uint8_t>(OpacityPercentToAlpha(opacityPercent));
+    }
+
     int SpeedFloatToSlider(float speed, int minVal, int maxVal) noexcept
     {
         const int hi = std::max(minVal, maxVal);
@@ -101,6 +109,14 @@ namespace rme::app::preferences {
             default:
                 return "32x32 px";
         }
+    }
+
+    std::string ResolvePaletteStyleSelection(int selection, std::string_view loadedStyle)
+    {
+        if (selection == PaletteStyleSelectionIndex(loadedStyle)) {
+            return std::string(loadedStyle);
+        }
+        return PaletteStyleFromSelectionIndex(selection);
     }
 
     int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept

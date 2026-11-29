@@ -115,3 +115,22 @@ TEST_CASE("ComputePreferenceApplyEffects tracks dirty fields accurately", "[pref
     REQUIRE_FALSE(unchanged.paletteRebuildNeeded);
     REQUIRE_FALSE(unchanged.floorRefreshNeeded);
 }
+
+TEST_CASE("ResolvePaletteStyleSelection keeps the loaded style while its entry stays selected", "[preferences]")
+{
+    REQUIRE(ResolvePaletteStyleSelection(3, "textlistbox") == "textlistbox");
+    REQUIRE(ResolvePaletteStyleSelection(3, "List style") == "List style");
+    REQUIRE(ResolvePaletteStyleSelection(0, "small icons") == "small icons");
+    REQUIRE(ResolvePaletteStyleSelection(1, "small icons") == "64x64 px");
+    REQUIRE(ResolvePaletteStyleSelection(3, "32x32 px") == "listbox");
+    REQUIRE(ResolvePaletteStyleSelection(0, "128x128 px") == "32x32 px");
+}
+
+TEST_CASE("ResolveOverlayAlpha keeps the exact loaded alpha unless the percentage changed", "[preferences]")
+{
+    REQUIRE(ResolveOverlayAlpha(AlphaToOpacityPercent(122), 122) == 122);
+    REQUIRE(ResolveOverlayAlpha(AlphaToOpacityPercent(89), 89) == 89);
+    REQUIRE(ResolveOverlayAlpha(50, 255) == 128);
+    REQUIRE(ResolveOverlayAlpha(0, 89) == 0);
+    REQUIRE(ResolveOverlayAlpha(100, 250) == 255);
+}
