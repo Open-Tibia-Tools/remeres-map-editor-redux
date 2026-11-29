@@ -3,6 +3,7 @@
 
 #include "app/main.h"
 #include "util/grid_view_options.h"
+#include "palette/filters/item_category_rules.h"
 
 #include <wx/panel.h>
 
@@ -48,6 +49,8 @@ public:
 		std::function<void()> filter_focus_lost;
 		/** "Filter all" toggled; only used when with_filter_all is set. */
 		std::function<void(bool)> filter_all;
+		/** Category preset picked from the presets menu (Part_Presets). */
+		std::function<void(PaletteFilters::Category)> preset;
 	};
 
 	enum ToolID {
@@ -58,6 +61,7 @@ public:
 		TOOL_BRUSH_INDICATORS,
 		TOOL_GRID_SPACING,
 		TOOL_FILTER_ALL,
+		TOOL_PRESETS,
 	};
 
 	/**
@@ -73,6 +77,8 @@ public:
 		Part_Search = 1u << 4,
 		Part_Indicators = 1u << 5,
 		Part_Spacing = 1u << 6,
+		// Category presets (#1150); composes with the search box. Bit 7 is Part_DecayMarkers (#1164).
+		Part_Presets = 1u << 8,
 		Part_Standard = Part_Sort | Part_Labels | Part_Size | Part_Indicators | Part_Spacing | Part_Search,
 	};
 
@@ -104,6 +110,8 @@ public:
 		return m_isListMode;
 	}
 	void SetListMode(bool listMode);
+	/** Reflects the active preset (pressed when not All) without invoking the callback. */
+	void SetPreset(PaletteFilters::Category category);
 	void SetIndicatorState(bool dogEar);
 	void SetGridSpacing(int spacingPx);
 	bool GetIndicatorDogEar() const {
@@ -134,6 +142,7 @@ private:
 	void OnSortButtonClick(TilesetSortDirection dir, int toolId);
 	void OnSizeButtonClick(int toolId);
 	void OnSpacingButtonClick(int toolId);
+	void OnPresetsButtonClick(int toolId);
 	void OnFilterModeButtonClick(int toolId);
 	void OnSearchChanged(wxCommandEvent& event);
 	void OnSearchCancel(wxCommandEvent& event);
@@ -159,6 +168,7 @@ private:
 	bool m_isListMode = false;
 	bool m_indicatorDogEar = false;
 	int m_gridSpacing = 4;
+	PaletteFilters::Category m_preset = PaletteFilters::Category::All;
 };
 
 #endif

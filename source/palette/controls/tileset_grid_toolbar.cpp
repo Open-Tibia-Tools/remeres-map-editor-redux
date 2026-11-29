@@ -28,6 +28,8 @@ namespace {
 		MENU_SPACING_2,
 		MENU_SPACING_4,
 		MENU_SPACING_6,
+		MENU_PRESET_FIRST, // one id per PaletteFilters::Category, in AllCategories() order
+		MENU_PRESET_LAST = MENU_PRESET_FIRST + 31,
 	};
 } // namespace
 
@@ -62,6 +64,11 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	}
 	if (parts & Part_Spacing) {
 		m_toolbar->AddTool(TOOL_GRID_SPACING, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor), "Grid spacing");
+	}
+	if (parts & Part_Presets) {
+		m_toolbar->AddTool(
+			TOOL_PRESETS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_SHAPES, iconColor), "Show: All items", wxITEM_CHECK
+		);
 	}
 	if (parts & Part_FilterAll) {
 		m_toolbar->AddTool(TOOL_FILTER_ALL, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_FILTER, iconColor), "Filter all tilesets and palettes", wxITEM_CHECK);
@@ -210,6 +217,9 @@ void TilesetGridToolbar::ApplyTheme() {
 		if (hasTool(TOOL_FILTER_ALL)) {
 			m_toolbar->SetToolBitmap(TOOL_FILTER_ALL, IMAGE_MANAGER.GetBitmapBundle(ICON_FILTER, iconColor));
 		}
+		if (hasTool(TOOL_PRESETS)) {
+			m_toolbar->SetToolBitmap(TOOL_PRESETS, IMAGE_MANAGER.GetBitmapBundle(ICON_SHAPES, iconColor));
+		}
 		if (hasTool(TOOL_BRUSH_INDICATORS)) {
 			m_toolbar->SetToolBitmap(TOOL_BRUSH_INDICATORS, IMAGE_MANAGER.GetBitmapBundle(ICON_PAINTBRUSH, iconColor));
 		}
@@ -264,6 +274,8 @@ void TilesetGridToolbar::OnToolClick(wxCommandEvent& event) {
 		}
 	} else if (id == TOOL_GRID_SPACING) {
 		OnSpacingButtonClick(id);
+	} else if (id == TOOL_PRESETS) {
+		OnPresetsButtonClick(id);
 	} else if (id == TOOL_FILTER_ALL) {
 		m_filterAll = m_toolbar ? m_toolbar->GetToolToggled(TOOL_FILTER_ALL) : event.IsChecked();
 		if (m_actions.filter_all) {
@@ -272,6 +284,49 @@ void TilesetGridToolbar::OnToolClick(wxCommandEvent& event) {
 	} else {
 		event.Skip();
 	}
+}
+
+void TilesetGridToolbar::OnPresetsButtonClick(int toolId) {
+	// A check tool flips on click; the pressed state follows the preset, not the click.
+	SetPreset(m_preset);
+
+	wxMenu menu;
+	const auto categories = PaletteFilters::AllCategories();
+	for (size_t index = 0; index < categories.size(); ++index) {
+		const std::string_view label = PaletteFilters::Label(categories[index]);
+		const int id = MENU_PRESET_FIRST + static_cast<int>(index);
+		wxMenuItem* item = menu.AppendCheckItem(id, wxString::FromUTF8(label.data(), label.size()));
+		item->Check(categories[index] == m_preset);
+		if (index == 0) {
+			menu.AppendSeparator();
+		}
+	}
+
+	wxPoint pos;
+	if (m_toolbar) {
+		const wxRect rect = m_toolbar->GetToolRect(toolId);
+		pos = wxPoint(rect.x, rect.y + rect.height);
+	}
+	const int selected = m_toolbar ? m_toolbar->GetPopupMenuSelectionFromUser(menu, pos) : wxID_NONE;
+	const int index = selected - MENU_PRESET_FIRST;
+	if (selected == wxID_NONE || index < 0 || static_cast<size_t>(index) >= categories.size()) {
+		return;
+	}
+	SetPreset(categories[index]);
+	if (m_actions.preset) {
+		m_actions.preset(categories[index]);
+	}
+}
+
+void TilesetGridToolbar::SetPreset(PaletteFilters::Category category) {
+	m_preset = category;
+	if (!m_toolbar || m_toolbar->GetToolIndex(TOOL_PRESETS) == wxNOT_FOUND) {
+		return;
+	}
+	m_toolbar->ToggleTool(TOOL_PRESETS, category != PaletteFilters::Category::All);
+	const std::string_view label = PaletteFilters::Label(category);
+	m_toolbar->SetToolShortHelp(TOOL_PRESETS, "Show: " + wxString::FromUTF8(label.data(), label.size()));
+	m_toolbar->Refresh();
 }
 
 void TilesetGridToolbar::OnSortButtonClick(TilesetSortDirection dir, int toolId) {

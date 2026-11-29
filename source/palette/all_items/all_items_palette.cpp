@@ -25,10 +25,12 @@
 #include "palette/controls/tileset_grid_toolbar.h"
 #include "palette/controls/virtual_brush_grid.h"
 #include "ui/gui.h"
+#include "item_definitions/core/item_definition_store.h"
 
 AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 	PalettePanel(parent, id) {
 	tileset_def.name = "All items";
+	category = PaletteFilters::FromKey(g_settings.getString(Config::ALL_ITEMS_PALETTE_CATEGORY)).value_or(PaletteFilters::Category::All);
 	indicator_dogear = g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR);
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	grid_spacing = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
@@ -84,8 +86,12 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 		SetGridSpacing(spacing);
 	};
 	actions.filter_focus_lost = []() {};
+	actions.preset = [this](PaletteFilters::Category picked) {
+		SetCategory(picked);
+	};
 
-	toolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Standard);
+	toolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_Presets);
+	toolbar->SetPreset(category);
 	toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
 	toolbar->SetIndicatorState(indicator_dogear);
 	toolbar->SetGridSpacing(grid_spacing);
@@ -106,9 +112,9 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 		return;
 	}
 
-	tileset_def.brushes.clear();
+	all_brushes.clear();
 	const auto& all_ids = g_item_definitions.allIds();
-	tileset_def.brushes.reserve(all_ids.size());
+	all_brushes.reserve(all_ids.size());
 
 	for (ServerItemId id : all_ids) {
 		if (id < 100) {
@@ -116,9 +122,10 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 		}
 		RAWBrush* brush = g_materials.ensureRawBrush(id);
 		if (brush) {
-			tileset_def.brushes.push_back(brush);
+			all_brushes.push_back(brush);
 		}
 	}
+	ApplyCategoryToTileset();
 
 	loaded = true;
 }
@@ -126,6 +133,7 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 void AllItemsPalette::InvalidateContents() {
 	loaded = false;
 	tileset_def.brushes.clear();
+	all_brushes.clear();
 	if (grid) {
 		box_sizer->Detach(grid);
 		grid->Destroy();
@@ -236,7 +244,62 @@ void AllItemsPalette::ResetFilter() {
 	ApplyFilter();
 }
 
+namespace {
+
+	PaletteFilters::ItemFacts FactsOf(ServerItemId id) {
+		const auto definition = g_item_definitions.get(id);
+		if (!definition) {
+			return {};
+		}
+		const ItemEditorData& editor = definition.editorData();
+		return PaletteFilters::ItemFacts {
+			.ground = definition.isGroundTile(),
+			.border = definition.hasFlag(ItemFlag::IsBorder),
+			.wall = definition.hasFlag(ItemFlag::IsWall),
+			.table = definition.hasFlag(ItemFlag::IsTable),
+			.carpet = definition.hasFlag(ItemFlag::IsCarpet),
+			.door = definition.isDoor() || definition.hasFlag(ItemFlag::IsBrushDoor),
+			.container = definition.isContainer(),
+			.in_doodad_brush = editor.doodad_brush != nullptr,
+			.in_brush = editor.brush != nullptr,
+		};
+	}
+
+} // namespace
+
+void AllItemsPalette::SetCategory(PaletteFilters::Category picked) {
+	category = picked;
+	const std::string_view key = PaletteFilters::Key(picked);
+	g_settings.setString(Config::ALL_ITEMS_PALETTE_CATEGORY, std::string(key));
+	if (toolbar) {
+		toolbar->SetPreset(picked);
+	}
+	if (loaded) {
+		ApplyCategoryToTileset();
+	}
+	ApplyFilter();
+	if (grid) {
+		grid->SetScrollPosition(0); // another list: start at its top
+	}
+}
+
+void AllItemsPalette::ApplyCategoryToTileset() {
+	tileset_def.brushes.clear();
+	if (category == PaletteFilters::Category::All) {
+		tileset_def.brushes = all_brushes;
+		return;
+	}
+	tileset_def.brushes.reserve(all_brushes.size());
+	for (Brush* brush : all_brushes) {
+		const RAWBrush* raw = brush ? brush->as<RAWBrush>() : nullptr;
+		if (raw && PaletteFilters::Matches(category, FactsOf(raw->getItemID()))) {
+			tileset_def.brushes.push_back(brush);
+		}
+	}
+}
+
 void AllItemsPalette::ApplyFilter() {
+	// The tileset already holds only the category's items; the text search runs on those.
 	if (grid) {
 		grid->SetFilterQuery(filter_query);
 	}
