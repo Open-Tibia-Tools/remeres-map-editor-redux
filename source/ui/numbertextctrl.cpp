@@ -48,6 +48,8 @@ void NumberTextCtrl::OnKillFocus(wxFocusEvent& evt) {
 
 void NumberTextCtrl::OnTextEnter(wxCommandEvent& evt) {
 	CheckRange();
+	// Let Enter reach the dialog so its default button (OK) is activated.
+	evt.Skip();
 }
 
 bool NumberTextCtrl::TryBefore(wxEvent& event)
