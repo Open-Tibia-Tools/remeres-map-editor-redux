@@ -35,6 +35,8 @@ TEST_CASE("candidate pools keep items no brush or border uses", "[brush_creator]
 	ItemFacts ground { .id = 200, .ground = true };
 	REQUIRE(InPool(Pool::UnassignedGrounds, ground));
 	REQUIRE_FALSE(InPool(Pool::UnregisteredBorders, ground));
+	ground.in_doodad_brush = true; // a doodad placing a ground does not assign it
+	REQUIRE(InPool(Pool::UnassignedGrounds, ground));
 	ground.in_brush = true;
 	REQUIRE_FALSE(InPool(Pool::UnassignedGrounds, ground));
 
@@ -61,7 +63,7 @@ TEST_CASE("a border draft takes a run in the editor's edge order", "[brush_creat
 
 	const BorderDraft partial = SuggestBorder(std::vector<uint16_t> { 7, 8 });
 	REQUIRE(partial.at(Edge::E) == 8);
-	REQUIRE(partial.at(Edge::S) == 0);
+	REQUIRE_FALSE(partial.at(Edge::S).has_value());
 	REQUIRE_FALSE(partial.empty());
 	REQUIRE(BorderDraft {}.empty());
 
@@ -76,6 +78,19 @@ TEST_CASE("ground variants weigh the first item most", "[brush_creator]") {
 	REQUIRE(variants[0].chance > variants[1].chance);
 	REQUIRE(variants[1].chance == variants[2].chance);
 	REQUIRE(variants[2].id == 302);
+	REQUIRE(variants[0].chance == ChanceForNewItem(true));
+	REQUIRE(variants[1].chance == ChanceForNewItem(false));
+}
+
+TEST_CASE("a typed chance is a whole number that fits an int", "[brush_creator]") {
+	REQUIRE(ParseChance("25") == 25);
+	REQUIRE(ParseChance("  2500 ") == 2500);
+	REQUIRE(ParseChance("-3") == -3); // parsed; Validate reports it as negative
+	REQUIRE_FALSE(ParseChance("").has_value());
+	REQUIRE_FALSE(ParseChance("12abc").has_value());
+	REQUIRE_FALSE(ParseChance("2.5").has_value());
+	REQUIRE_FALSE(ParseChance("99999999999").has_value()); // out of range: never wraps around
+	REQUIRE_FALSE(ParseChance("-99999999999").has_value());
 }
 
 TEST_CASE("an export is checked before anything is written", "[brush_creator]") {
@@ -119,6 +134,8 @@ TEST_CASE("an export is checked before anything is written", "[brush_creator]") 
 	input.export_border = true;
 	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 1072, .chance = 25, .is_ground = false } };
 	REQUIRE(Validate(input) == std::vector<std::string> { "Item 1072 is not a ground item." });
+	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 301, .chance = std::nullopt } };
+	REQUIRE(Validate(input) == std::vector<std::string> { "Item 301 needs a whole number as its chance." });
 
 	input.export_border = false;
 	input.ground.use_border = false;

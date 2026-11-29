@@ -25,7 +25,8 @@ namespace BrushCreatorXml {
 	pugi::xml_node AppendBorder(pugi::xml_node materials, uint32_t id, const BrushCreator::BorderDraft& border, std::string_view label);
 
 	// <brush name type="ground" server_lookid z-order> with its <item id chance> entries and, when
-	// `border_id` is set, <border align="outer" id>. The look id is the first item's.
+	// `border_id` is set, <border align="outer" id>. The look id is the first item's. Expects a draft
+	// that passed BrushCreator::Validate (every chance set).
 	pugi::xml_node AppendGroundBrush(pugi::xml_node materials, const BrushCreator::GroundDraft& ground, std::optional<uint32_t> border_id);
 
 	// Where a materials.xml section (<borders>, <brushes>) loads files from.

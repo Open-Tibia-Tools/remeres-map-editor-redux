@@ -13,7 +13,10 @@
 
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 
 namespace BrushCreatorService {
@@ -69,6 +72,38 @@ namespace BrushCreatorService {
 			return fs::path(g_version.GetModularDataPath().ToStdWstring());
 		}
 
+		// One spelling per file ("borders/./x.xml" and "borders/x.xml" are the same document).
+		fs::path Normalized(const fs::path& path) {
+			std::error_code ec;
+			const fs::path absolute = fs::absolute(path, ec);
+			return (ec ? path : absolute).lexically_normal();
+		}
+
+		// A file's bytes before the export touched it; nullopt when it did not exist.
+		struct Snapshot {
+			fs::path path;
+			std::optional<std::string> original;
+		};
+
+		bool ReadBytes(const fs::path& path, std::string& out) {
+			std::ifstream in(path, std::ios::binary);
+			if (!in) {
+				return false;
+			}
+			out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+			return !in.bad();
+		}
+
+		bool Restore(const Snapshot& snapshot) {
+			std::error_code ec;
+			if (!snapshot.original) {
+				return fs::remove(snapshot.path, ec) || !fs::exists(snapshot.path, ec);
+			}
+			std::ofstream out(snapshot.path, std::ios::binary | std::ios::trunc);
+			out.write(snapshot.original->data(), static_cast<std::streamsize>(snapshot.original->size()));
+			return static_cast<bool>(out);
+		}
+
 	} // namespace
 
 	ExportResult Export(const ExportRequest& request) {
@@ -102,6 +137,7 @@ namespace BrushCreatorService {
 			if (!CreatorFileFor(base, materials_root, section, materials_changed, path, result.error)) {
 				return nullptr;
 			}
+			path = Normalized(path);
 			// Both sections may resolve to the same folder: one document then takes both entries.
 			for (const auto& existing : pending) {
 				if (existing->path == path) {
@@ -132,7 +168,6 @@ namespace BrushCreatorService {
 			BrushCreatorXml::AppendBorder(borders->doc.child("materials"), *result.border_id, input.border, label);
 		}
 
-		std::string tileset_entry;
 		if (input.export_ground) {
 			PendingFile* brushes = open("brushes");
 			if (!brushes) {
@@ -150,7 +185,7 @@ namespace BrushCreatorService {
 			if (!request.terrain_tileset.empty()) {
 				const fs::path tileset_path = rme::collection::CollectionXmlService::GetTilesetFilePath("Terrain", request.terrain_tileset);
 				auto file = std::make_unique<PendingFile>();
-				file->path = tileset_path;
+				file->path = Normalized(tileset_path);
 				if (!fs::exists(tileset_path, ec) || !file->doc.load_file(tileset_path.wstring().c_str()) || !file->doc.child("tileset")) {
 					result.error = std::format("Could not read the tileset file {}.", tileset_path.string());
 					return result;
@@ -161,24 +196,48 @@ namespace BrushCreatorService {
 			}
 		}
 
-		// Every document is built before the first write, so a rejected export changes nothing.
-		const auto save = [&result, &ec](const PendingFile& file) {
-			fs::create_directories(file.path.parent_path(), ec);
-			if (!file.doc.save_file(file.path.wstring().c_str(), "    ")) {
-				result.error = std::format("Could not write {}.", file.path.string());
-				return false;
-			}
-			result.written_files.push_back(file.path.string());
-			return true;
-		};
+		// Every document is built before the first write, so a rejected export changes nothing. The writes
+		// are all-or-nothing: each file's previous bytes are kept, and a failed write puts back the files
+		// already written (a new file is removed), so a retry starts from the same state.
+		std::vector<const PendingFile*> order;
 		for (const auto& file : pending) {
-			if (!save(*file)) {
-				return result;
-			}
+			order.push_back(file.get());
 		}
-		// The include goes in last: materials.xml never points at a file that was not written.
-		if (materials_changed && !save(materials)) {
+		if (materials_changed) {
+			order.push_back(&materials); // last: materials.xml never points at a file that was not written
+		}
+
+		std::vector<Snapshot> written;
+		for (const PendingFile* file : order) {
+			Snapshot snapshot { file->path, std::nullopt };
+			if (fs::exists(file->path, ec)) {
+				std::string bytes;
+				if (!ReadBytes(file->path, bytes)) {
+					result.error = std::format("Could not read {} before writing it.", file->path.string());
+				} else {
+					snapshot.original = std::move(bytes);
+				}
+			}
+			if (result.error.empty()) {
+				fs::create_directories(file->path.parent_path(), ec);
+				if (file->doc.save_file(file->path.wstring().c_str(), "    ")) {
+					written.push_back(std::move(snapshot));
+					continue;
+				}
+				result.error = std::format("Could not write {}.", file->path.string());
+				// A failed save may have truncated the file: it is restored with the others.
+				written.push_back(std::move(snapshot));
+			}
+			for (auto it = written.rbegin(); it != written.rend(); ++it) {
+				if (!Restore(*it)) {
+					result.not_restored.push_back(it->path.string());
+				}
+			}
 			return result;
+		}
+
+		for (const Snapshot& snapshot : written) {
+			result.written_files.push_back(snapshot.path.string());
 		}
 		result.ok = true;
 		return result;

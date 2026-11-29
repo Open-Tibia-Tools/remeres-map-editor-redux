@@ -66,12 +66,12 @@ namespace BrushCreator {
 	[[nodiscard]] std::string_view EdgeLabel(Edge edge) noexcept;
 
 	struct BorderDraft {
-		std::array<uint16_t, EdgeCount> edges {}; // 0 = empty
+		std::array<std::optional<uint16_t>, EdgeCount> edges {}; // nullopt: the edge has no item
 
-		[[nodiscard]] uint16_t at(Edge edge) const noexcept {
+		[[nodiscard]] std::optional<uint16_t> at(Edge edge) const noexcept {
 			return edges[static_cast<size_t>(edge)];
 		}
-		void set(Edge edge, uint16_t id) noexcept {
+		void set(Edge edge, std::optional<uint16_t> id) noexcept {
 			edges[static_cast<size_t>(edge)] = id;
 		}
 		[[nodiscard]] bool empty() const noexcept;
@@ -82,7 +82,7 @@ namespace BrushCreator {
 
 	struct GroundVariant {
 		uint16_t id = 0;
-		int chance = 0;
+		std::optional<int> chance; // nullopt: the author typed something that is not a whole number
 		bool is_ground = true; // the loader rejects a ground brush item that is not a ground
 	};
 
@@ -93,9 +93,16 @@ namespace BrushCreator {
 		bool use_border = false; // the border draft becomes the brush's outer border
 	};
 
-	// The first id gets the main chance and the rest a small one, as in the editor's own grounds.
-	// `is_ground` stays true: the caller marks the items that are not grounds.
+	// Chance of an item added to a ground brush: the first (plain) item gets most of the weight and each
+	// further variant a little, as in the editor's own grounds.
+	[[nodiscard]] int ChanceForNewItem(bool first_item) noexcept;
+
+	// The group as ground items with ChanceForNewItem chances. `is_ground` stays true: the caller marks
+	// the items that are not grounds.
 	[[nodiscard]] std::vector<GroundVariant> SuggestVariants(std::span<const uint16_t> group);
+
+	// A chance typed by the author: a whole number that fits an int, surrounding spaces allowed.
+	[[nodiscard]] std::optional<int> ParseChance(std::string_view text) noexcept;
 
 	struct ExportInput {
 		BorderDraft border;

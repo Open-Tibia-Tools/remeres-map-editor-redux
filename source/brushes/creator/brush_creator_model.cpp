@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <format>
 #include <set>
 
@@ -79,7 +80,8 @@ namespace BrushCreator {
 			case Pool::UnregisteredBorders:
 				return facts.border_like && !facts.ground && !facts.registered_border && !facts.in_brush && !facts.in_doodad_brush;
 			case Pool::UnassignedGrounds:
-				return facts.ground && !facts.in_brush && !facts.in_doodad_brush;
+				// A doodad brush may place a ground too; only a ground brush makes it "assigned".
+				return facts.ground && !facts.in_brush;
 		}
 		return false;
 	}
@@ -112,7 +114,7 @@ namespace BrushCreator {
 	}
 
 	bool BorderDraft::empty() const noexcept {
-		return std::ranges::all_of(edges, [](uint16_t id) { return id == 0; });
+		return std::ranges::none_of(edges, [](const std::optional<uint16_t>& id) { return id.has_value(); });
 	}
 
 	BorderDraft SuggestBorder(std::span<const uint16_t> group) {
@@ -123,13 +125,27 @@ namespace BrushCreator {
 		return draft;
 	}
 
+	int ChanceForNewItem(bool first_item) noexcept {
+		return first_item ? kMainChance : kVariantChance;
+	}
+
 	std::vector<GroundVariant> SuggestVariants(std::span<const uint16_t> group) {
 		std::vector<GroundVariant> variants;
 		variants.reserve(group.size());
 		for (const uint16_t id : group) {
-			variants.push_back({ .id = id, .chance = variants.empty() ? kMainChance : kVariantChance });
+			variants.push_back({ .id = id, .chance = ChanceForNewItem(variants.empty()) });
 		}
 		return variants;
+	}
+
+	std::optional<int> ParseChance(std::string_view text) noexcept {
+		text = Trim(text);
+		int value = 0;
+		const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+		if (text.empty() || error != std::errc() || end != text.data() + text.size()) {
+			return std::nullopt;
+		}
+		return value;
 	}
 
 	std::vector<std::string> Validate(const ExportInput& input) {
@@ -162,14 +178,16 @@ namespace BrushCreator {
 					if (!seen.insert(variant.id).second) {
 						problems.push_back(std::format("Item {} is listed twice in the ground brush.", variant.id));
 					}
-					if (variant.chance < 0) {
+					if (!variant.chance) {
+						problems.push_back(std::format("Item {} needs a whole number as its chance.", variant.id));
+					} else if (*variant.chance < 0) {
 						problems.push_back(std::format("Item {} has a negative chance.", variant.id));
 					}
 					if (!variant.is_ground) {
 						problems.push_back(std::format("Item {} is not a ground item.", variant.id));
 					}
 				}
-				if (std::ranges::none_of(ground.variants, [](const GroundVariant& variant) { return variant.chance > 0; })) {
+				if (std::ranges::none_of(ground.variants, [](const GroundVariant& variant) { return variant.chance.value_or(0) > 0; })) {
 					problems.emplace_back("At least one ground item needs a chance above 0.");
 				}
 			}

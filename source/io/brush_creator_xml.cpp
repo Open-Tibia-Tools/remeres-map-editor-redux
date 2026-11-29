@@ -32,13 +32,13 @@ namespace BrushCreatorXml {
 		pugi::xml_node node = materials.append_child("border");
 		node.append_attribute("id").set_value(id);
 		for (const BrushCreator::Edge edge : BrushCreator::AllEdges()) {
-			const uint16_t item = border.at(edge);
-			if (item == 0) {
+			const std::optional<uint16_t> item = border.at(edge);
+			if (!item) {
 				continue;
 			}
 			pugi::xml_node entry = node.append_child("borderitem");
 			entry.append_attribute("edge").set_value(std::string(BrushCreator::EdgeKey(edge)).c_str());
-			entry.append_attribute("item").set_value(static_cast<unsigned int>(item));
+			entry.append_attribute("item").set_value(static_cast<unsigned int>(*item));
 		}
 		return node;
 	}
@@ -54,7 +54,7 @@ namespace BrushCreatorXml {
 		for (const BrushCreator::GroundVariant& variant : ground.variants) {
 			pugi::xml_node item = node.append_child("item");
 			item.append_attribute("id").set_value(static_cast<unsigned int>(variant.id));
-			item.append_attribute("chance").set_value(variant.chance);
+			item.append_attribute("chance").set_value(variant.chance.value_or(0)); // Validate rejects a missing chance
 		}
 		if (border_id) {
 			pugi::xml_node border = node.append_child("border");
