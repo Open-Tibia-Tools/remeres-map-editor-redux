@@ -73,12 +73,17 @@ public:
 	uint64_t getMergedCount() const {
 		return merged_count;
 	}
+	// Monotonic count of the oldest entries dropped because history was full.
+	uint64_t getEvictedCount() const {
+		return evicted_count;
+	}
 
 protected:
 	size_t current;
 	size_t memory_size;
 	uint64_t pushed_count = 0;
 	uint64_t merged_count = 0;
+	uint64_t evicted_count = 0;
 	Editor& editor;
 	ActionList actions;
 };

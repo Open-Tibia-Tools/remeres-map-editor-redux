@@ -75,6 +75,7 @@ void ScreenshotSaver::PrepareCapture(int width, int height) {
 	Cleanup();
 	// Zeroed, so a frame the renderer did not write comes out black instead of stale memory.
 	buffer = new uint8_t[3 * width * height]();
+	frame_captured = false;
 }
 
 void ScreenshotSaver::Cleanup() {

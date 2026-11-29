@@ -10,6 +10,7 @@
 #include "util/json.h"
 
 #include <chrono>
+#include <filesystem>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -56,6 +57,8 @@ namespace AiControl {
 	inline constexpr size_t SelectionListLimit = 4096;
 	inline constexpr int BrushListDefault = 50;
 	inline constexpr int BrushListLimit = 500;
+	// Brush names longer than this get no suggestions: no catalog name is that long.
+	inline constexpr size_t BrushSuggestionNameLimit = 128;
 	inline constexpr size_t BrushSuggestionLimit = 5;
 	inline constexpr int ExportSideLimitPixels = 16384;
 	inline constexpr int64_t ExportPixelLimit = 16LL * 1024 * 1024;
@@ -70,6 +73,8 @@ namespace AiControl {
 	[[nodiscard]] nlohmann::json ErrorBody(const ApiError& error);
 	// Never throws on invalid UTF-8 in map or item names: such bytes are replaced.
 	[[nodiscard]] std::string SerializeJson(const nlohmann::json& value);
+	// A native path from UTF-8 bytes (each byte copied into a char8_t, never reinterpreted).
+	[[nodiscard]] std::filesystem::path Utf8Path(std::string_view text);
 	[[nodiscard]] std::string ToLower(std::string_view text);
 
 	//=========================================================================
@@ -120,7 +125,8 @@ namespace AiControl {
 	[[nodiscard]] JsonBodyResult ParseJsonBody(std::string_view text);
 
 	[[nodiscard]] std::string_view ReasonPhrase(int status);
-	[[nodiscard]] std::string BuildHttpResponse(int status, std::string_view payload);
+	// `allow`: the Allow header of a 405 response (the methods the resource accepts); empty otherwise.
+	[[nodiscard]] std::string BuildHttpResponse(int status, std::string_view payload, std::string_view allow = {});
 
 	// RME_AI_CONTROL_PORT value: a decimal port from 1024 to 65535.
 	[[nodiscard]] std::optional<uint16_t> ParsePort(std::string_view text);
@@ -173,6 +179,8 @@ namespace AiControl {
 	struct RouteMatch {
 		const RouteSpec* route = nullptr;
 		std::optional<ApiError> error;
+		// 405 only: the route at that path, whose method goes into the Allow header.
+		const RouteSpec* allowed = nullptr;
 	};
 
 	// 404 for an unknown path, 405 for a known path with the wrong method.
@@ -396,6 +404,7 @@ namespace AiControl {
 	struct HistoryCounters {
 		uint64_t pushed = 0;
 		uint64_t merged = 0;
+		uint64_t evicted = 0; // oldest entries dropped from full history
 	};
 
 	struct RollbackPlan {
@@ -405,8 +414,8 @@ namespace AiControl {
 	};
 
 	// Undo exactly the entries the batch pushed, never more than are still undoable. Incomplete when
-	// a change merged into an older entry, history dropped one of the batch's own entries, the batch
-	// pushed over a redo branch (`hadRedo`: the user's undone steps are gone for good), or an
+	// a change merged into an older entry, full history dropped any entry (the user's or the batch's
+	// own), the batch pushed over a redo branch (`hadRedo`: the user's undone steps are gone for good), or an
 	// undo/redo op moved history (then nothing is undone: an older user entry could be hit).
 	[[nodiscard]] RollbackPlan PlanBatchRollback(
 		const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved, bool hadRedo

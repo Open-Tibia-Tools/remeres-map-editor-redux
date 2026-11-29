@@ -131,6 +131,9 @@ TEST_CASE("json body parsing accepts objects only and bounds nesting", "[ai_cont
 	CHECK(ParseJsonBody("{\"x\":").error->code == "invalid_json");
 	CHECK(ParseJsonBody(std::string(65, '[') + std::string(65, ']')).error->code == "json_too_deep");
 	CHECK_FALSE(ParseJsonBody(R"({"text":")" + std::string(100, '[') + R"("})").error);
+	// The JSON lexer would stop at a raw NUL and ignore what follows; an escaped one is fine.
+	CHECK(ParseJsonBody(std::string(R"({"steps":1})") + '\0' + "garbage").error->code == "invalid_json");
+	CHECK_FALSE(ParseJsonBody(R"({"text":"a\u0000b"})").error);
 }
 
 TEST_CASE("responses are framed with Content-Length and Connection close", "[ai_control][http]") {
@@ -139,7 +142,9 @@ TEST_CASE("responses are framed with Content-Length and Connection close", "[ai_
 	CHECK(response.find("Content-Length: 12\r\n") != std::string::npos);
 	CHECK(response.find("Connection: close\r\n") != std::string::npos);
 	CHECK(response.ends_with("\r\n\r\n{\"ok\":false}"));
+	CHECK(response.find("Allow:") == std::string::npos);
 	CHECK(ReasonPhrase(431) == "Request Header Fields Too Large");
+	CHECK(BuildHttpResponse(405, "{}", "POST").find("Allow: POST\r\n") != std::string::npos);
 }
 
 TEST_CASE("json serialization survives invalid UTF-8 names", "[ai_control][http]") {
@@ -171,6 +176,9 @@ TEST_CASE("routes resolve with the /ai alias, 404 and 405", "[ai_control][routes
 	CHECK(LookupRoute(HttpMethod::Get, "/set_ground_zorder").error->status == 404);
 	CHECK(LookupRoute(HttpMethod::Get, "/ai").error->status == 404);
 	CHECK(LookupRoute(HttpMethod::Get, "/paint").error->status == 405);
+	REQUIRE(LookupRoute(HttpMethod::Get, "/paint").allowed);
+	CHECK(LookupRoute(HttpMethod::Get, "/paint").allowed->method == HttpMethod::Post);
+	CHECK_FALSE(LookupRoute(HttpMethod::Get, "/set_ground_zorder").allowed);
 	CHECK(LookupRoute(HttpMethod::Post, "/history").error->status == 405);
 }
 
@@ -434,6 +442,10 @@ TEST_CASE("brush suggestions rank exact, substring and close names", "[ai_contro
 	CHECK(std::ranges::find(suggestions, std::string("grss")) != suggestions.end());
 	CHECK(std::ranges::find(suggestions, std::string("stone wall")) == suggestions.end());
 	CHECK(SuggestBrushNames("grass", names, 1).size() == 1);
+	// A name far longer than any brush is not compared against the catalog at all.
+	CHECK(SuggestBrushNames(std::string(BrushSuggestionNameLimit + 1, 'g'), names).empty());
+	const auto close = SuggestBrushNames("grasss", names);
+	CHECK(std::ranges::find(close, std::string("grass")) != close.end());
 }
 
 TEST_CASE("export region requests need an absolute png path inside the pixel limit", "[ai_control][export]") {
@@ -452,6 +464,16 @@ TEST_CASE("export region requests need an absolute png path inside the pixel lim
 	CHECK(with("path", "relative/region.png"));
 	CHECK(with("path", std::string(AbsolutePng.substr(0, AbsolutePng.size() - 4)) + ".jpg"));
 	CHECK_FALSE(with("path", std::string(AbsolutePng.substr(0, AbsolutePng.size() - 4)) + ".PNG"));
+	CHECK(with("path", std::string(AbsolutePng.substr(0, AbsolutePng.size() - 4)) + '\0' + ".png"));
+#ifdef _WIN32
+	CHECK(with("path", "C:/exports/CON.png"));
+	CHECK(with("path", "C:/exports/com1.png"));
+	CHECK(with("path", "C:/exports/lpt9 .tar.png"));
+	CHECK(with("path", "C:/CON/region.png"));
+	CHECK(with("path", "C:/exports/aux.d/region.png"));
+	CHECK_FALSE(with("path", "C:/exports/console.png"));
+	CHECK_FALSE(with("path", "C:/exports/com10.png"));
+#endif
 	CHECK(with("scale", 0.5));
 	CHECK(with("overlays", nlohmann::json::array({ "blocking" })));
 	CHECK(with("maxX", 9));
@@ -486,11 +508,12 @@ TEST_CASE("batch rollback undoes exactly the entries the batch pushed", "[ai_con
 	CHECK(plan.undoSteps == 3);
 	CHECK(plan.complete);
 
-	// History full: the oldest entries were dropped, so the index barely moved, but the batch's
-	// own three entries are still the newest ones and are what gets undone.
-	plan = PlanBatchRollback({ 500, 0 }, { 503, 0 }, 500, false, false);
+	// History full: the oldest entries were dropped, so the index barely moved. The batch's own
+	// three entries are still the newest ones and are undone, but the user's dropped entries are
+	// gone, so the start cannot be restored.
+	plan = PlanBatchRollback({ 500, 0, 0 }, { 503, 0, 3 }, 500, false, false);
 	CHECK(plan.undoSteps == 3);
-	CHECK(plan.complete);
+	CHECK_FALSE(plan.complete);
 
 	// Nothing pushed: nothing to undo, and the start is already restored.
 	plan = PlanBatchRollback({ 7, 1 }, { 7, 1 }, 12, false, false);
@@ -526,7 +549,9 @@ TEST_CASE("batch requests check op names, nesting and the op limit", "[ai_contro
 	CHECK(batch.plan.ops[0].args == nlohmann::json { { "brush", "grass" } });
 	CHECK(batch.plan.ops[1].route->id == RouteId::Undo);
 	CHECK(batch.plan.ops[2].route->id == RouteId::History);
-	CHECK(ParseBatchRequest({ { "ops", { { { "op", "undo" } } } } }).plan.rollbackOnError);
+	const auto defaults = ParseBatchRequest({ { "ops", { { { "op", "undo" } } } } });
+	REQUIRE_FALSE(defaults.error);
+	CHECK(defaults.plan.rollbackOnError);
 
 	CHECK(ParseBatchRequest({ { "ops", { { { "op", "batch" } } } } }).error->code == "invalid_op");
 	CHECK(ParseBatchRequest({ { "ops", { { { "op", "health" } } } } }).error->code == "invalid_op");

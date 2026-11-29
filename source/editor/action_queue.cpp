@@ -116,12 +116,14 @@ void ActionQueue::addBatch(std::unique_ptr<BatchAction> batch, int stacking_dela
 		memory_size -= actions.front()->memsize();
 		actions.pop_front();
 		current--;
+		++evicted_count;
 	}
 
 	if (actions.size() > size_t(g_settings.getInteger(Config::UNDO_SIZE)) && !actions.empty()) {
 		memory_size -= actions.front()->memsize();
 		actions.pop_front();
 		current--;
+		++evicted_count;
 	}
 
 	do {

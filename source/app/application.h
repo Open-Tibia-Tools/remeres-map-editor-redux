@@ -52,6 +52,8 @@ public:
 
 private:
 	bool m_startup;
+	// The first event-loop entry starts the AI Control API, on the crash-recovery path too.
+	bool m_ai_control_autostart_pending = true;
 	wxString m_file_to_open;
 	void FixVersionDiscrapencies();
 	bool ParseCommandLineMap(wxString& fileName);

@@ -83,10 +83,43 @@ namespace AiControl {
 
 		bool IsAbsoluteUtf8Path(std::string_view text) {
 			try {
-				return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(text.data()), text.size())).is_absolute();
+				return Utf8Path(text).is_absolute();
 			} catch (const std::exception&) {
 				return false;
 			}
+		}
+
+		// CON, PRN, AUX, NUL, COM1-9 and LPT1-9 name a device on Windows whatever their extension.
+		bool IsWindowsDeviceComponent(std::string_view name) {
+			name = name.substr(0, name.find('.'));
+			while (!name.empty() && name.back() == ' ') {
+				name.remove_suffix(1);
+			}
+			std::string stem(name);
+			std::ranges::transform(stem, stem.begin(), [](unsigned char character) {
+				return static_cast<char>(std::toupper(character));
+			});
+			if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL") {
+				return true;
+			}
+			return stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem[3] >= '1' && stem[3] <= '9';
+		}
+
+		// Any directory or file component of the path that names a device.
+		bool IsWindowsDeviceName(std::string_view text) {
+			size_t start = 0;
+			while (start <= text.size()) {
+				const size_t end = text.find_first_of("\\/", start);
+				const std::string_view component = text.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start);
+				if (IsWindowsDeviceComponent(component)) {
+					return true;
+				}
+				if (end == std::string_view::npos) {
+					break;
+				}
+				start = end + 1;
+			}
+			return false;
 		}
 
 		// UNC ("\\server\share", "//server/share") and device ("\\?\...", "\\.\...") paths all
@@ -205,6 +238,10 @@ namespace AiControl {
 			{ "error", error.code },
 			{ "message", error.message },
 		};
+	}
+
+	std::filesystem::path Utf8Path(std::string_view text) {
+		return std::filesystem::path(std::u8string(text.begin(), text.end()));
 	}
 
 	std::string SerializeJson(const nlohmann::json& value) {
@@ -341,6 +378,11 @@ namespace AiControl {
 		if (TrimView(text).empty()) {
 			return result;
 		}
+		if (text.find('\0') != std::string_view::npos) {
+			// nlohmann's lexer stops at a raw NUL, so whatever follows it would be ignored.
+			result.error = ApiError { 400, "invalid_json", "The request body is not valid JSON." };
+			return result;
+		}
 		if (JsonNestingDepth(text) > MaxJsonDepth) {
 			result.error = ApiError { 400, "json_too_deep", std::format("JSON nesting exceeds {} levels.", MaxJsonDepth) };
 			return result;
@@ -383,16 +425,18 @@ namespace AiControl {
 		}
 	}
 
-	std::string BuildHttpResponse(int status, std::string_view payload) {
+	std::string BuildHttpResponse(int status, std::string_view payload, std::string_view allow) {
+		const std::string allow_header = allow.empty() ? std::string() : std::format("Allow: {}\r\n", allow);
 		std::string response = std::format(
 			"HTTP/1.1 {} {}\r\n"
 			"Content-Type: application/json; charset=utf-8\r\n"
 			"Content-Length: {}\r\n"
+			"{}"
 			"Connection: close\r\n"
 			"Cache-Control: no-store\r\n"
 			"X-Content-Type-Options: nosniff\r\n"
 			"\r\n",
-			status, ReasonPhrase(status), payload.size()
+			status, ReasonPhrase(status), payload.size(), allow_header
 		);
 		response.append(payload);
 		return response;
@@ -424,12 +468,13 @@ namespace AiControl {
 	RouteMatch LookupRoute(HttpMethod method, std::string_view path) {
 		const RouteSpec* route = FindRouteByPath(NormalizeRoutePath(path));
 		if (!route) {
-			return { nullptr, ApiError { 404, "not_found", "Unknown AI Control API endpoint; GET /capabilities lists them." } };
+			return { nullptr, ApiError { 404, "not_found", "Unknown AI Control API endpoint; GET /capabilities lists them." }, nullptr };
 		}
 		if (route->method != method) {
-			return { nullptr, ApiError { 405, "method_not_allowed", std::format("{} expects {}.", route->path, HttpMethodName(route->method)) } };
+			const ApiError error { 405, "method_not_allowed", std::format("{} expects {}.", route->path, HttpMethodName(route->method)) };
+			return { nullptr, error, route };
 		}
-		return { route, std::nullopt };
+		return { route, std::nullopt, nullptr };
 	}
 
 	nlohmann::json CapabilitiesJson() {
@@ -1022,6 +1067,9 @@ namespace AiControl {
 	}
 
 	std::vector<std::string> SuggestBrushNames(std::string_view wanted, std::span<const std::string> names, size_t limit) {
+		if (wanted.size() > BrushSuggestionNameLimit) {
+			return {}; // no brush has a name this long; skip the per-name work
+		}
 		const std::string needle = ToLower(wanted);
 		const std::set<std::string> unique(names.begin(), names.end());
 		std::vector<std::tuple<int, size_t, std::string>> scored;
@@ -1033,6 +1081,12 @@ namespace AiControl {
 			} else if (lowered.find(needle) != std::string::npos || needle.find(lowered) != std::string::npos) {
 				score = -1;
 			} else {
+				// The distance is at least the length difference, so skip names that cannot score.
+				const size_t longer = std::max(lowered.size(), needle.size());
+				const size_t shorter = std::min(lowered.size(), needle.size());
+				if (longer - shorter > 3) {
+					continue;
+				}
 				score = EditDistance(lowered, needle);
 			}
 			if (score <= 3) {
@@ -1086,9 +1140,17 @@ namespace AiControl {
 			return fail(BadRequest("Expected path: an absolute .png file path."));
 		}
 		const std::string text = path->get<std::string>();
+		if (text.find('\0') != std::string::npos) {
+			return fail(BadRequest("path must not contain NUL characters."));
+		}
 		if (IsNetworkOrDevicePath(text)) {
 			return fail(BadRequest("path must be a local file path; network (UNC) and device paths are not allowed."));
 		}
+#ifdef _WIN32
+		if (IsWindowsDeviceName(text)) {
+			return fail(BadRequest("path must not name a Windows device (CON, PRN, AUX, NUL, COM1-9, LPT1-9)."));
+		}
+#endif
 		if (!IsAbsoluteUtf8Path(text) || !ToLower(text).ends_with(".png")) {
 			return fail(BadRequest("path must be an absolute file path ending in .png."));
 		}
@@ -1149,7 +1211,8 @@ namespace AiControl {
 		const uint64_t pushed = after.pushed >= before.pushed ? after.pushed - before.pushed : 0;
 		const bool merged = after.merged != before.merged;
 		const size_t steps = static_cast<size_t>(std::min<uint64_t>(pushed, currentIndex));
-		return { steps, !merged && pushed <= currentIndex && !(hadRedo && pushed > 0) };
+		const bool evicted = after.evicted != before.evicted;
+		return { steps, !merged && !evicted && pushed <= currentIndex && !(hadRedo && pushed > 0) };
 	}
 
 	BatchParseResult ParseBatchRequest(const nlohmann::json& body) {

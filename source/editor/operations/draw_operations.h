@@ -32,7 +32,11 @@ public:
 	static void drawWithBrush(Editor& editor, Brush& brush, const PositionVector& tilestodraw, PositionVector& tilestoborder, bool alt, bool automagic);
 	// Places one single-tile composite per placement, all in one history entry. Later placements
 	// see the earlier ones, like smearing the brush; touched tiles are re-bordered at the end.
-	static void drawDoodadsWithBrush(Editor& editor, DoodadBrush& brush, std::span<const DoodadPlacement> placements, bool alt);
+	// `automagic` false skips the border pass of the touched tiles (true still follows the editor's
+	// automagic setting, which decides which tiles a doodad marks for bordering).
+	static void drawDoodadsWithBrush(
+		Editor& editor, DoodadBrush& brush, std::span<const DoodadPlacement> placements, bool alt, bool automagic
+	);
 };
 
 #endif

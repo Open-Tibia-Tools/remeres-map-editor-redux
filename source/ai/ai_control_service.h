@@ -13,6 +13,7 @@ namespace AiControl {
 	struct Response {
 		int status = 200;
 		nlohmann::json body;
+		std::string allow; // 405 only: the Allow header
 	};
 
 	// Runs one routed, gated request on the UI thread. Handlers receive the open Editor explicitly;

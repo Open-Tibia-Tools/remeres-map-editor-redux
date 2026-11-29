@@ -33,6 +33,8 @@
 #include <wx/window.h>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <map>
@@ -477,7 +479,17 @@ namespace AiControl {
 			prepared.addedItemCount = parsed.request.addedItemCount;
 			prepared.stagedTiles.reserve(parsed.request.tiles.size());
 			nlohmann::json token_material {
-				{ "map", { { "name", editor.map.getName() }, { "width", editor.map.getWidth() }, { "height", editor.map.getHeight() }, { "undoIndex", editor.actionQueue->getCurrentIndex() }, { "undoSize", editor.actionQueue->getSize() } } },
+				// The editor's address tells two open maps apart; the history counters advance on every
+				// edit, even when full history keeps the undo index and size unchanged.
+				{ "editor", reinterpret_cast<std::uintptr_t>(&editor) },
+				{ "map", { { "name", editor.map.getName() }, { "width", editor.map.getWidth() }, { "height", editor.map.getHeight() } } },
+				{ "history", {
+					{ "undoIndex", editor.actionQueue->getCurrentIndex() },
+					{ "undoSize", editor.actionQueue->getSize() },
+					{ "pushed", editor.actionQueue->getPushedCount() },
+					{ "merged", editor.actionQueue->getMergedCount() },
+					{ "evicted", editor.actionQueue->getEvictedCount() },
+				} },
 				{ "label", prepared.label },
 				{ "tiles", nlohmann::json::array() },
 			};
@@ -730,6 +742,36 @@ namespace AiControl {
 		//=====================================================================
 		// Export
 
+		ApiError FileExistsError() {
+			return { 409, "file_exists", "The file already exists; pass \"overwrite\": true to replace it." };
+		}
+
+		// Moves the rendered file to `target`. Without `overwrite` the move must not replace a file:
+		// a hard link fails atomically when the target exists. File systems without hard links fall
+		// back to an existence check right before the rename.
+		std::optional<ApiError> PublishExport(const std::filesystem::path& partial, const std::filesystem::path& target, bool overwrite) {
+			std::error_code error;
+			if (overwrite) {
+				std::filesystem::rename(partial, target, error);
+			} else {
+				std::filesystem::create_hard_link(partial, target, error);
+				if (!error) {
+					std::filesystem::remove(partial, error);
+					return std::nullopt;
+				}
+				std::error_code exists_error;
+				if (std::filesystem::exists(target, exists_error)) {
+					return FileExistsError();
+				}
+				error.clear();
+				std::filesystem::rename(partial, target, error);
+			}
+			if (error) {
+				return ApiError { 400, "export_failed", std::format("Could not write the PNG file: {}", error.message()) };
+			}
+			return std::nullopt;
+		}
+
 		Response HandleExportRegion(Editor& editor, const nlohmann::json& body) {
 			const ExportRegionParseResult parsed = ParseExportRegionRequest(body, editor.map.getWidth(), editor.map.getHeight());
 			if (parsed.error) {
@@ -741,13 +783,24 @@ namespace AiControl {
 				return Fail({ 400, "no_view", "The open map has no visible view to render." });
 			}
 			const ExportRegionRequest& request = parsed.request;
-			std::error_code exists_error;
-			const std::filesystem::path target(std::u8string(reinterpret_cast<const char8_t*>(request.path.data()), request.path.size()));
-			if (!request.overwrite && std::filesystem::exists(target, exists_error)) {
-				return Fail({ 409, "file_exists", "The file already exists; pass \"overwrite\": true to replace it." });
+			const std::filesystem::path target = Utf8Path(request.path);
+			std::error_code fs_error;
+			if (!request.overwrite && std::filesystem::exists(target, fs_error)) {
+				return Fail(FileExistsError());
 			}
-			if (const auto error = canvas->screenshot_controller->ExportRegion(wxstr(request.path), request.region, request.z)) {
+			// Render into a sibling file first, then publish it: a file created at the target while
+			// the export renders must not be replaced unless the caller asked for that.
+			std::filesystem::path partial = target;
+			partial += std::format(".{}.partial", std::chrono::steady_clock::now().time_since_epoch().count());
+			const std::u8string partial_utf8 = partial.u8string();
+			const wxString partial_path = wxString::FromUTF8(reinterpret_cast<const char*>(partial_utf8.c_str()));
+			if (const auto error = canvas->screenshot_controller->ExportRegion(partial_path, request.region, request.z)) {
+				std::filesystem::remove(partial, fs_error);
 				return Fail({ 400, "export_failed", *error });
+			}
+			if (auto error = PublishExport(partial, target, request.overwrite)) {
+				std::filesystem::remove(partial, fs_error);
+				return Fail(*error);
 			}
 			return Ok({
 				{ "path", request.path },
@@ -763,7 +816,7 @@ namespace AiControl {
 		Response DispatchForEditor(const RouteSpec& route, const nlohmann::json& body, Editor& editor);
 
 		HistoryCounters CountersOf(const ActionQueue& queue) {
-			return { queue.getPushedCount(), queue.getMergedCount() };
+			return { queue.getPushedCount(), queue.getMergedCount(), queue.getEvictedCount() };
 		}
 
 		Response HandleBatch(Editor& editor, const nlohmann::json& body) {
@@ -897,7 +950,8 @@ namespace AiControl {
 			}
 		}
 		if (const SelectionController* selection = canvas->selection_controller.get()) {
-			if (selection->IsDragging() || selection->IsBoundboxSelection()) {
+			// A click-vertex lasso stays active (without mouse capture) while Alt is held.
+			if (selection->IsDragging() || selection->IsBoundboxSelection() || selection->GetLasso().IsActive()) {
 				return true;
 			}
 		}

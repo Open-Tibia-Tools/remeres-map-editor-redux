@@ -30,7 +30,7 @@ namespace BrushFillOperations {
 			for (const Position& position : positions) {
 				placements.push_back({ position, randomize ? random(0, 1000000) : brush_variation });
 			}
-			DrawOperations::drawDoodadsWithBrush(editor, *brush.as<DoodadBrush>(), placements, false);
+			DrawOperations::drawDoodadsWithBrush(editor, *brush.as<DoodadBrush>(), placements, false, automagic);
 			return BrushFillResult::Drawn;
 		}
 

@@ -644,7 +644,9 @@ void DrawOperations::drawWithBrush(Editor& editor, Brush& brush, const PositionV
 	drawBorderedPositions(editor, &brush, tilestodraw, tilestoborder, alt, true, automagic);
 }
 
-void DrawOperations::drawDoodadsWithBrush(Editor& editor, DoodadBrush& brush, std::span<const DoodadPlacement> placements, bool alt) {
+void DrawOperations::drawDoodadsWithBrush(
+	Editor& editor, DoodadBrush& brush, std::span<const DoodadPlacement> placements, bool alt, bool automagic
+) {
 	std::unique_ptr<BatchAction> batch = editor.actionQueue->createBatch(ACTION_DRAW);
 	BaseMap buffer_map;
 	PositionList tilestoborder;
@@ -655,7 +657,9 @@ void DrawOperations::drawDoodadsWithBrush(Editor& editor, DoodadBrush& brush, st
 		// Committed per placement so the next one sees this composite on the map.
 		batch->addAndCommitAction(std::move(action));
 	}
-	addDoodadBorders(editor, *batch, tilestoborder);
+	if (automagic) {
+		addDoodadBorders(editor, *batch, tilestoborder);
+	}
 	editor.addBatch(std::move(batch), 2);
 }
 

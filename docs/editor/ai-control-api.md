@@ -23,10 +23,12 @@
 
 ```cpp
 const RouteMatch match = LookupRoute(request.method, request.path);
+if (!match.route) return ErrorResponse(*match.error);       // 404, or 405 with an Allow header
 if (auto error = CheckBusyGate(*match.route, activity)) {
 	return ErrorResponse(*error); // 503 while loading, modal dialog, request in flight, user gesture
 }
 const JsonBodyResult body = ParseJsonBody(request.body);
+if (body.error) return ErrorResponse(*body.error);           // never dispatch an empty body
 return Dispatch(*match.route, body.body); // handlers get Editor& from g_gui.GetCurrentEditor()
 ```
 

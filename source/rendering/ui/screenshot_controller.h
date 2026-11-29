@@ -39,11 +39,13 @@ public:
 	// message on failure.
 	[[nodiscard]] std::optional<std::string> ExportRegion(const wxString& path, const PositionRect& region, int floor);
 	bool IsCapturing() const;
+	void MarkFrameCaptured();
 	uint8_t* GetBuffer();
 
 private:
 	// Captures one frame, re-rendering a bounded number of times while sprites are still loading.
-	void CaptureSettledFrame(int width, int height);
+	// False when no repaint read the frame (e.g. a compositor that repaints asynchronously).
+	[[nodiscard]] bool CaptureSettledFrame(int width, int height);
 
 	MapCanvas* canvas;
 	std::unique_ptr<ScreenshotSaver> screenshot_saver;

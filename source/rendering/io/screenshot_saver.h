@@ -28,11 +28,19 @@ public:
 	bool IsCapturing() const {
 		return buffer != nullptr;
 	}
+	// Set by the renderer once it read a frame into the buffer; PrepareCapture clears it.
+	void MarkFrameCaptured() {
+		frame_captured = buffer != nullptr;
+	}
+	bool HasCapturedFrame() const {
+		return frame_captured;
+	}
 
 	void Cleanup();
 
 private:
 	uint8_t* buffer;
+	bool frame_captured = false;
 
 	static wxString GenerateDateString();
 };

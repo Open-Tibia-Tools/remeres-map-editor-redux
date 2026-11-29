@@ -32,6 +32,12 @@ namespace AiControl {
 		constexpr size_t MaxRequestBytes = MaxHeaderBytes + MaxBodyBytes;
 		constexpr size_t ReadChunkBytes = 16 * 1024;
 		constexpr size_t MaxOpenConnections = 16;
+		// Every tracked socket, draining ones included; draining sockets do not hold a request slot
+		// but still hold a socket until the peer closes or the drain deadline passes.
+		constexpr size_t MaxTrackedConnections = 64;
+		// Input dropped per socket event while draining, so a client that keeps sending cannot keep
+		// the UI thread in one callback; the next input event continues.
+		constexpr size_t DiscardChunksPerEvent = 16;
 		constexpr int IdleCheckIntervalMs = 1000;
 
 		// Marks a request as running for the busy gate and restores the previous state on every
@@ -112,7 +118,11 @@ namespace AiControl {
 		server->Notify(true);
 		server_ = server;
 		port_ = port;
-		idle_timer_.Start(IdleCheckIntervalMs);
+		// Without the timer no deadline would ever close a stalled client.
+		if (!idle_timer_.Start(IdleCheckIntervalMs)) {
+			Stop();
+			return false;
+		}
 		return true;
 	}
 
@@ -150,7 +160,7 @@ namespace AiControl {
 		const auto open_connections = std::ranges::count_if(buffers_, [](const auto& entry) {
 			return CountsTowardConnectionLimit(entry.second.phase);
 		});
-		if (static_cast<size_t>(open_connections) >= MaxOpenConnections) {
+		if (static_cast<size_t>(open_connections) >= MaxOpenConnections || buffers_.size() >= MaxTrackedConnections) {
 			socket->Destroy();
 			return;
 		}
@@ -221,6 +231,11 @@ namespace AiControl {
 			if (count < chunk.size()) {
 				break;
 			}
+			// A full chunk: stop before reading again once the request is complete. Reading on into
+			// the client's EOF makes wx close the socket, and the response could not be sent.
+			if (ParseHttpRequest(received).state != HttpParseState::Incomplete) {
+				break;
+			}
 		}
 
 		const HttpParseResult parsed = ParseHttpRequest(received);
@@ -241,7 +256,15 @@ namespace AiControl {
 			socket.Destroy();
 			return;
 		}
-		BeginSend(socket, response);
+		try {
+			BeginSend(socket, response);
+		} catch (...) {
+			// Not tracked again yet, so neither the event handler nor Stop() would close it.
+			if (!buffers_.contains(&socket)) {
+				socket.Destroy();
+			}
+			throw;
+		}
 	}
 
 	Response HttpServer::Respond(const HttpRequest& request) {
@@ -251,7 +274,11 @@ namespace AiControl {
 			}
 			const RouteMatch match = LookupRoute(request.method, request.path);
 			if (!match.route) {
-				return ErrorResponse(*match.error);
+				Response response = ErrorResponse(*match.error);
+				if (match.allowed) {
+					response.allow = std::string(HttpMethodName(match.allowed->method));
+				}
+				return response;
 			}
 			const EditorActivity activity {
 				.loading = g_gui.IsLoading(),
@@ -280,7 +307,7 @@ namespace AiControl {
 		Connection& connection = buffers_[&socket];
 		connection.phase = ConnectionPhase::Writing;
 		connection.received.clear();
-		connection.outgoing = BuildHttpResponse(response.status, SerializeJson(response.body));
+		connection.outgoing = BuildHttpResponse(response.status, SerializeJson(response.body), response.allow);
 		connection.sent = 0;
 		connection.since = std::chrono::steady_clock::now();
 		socket.SetFlags(wxSOCKET_NOWAIT);
@@ -310,7 +337,9 @@ namespace AiControl {
 		}
 		// Everything is queued. Send FIN, then read and drop whatever the client still sends until it
 		// closes: closing with unread input would reset the connection and could lose the response.
-		connection.outgoing.clear();
+		// Release the buffers: a draining socket can stay tracked until its deadline.
+		std::string().swap(connection.outgoing);
+		std::string().swap(connection.received);
 		connection.phase = ConnectionPhase::Draining;
 		connection.since = std::chrono::steady_clock::now();
 		HalfCloseOutput(socket);
@@ -319,9 +348,20 @@ namespace AiControl {
 
 	void HttpServer::DiscardInput(wxSocketBase& socket) {
 		std::array<char, ReadChunkBytes> chunk {};
+		size_t chunks = 0;
 		do {
 			socket.Read(chunk.data(), static_cast<wxUint32>(chunk.size()));
-		} while (socket.LastCount() == chunk.size());
+		} while (socket.LastCount() == chunk.size() && ++chunks < DiscardChunksPerEvent);
+		if (socket.LastCount() == chunk.size()) {
+			// Budget used up with input still queued: continue after other events instead of relying
+			// on the socket raising another input event for data it already reported.
+			wxSocketBase* pending = &socket;
+			CallAfter([this, pending]() {
+				if (buffers_.contains(pending)) {
+					DiscardInput(*pending);
+				}
+			});
+		}
 	}
 
 	void HttpServer::CloseClient(wxSocketBase& socket) {

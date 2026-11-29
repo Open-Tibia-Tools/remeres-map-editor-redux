@@ -50,12 +50,17 @@ namespace {
 			saver_(saver),
 			floor_(canvas.GetFloor()),
 			zoom_(canvas.GetZoom()),
+			light_origin_(canvas.GetLightVisibilityOrigin()),
 			minimap_(window.GetMinimapViewportState()) {
 			window_.GetViewStart(&scroll_x_, &scroll_y_);
 		}
 		~ExportViewRestore() {
 			saver_.Cleanup();
 			canvas_.ChangeFloor(floor_);
+			// Changing the floor clears the light origin the user picked; put it back.
+			if (light_origin_) {
+				canvas_.SetLightVisibilityOrigin(*light_origin_);
+			}
 			canvas_.SetZoom(zoom_);
 			window_.Scroll(scroll_x_, scroll_y_);
 			window_.GetMinimapViewportState() = minimap_;
@@ -71,6 +76,7 @@ namespace {
 		ScreenshotSaver& saver_;
 		int floor_;
 		double zoom_;
+		std::optional<Position> light_origin_;
 		MinimapViewportState minimap_;
 		int scroll_x_ = 0;
 		int scroll_y_ = 0;
@@ -90,16 +96,20 @@ bool ScreenshotController::IsCapturing() const {
 	return screenshot_saver->IsCapturing();
 }
 
+void ScreenshotController::MarkFrameCaptured() {
+	screenshot_saver->MarkFrameCaptured();
+}
+
 uint8_t* ScreenshotController::GetBuffer() {
 	return screenshot_saver->GetBuffer();
 }
 
-void ScreenshotController::CaptureSettledFrame(int width, int height) {
+bool ScreenshotController::CaptureSettledFrame(int width, int height) {
 	for (int attempt = 0;; ++attempt) {
 		screenshot_saver->PrepareCapture(width, height);
 		canvas->RequestLocalRefresh(true);
 		if (attempt >= SpriteSettleRetryLimit || !SpritePreloader::get().hasPendingWork()) {
-			return;
+			return screenshot_saver->HasCapturedFrame();
 		}
 		std::this_thread::sleep_for(SpriteSettleDelay);
 	}
@@ -149,7 +159,9 @@ std::optional<std::string> ScreenshotController::ExportRegion(const wxString& pa
 				return "The region reaches beyond the scrollable view; choose a region away from the map edge.";
 			}
 
-			CaptureSettledFrame(viewport_width, viewport_height);
+			if (!CaptureSettledFrame(viewport_width, viewport_height)) {
+				return "The map view did not repaint during the export; nothing was saved.";
+			}
 			const uint8_t* pixels = screenshot_saver->GetBuffer();
 			for (int row = 0; row < copy_height; ++row) {
 				std::memcpy(
