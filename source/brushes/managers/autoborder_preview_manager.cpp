@@ -183,7 +183,7 @@ void AutoborderPreviewManager::ApplyBorders(const std::vector<Position>& tilesto
 				TileOperations::wallize(tile, preview_buffer_map.get());
 				TileOperations::tableize(tile, preview_buffer_map.get());
 				TileOperations::carpetize(tile, preview_buffer_map.get());
-				TileOperations::borderize(tile, preview_buffer_map.get());
+				TileOperations::borderize(tile, preview_buffer_map.get(), g_brush_manager.GetGroundBorderVariant());
 			} else if (is_wall) {
 				TileOperations::wallize(tile, preview_buffer_map.get());
 			} else if (is_table) {
@@ -192,7 +192,7 @@ void AutoborderPreviewManager::ApplyBorders(const std::vector<Position>& tilesto
 				TileOperations::carpetize(tile, preview_buffer_map.get());
 			} else {
 				// Default/Ground
-				TileOperations::borderize(tile, preview_buffer_map.get());
+				TileOperations::borderize(tile, preview_buffer_map.get(), g_brush_manager.GetGroundBorderVariant());
 			}
 		}
 	};

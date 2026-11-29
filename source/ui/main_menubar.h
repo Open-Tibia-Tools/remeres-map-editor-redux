@@ -184,6 +184,8 @@ namespace MenuBar {
 		SCRIPTS_MANAGER,
 		SCRIPTS_OPEN_FOLDER,
 		SCRIPTS_RELOAD,
+
+		NEXT_GROUND_BORDER_VARIANT,
 	};
 }
 
@@ -275,6 +277,7 @@ public:
 	void OnToggleAutomagic(wxCommandEvent& event);
 
 	void OnBorderizeSelection(wxCommandEvent& event);
+	void OnNextGroundBorderVariant(wxCommandEvent& event);
 	void OnBorderizeMap(wxCommandEvent& event);
 	void OnRandomizeSelection(wxCommandEvent& event);
 	void OnRandomizeMap(wxCommandEvent& event);

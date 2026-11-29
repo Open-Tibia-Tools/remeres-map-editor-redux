@@ -11,11 +11,13 @@
 
 class Tile;
 class BaseMap;
+struct GroundBorderVariantSelection;
 class WallBrush;
 class House;
 
 namespace TileOperations {
-	void borderize(Tile* tile, BaseMap* map);
+	// `variant`: the ground border variant picked for the brush being painted (nullptr: infer).
+	void borderize(Tile* tile, BaseMap* map, const GroundBorderVariantSelection* variant = nullptr);
 	void cleanBorders(Tile* tile);
 
 	void wallize(Tile* tile, BaseMap* map);

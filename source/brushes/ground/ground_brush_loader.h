@@ -6,10 +6,11 @@
 #define RME_GROUND_BRUSH_LOADER_H
 
 #include "app/main.h"
+#include "brushes/ground/ground_brush.h"
+
+#include <string>
 #include <vector>
 
-class GroundBrush;
-// class std::vector<std::string>;
 namespace pugi {
 	class xml_node;
 }
@@ -28,6 +29,17 @@ public:
 	 * @return true if loading was successful, false otherwise.
 	 */
 	static bool load(GroundBrush& brush, pugi::xml_node node, std::vector<std::string>& warnings);
+
+private:
+	// Skipped: the block was left out with a warning; Failed: the brush does not load.
+	enum class BorderLoad { Added, Skipped, Failed };
+
+	// One <border> block (with its <specific> cases) into `target`: the default set or a variant's.
+	static BorderLoad loadBorderBlock(
+		GroundBrush& brush, pugi::xml_node node, GroundBrush::BorderBlocks& target, std::vector<std::string>& warnings
+	);
+	// One <alternate_border>: its <border> children become a named variant set (false: load failed).
+	static bool loadBorderVariant(GroundBrush& brush, pugi::xml_node node, std::vector<std::string>& warnings);
 };
 
 #endif // RME_GROUND_BRUSH_LOADER_H

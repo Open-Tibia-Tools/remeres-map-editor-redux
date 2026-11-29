@@ -63,6 +63,7 @@ protected:
 
 	// Event Handlers
 	void OnMouseDown(wxMouseEvent& event);
+	void OnRightDown(wxMouseEvent& event);
 	void OnMotion(wxMouseEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnShow(wxShowEvent& event);
@@ -79,6 +80,15 @@ protected:
 	int HitTest(int x, int y) const;
 	wxRect GetItemRect(int index) const;
 	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
+
+	// Ground border variants (as in BME): a ground brush with variants gets a badge in the bottom
+	// right corner of its cell; the badge or a right click opens the variant picker.
+	[[nodiscard]] bool HasBorderVariants(int index) const;
+	// The badge in client coordinates (scrolling applied).
+	[[nodiscard]] wxRect BorderVariantBadgeRect(int index) const;
+	// Selects the cell's brush and activates the palette (as a plain click does).
+	void SelectIndex(int index);
+	void ShowBorderVariantPicker(int index, const wxPoint& screen_position);
 
 	DisplayMode display_mode = DisplayMode::Grid;
 	int icon_size_px;

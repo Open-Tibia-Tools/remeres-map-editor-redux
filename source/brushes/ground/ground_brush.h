@@ -19,6 +19,11 @@
 #define RME_GROUND_BRUSH_H
 
 #include "brushes/brush.h"
+#include "brushes/ground/border_variant_choice.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
 
 //=============================================================================
 
@@ -61,6 +66,15 @@ public:
 		uint16_t id = 0;
 	};
 
+	using BorderBlocks = std::vector<std::unique_ptr<BorderBlock>>;
+
+	// <alternate_border name="..."> in grounds.xml: another set of <border> blocks the brush can
+	// paint with instead of its default set (same format as BME).
+	struct BorderVariant {
+		std::string name;
+		BorderBlocks borders;
+	};
+
 	static void init();
 
 	GroundBrush();
@@ -82,8 +96,13 @@ public:
 		return 0;
 	}
 
-	static void doBorders(BaseMap* map, Tile* tile);
+	// `variant`: the border variant picked for one brush while painting (nullptr: infer variants).
+	static void doBorders(BaseMap* map, Tile* tile, const GroundBorderVariantSelection* variant = nullptr);
 	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second);
+	// Same, with the border sets to use for each brush (a variant set or the default one).
+	static const BorderBlock* getBrushTo(
+		GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks
+	);
 
 	int32_t getZ() const override {
 		return z_order;
@@ -120,6 +139,21 @@ public:
 		return borders;
 	}
 
+	[[nodiscard]] bool hasBorderVariants() const {
+		return !border_variants.empty();
+	}
+	[[nodiscard]] const std::vector<BorderVariant>& getBorderVariants() const {
+		return border_variants;
+	}
+	[[nodiscard]] std::optional<size_t> findBorderVariant(std::string_view name) const;
+	// The variant's set, or the default set for nullopt or an index out of range.
+	[[nodiscard]] const BorderBlocks& getBorderSet(std::optional<size_t> variant) const;
+	[[nodiscard]] const BorderVariantIdSets& getBorderVariantIdSets() const {
+		return border_variant_ids;
+	}
+	// Recomputes the item ids of every border set; the loader calls it once per brush.
+	void rebuildBorderVariantIds();
+
 protected: // Members
 	int32_t z_order;
 	bool has_zilch_outer_border;
@@ -142,6 +176,8 @@ protected: // Members
 	};
 
 	std::vector<std::unique_ptr<BorderBlock>> borders;
+	std::vector<BorderVariant> border_variants;
+	BorderVariantIdSets border_variant_ids;
 	std::vector<ItemChanceBlock> border_items;
 	int total_chance;
 

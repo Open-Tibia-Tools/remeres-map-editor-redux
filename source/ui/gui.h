@@ -225,6 +225,8 @@ public:
 	// Brushes
 	void FillDoodadPreviewBuffer();
 	void UpdateAutoborderPreview(Position pos);
+	// Rebuilds the autoborder preview at the canvas cursor, e.g. after the brush's border set changed.
+	void RefreshAutoborderPreviewAtCursor();
 	void SetAutoborderEnabled(bool enabled);
 	// Selects the currently seleceted brush in the active palette
 	void SelectBrush();

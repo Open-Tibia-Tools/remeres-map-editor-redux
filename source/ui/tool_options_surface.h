@@ -15,6 +15,7 @@ class wxBitmapButton;
 class wxSlider;
 class wxGridSizer;
 class wxSpinCtrl;
+class wxChoice;
 
 class ToolOptionsSurface : public wxPanel {
 public:
@@ -55,6 +56,9 @@ private:
 	[[nodiscard]] bool HasThicknessControl() const;
 	[[nodiscard]] bool HasRandomizeDoodadsControl() const;
 	[[nodiscard]] bool HasAutoborderControls() const;
+	// A ground brush with <alternate_border> sets: the "Border variant" choice is shown.
+	[[nodiscard]] bool HasBorderVariantControl() const;
+	void RefreshBorderVariantChoice();
 	[[nodiscard]] bool HasDrawOnFloorBelowControl() const;
 	[[nodiscard]] bool HasLockDoorsControl() const;
 	[[nodiscard]] bool HasSpawnControls() const;
@@ -71,6 +75,7 @@ private:
 	void OnExactToggled(wxCommandEvent& event);
 	void OnAspectToggled(wxCommandEvent& event);
 	void OnEnableAutoborderToggled(wxCommandEvent& event);
+	void OnBorderVariantChosen(wxCommandEvent& event);
 	void OnPreviewBorderToggled(wxCommandEvent& event);
 	void OnDrawOnFloorBelowToggled(wxCommandEvent& event);
 	void OnDrawOnFloorBelowConfigClicked(wxCommandEvent& event);
@@ -106,6 +111,8 @@ private:
 	wxCheckBox* enable_autoborder_checkbox = nullptr;
 	wxCheckBox* preview_border_checkbox = nullptr;
 	wxPanel* draw_below_panel = nullptr;
+	wxPanel* border_variant_panel = nullptr;
+	wxChoice* border_variant_choice = nullptr;
 	wxCheckBox* draw_on_floor_below_checkbox = nullptr;
 	wxBitmapButton* draw_on_floor_below_config_button = nullptr;
 	wxCheckBox* lock_doors_checkbox = nullptr;

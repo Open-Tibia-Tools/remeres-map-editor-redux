@@ -45,6 +45,17 @@ void GUI::SetAutoborderEnabled(bool enabled) {
 	RefreshView();
 }
 
+void GUI::RefreshAutoborderPreviewAtCursor() {
+	if (MapTab* map_tab = GetCurrentMapTab()) {
+		if (auto* canvas = map_tab->GetCanvas()) {
+			const Position cursor_pos = canvas->GetCursorPosition();
+			if (cursor_pos.isValid()) {
+				UpdateAutoborderPreview(cursor_pos);
+			}
+		}
+	}
+}
+
 void GUI::UpdateAutoborderPreview(Position pos) {
 	MapTab* mapTab = GetCurrentMapTab();
 	Brush* brush = GetCurrentBrush();

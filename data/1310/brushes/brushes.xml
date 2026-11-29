@@ -28,6 +28,10 @@
         <item id="470" chance="0" />
         <border align="outer" id="2" />
         <border align="inner" to="none" id="1" />
+        <alternate_border name="thick border">
+            <border align="outer" id="120" />
+            <border align="inner" to="none" id="1" />
+        </alternate_border>
     </brush>
     <brush name="grass (alternate border)" type="ground" server_lookid="9044" z-order="3300">
         <item id="9043" chance="2500" />
@@ -600,6 +604,10 @@
         <item id="355" chance="1" />
         <border align="outer" id="7" />
         <border align="inner" to="none" id="1" />
+        <alternate_border name="thick border">
+            <border align="outer" id="121" />
+            <border align="inner" to="none" id="1" />
+        </alternate_border>
     </brush>
     <brush name="cave (alternate border)" type="ground" server_lookid="9025" z-order="300">
         <item id="9021" chance="6" />

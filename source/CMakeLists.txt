@@ -43,6 +43,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_border_calculator.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush_loader.h
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/border_variant_choice.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/terrain_placement.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/house/house_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/house/house_exit_brush.h
@@ -462,6 +463,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/autoborder_ui_state.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_surface.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/ground_border_variant_picker.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/brush_items/brush_items_window.h
     ${CMAKE_CURRENT_LIST_DIR}/util/common.h
     ${CMAKE_CURRENT_LIST_DIR}/util/number_input.h
@@ -542,6 +544,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush_arrays.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush_loader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/border_variant_choice.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/terrain_placement.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/house/house_brush.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/house/house_exit_brush.cpp
@@ -907,6 +910,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_surface.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/ground_border_variant_picker.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/brush_items/brush_items_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/file_system.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/load_warnings_log.cpp

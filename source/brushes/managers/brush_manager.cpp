@@ -10,6 +10,7 @@
 #include "brushes/managers/doodad_preview_manager.h"
 #include "brushes/spawn/spawn_brush.h"
 #include "brushes/creature/creature_brush.h"
+#include "brushes/ground/ground_brush.h"
 #include "ui/managers/status_manager.h"
 #include "palette/managers/palette_manager.h"
 #include "palette/palette_window.h"
@@ -108,6 +109,19 @@ bool BrushManager::SelectBrush(const Brush* whatbrush) {
 	return foundInPalette;
 }
 
+void BrushManager::SetGroundBorderVariant(std::optional<size_t> variant) {
+	GroundBrush* ground = current_brush ? current_brush->as<GroundBrush>() : nullptr;
+	if (!ground || !ground->hasBorderVariants()) {
+		ground_border_variant = {};
+		return;
+	}
+	// Default is a pick too: it keeps painting on the default set instead of inferring a variant.
+	if (variant && *variant >= ground->getBorderVariants().size()) {
+		variant.reset();
+	}
+	ground_border_variant = { ground, variant };
+}
+
 void BrushManager::SelectBrushInternal(Brush* brush) {
 	if (current_brush && current_brush != brush) {
 		if (auto* tb = current_brush->as<TownTempleBrush>()) {
@@ -119,6 +133,9 @@ void BrushManager::SelectBrushInternal(Brush* brush) {
 		previous_brush = current_brush;
 	}
 
+	if (current_brush != brush) {
+		ground_border_variant = {}; // no pick: painting keeps the variant the tiles around show
+	}
 	current_brush = brush;
 	if (!current_brush) {
 		return;
@@ -157,6 +174,7 @@ void BrushManager::SelectPreviousBrush() {
 
 void BrushManager::Clear() {
 	current_brush = nullptr;
+	ground_border_variant = {};
 	previous_brush = nullptr;
 
 	house_brush = nullptr;

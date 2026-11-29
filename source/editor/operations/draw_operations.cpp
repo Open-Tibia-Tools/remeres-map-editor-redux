@@ -122,7 +122,7 @@ namespace {
 				Tile* tile = editor.map.getTile(pos);
 				if (tile) {
 					std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-					TileOperations::borderize(new_tile.get(), &editor.map);
+					TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 					TileOperations::wallize(new_tile.get(), &editor.map);
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				}
@@ -187,7 +187,7 @@ namespace {
 						TileOperations::tableize(new_tile.get(), &editor.map);
 						TileOperations::carpetize(new_tile.get(), &editor.map);
 					}
-					TileOperations::borderize(new_tile.get(), &editor.map);
+					TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				} else {
 					std::unique_ptr<Tile> new_tile(editor.map.allocator(location));
@@ -197,7 +197,7 @@ namespace {
 						// new_tile->tableize(map);
 						// new_tile->carpetize(map);
 					}
-					TileOperations::borderize(new_tile.get(), &editor.map);
+					TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 					if (!new_tile->empty()) {
 						action->addChange(std::make_unique<Change>(std::move(new_tile)));
 					}
@@ -455,18 +455,18 @@ void DrawOperations::draw(Editor& editor, const PositionVector& tilestodraw, boo
 				if (dodraw) {
 					std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 					brush->draw(&editor.map, new_tile.get());
-					TileOperations::borderize(new_tile.get(), &editor.map);
+					TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				} else if (!dodraw && tile->hasOptionalBorder()) {
 					std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 					brush->undraw(&editor.map, new_tile.get());
-					TileOperations::borderize(new_tile.get(), &editor.map);
+					TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				}
 			} else if (dodraw) {
 				std::unique_ptr<Tile> new_tile(editor.map.allocator(location));
 				brush->draw(&editor.map, new_tile.get());
-				TileOperations::borderize(new_tile.get(), &editor.map);
+				TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 				if (new_tile->empty()) {
 					continue;
 				}
@@ -712,11 +712,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			auto* tile = location->get();
 			if (tile) {
 				std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-				TileOperations::borderize(new_tile.get(), &editor.map);
+				TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 				action->addChange(std::make_unique<Change>(std::move(new_tile)));
 			} else {
 				std::unique_ptr<Tile> new_tile(editor.map.allocator(location));
-				TileOperations::borderize(new_tile.get(), &editor.map);
+				TileOperations::borderize(new_tile.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 				if (!new_tile->empty()) {
 					action->addChange(std::make_unique<Change>(std::move(new_tile)));
 				}
@@ -750,6 +750,7 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 				if (!border_seen.insert(key).second) {
 					continue;
 				}
+				// Surviving tiles around the hole: their variant is inferred, the pick is for painted tiles.
 				auto* location = editor.map.createTileL(neighbor_pos);
 				auto* t = location->get();
 				if (t) {
@@ -778,11 +779,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			auto* t = location->get();
 			if (t) {
 				std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-				TileOperations::borderize(new_t.get(), &editor.map);
+				TileOperations::borderize(new_t.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 				action->addChange(std::make_unique<Change>(std::move(new_t)));
 			} else {
 				std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-				TileOperations::borderize(new_t.get(), &editor.map);
+				TileOperations::borderize(new_t.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
 				if (!new_t->empty()) {
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				}

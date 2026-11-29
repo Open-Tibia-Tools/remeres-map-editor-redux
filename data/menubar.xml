@@ -65,6 +65,7 @@
 		<separator/>
 		<menu name="Border Options">
 			<item name="Autoborder" hotkey="A" action="AUTOMAGIC" help="Turns on all automatic border functions."/>
+			<item name="Next Ground Border Variant" hotkey="Ctrl+Alt+A" action="NEXT_GROUND_BORDER_VARIANT" help="Cycles the current ground brush between its default borders and its alternate_border sets."/>
 			<separator/>
 			<item name="Borderize Selection" hotkey="Ctrl+B" action="BORDERIZE_SELECTION" help="Creates automatic borders in the entire selected area."/>
 			<item name="Borderize Map" action="BORDERIZE_MAP" help="Reborders the entire map."/>
