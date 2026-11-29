@@ -250,9 +250,13 @@ void ToolOptionsSurface::BuildUi() {
 
 	border_variant_panel = new wxPanel(other_sizer->GetStaticBox(), wxID_ANY);
 	auto* border_variant_row = new wxBoxSizer(wxHORIZONTAL);
-	border_variant_row->Add(new wxStaticText(border_variant_panel, wxID_ANY, "Border variant"), wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(6)));
+	auto* border_variant_label = new wxStaticText(border_variant_panel, wxID_ANY, "Border variant");
+	border_variant_row->Add(border_variant_label, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(6)));
 	border_variant_choice = new wxChoice(border_variant_panel, wxID_ANY);
-	border_variant_choice->SetToolTip("Which of this ground's border sets painting uses (Ctrl+Alt+A cycles).\nOther tiles keep the variant their borders already show.");
+	border_variant_choice->SetToolTip(
+		"Which of this ground's border sets painting uses (Ctrl+Alt+A cycles).\n"
+		"Other tiles keep the variant their borders already show."
+	);
 	border_variant_row->Add(border_variant_choice, wxSizerFlags(1).CenterVertical());
 	border_variant_panel->SetSizer(border_variant_row);
 
@@ -619,14 +623,7 @@ void ToolOptionsSurface::OnBorderVariantChosen(wxCommandEvent& event) {
 	}
 	const int selection = border_variant_choice->GetSelection();
 	g_brush_manager.SetGroundBorderVariant(selection > 0 ? std::optional<size_t>(static_cast<size_t>(selection - 1)) : std::nullopt);
-	if (MapTab* map_tab = g_gui.GetCurrentMapTab()) {
-		if (auto* canvas = map_tab->GetCanvas()) {
-			const Position cursor_pos = canvas->GetCursorPosition();
-			if (cursor_pos.isValid()) {
-				g_gui.UpdateAutoborderPreview(cursor_pos);
-			}
-		}
-	}
+	g_gui.RefreshAutoborderPreviewAtCursor();
 	g_gui.RefreshView();
 	g_gui.FocusCurrentMapCanvas();
 }

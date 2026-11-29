@@ -135,7 +135,8 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 						}
 
 						if (!only_mountain) {
-							const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, other, blocksFor(borderBrush), blocksFor(other));
+							const GroundBrush::BorderBlock* borderBlock
+								= GroundBrush::getBrushTo(borderBrush, other, blocksFor(borderBrush), blocksFor(other));
 							if (borderBlock) {
 								bool found = false;
 								for (GroundBrush::BorderCluster& borderCluster : borderList) {
@@ -180,7 +181,8 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
+					const GroundBrush::BorderBlock* borderBlock
+						= GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -220,7 +222,8 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 				}
 
 				if (tiledata != 0) {
-					const GroundBrush::BorderBlock* borderBlock = GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
+					const GroundBrush::BorderBlock* borderBlock
+						= GroundBrush::getBrushTo(borderBrush, nullptr, blocksFor(borderBrush), nullptr);
 					if (borderBlock) {
 						if (borderBlock->autoborder) {
 							bool found = false;
@@ -287,18 +290,19 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 					if (!borderBlock->specific_cases.empty()) {
 						specificList.push_back(borderBlock);
 					}
-				}
 
-				// Add mountain if appropriate!
-				if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
-					GroundBrush::BorderCluster borderCluster;
-					borderCluster.alignment = tiledata;
-					borderCluster.z = 0x7FFFFFFF; // Above all other borders
-					borderCluster.border = other->optional_border;
+					// Add mountain if appropriate! The zilch flag is brush-wide (a variant may set it), so
+					// this runs only when the set in use has the outer "to none" block.
+					if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
+						GroundBrush::BorderCluster borderCluster;
+						borderCluster.alignment = tiledata;
+						borderCluster.z = 0x7FFFFFFF; // Above all other borders
+						borderCluster.border = other->optional_border;
 
-					borderList.push_back(borderCluster);
-				} else {
-					tile->setOptionalBorder(false);
+						borderList.push_back(borderCluster);
+					} else {
+						tile->setOptionalBorder(false);
+					}
 				}
 			}
 		}

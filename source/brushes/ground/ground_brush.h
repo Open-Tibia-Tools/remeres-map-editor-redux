@@ -100,7 +100,9 @@ public:
 	static void doBorders(BaseMap* map, Tile* tile, const GroundBorderVariantSelection* variant = nullptr);
 	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second);
 	// Same, with the border sets to use for each brush (a variant set or the default one).
-	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks);
+	static const BorderBlock* getBrushTo(
+		GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks
+	);
 
 	int32_t getZ() const override {
 		return z_order;

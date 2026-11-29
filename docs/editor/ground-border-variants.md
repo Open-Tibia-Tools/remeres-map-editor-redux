@@ -11,8 +11,8 @@
 
 ## 2. When to Use It
 
-- Pick a variant, then paint: the painted brush's borders use that set. Selecting another brush resets the pick to the default set (session only).
-- Every other recalculation (painting another brush next to it, Borderize Selection/Map, paste, undo) keeps the variant a tile already shows: border pieces around the tile that belong to exactly one variant (and not to the default set) vote; a tie or no vote gives the default set.
+- Pick a set, then paint: the painted brush's borders use it. Default is a pick too: it keeps the default set even where the tiles around show a variant. Selecting another brush clears the pick (session only); without one, painting keeps the variant the tiles around show. The autoborder preview at the cursor follows a change at once.
+- Every other recalculation (painting another brush next to it, the tiles around an erased area, Borderize Selection/Map, paste, undo) keeps the variant a tile already shows: border pieces around the tile that belong to exactly one variant (and not to the default set) vote; a tie or no vote gives the default set.
 - Names must be unique and not "default"; only `<border>` children are read. `<clear_borders/>` clears the variants too.
 
 ## 3. Minimal Usage
@@ -30,6 +30,9 @@
 ## 4. Invariants & Pitfalls
 
 - No global state: the selection is passed explicitly, and only `calculate` calls whose selection names the same brush use it.
+- Evidence: autoborder pieces and `with` items count for every set; items a specific case replaces count only for variants, so a variant piece the default set merely replaces still marks the variant.
+- Loading: `GroundBrushLoader::loadBorderBlock` parses one `<border>` for the default set and for `loadBorderVariant`; the id sets are rebuilt on every exit, also when a load fails.
+- The picker popup scrolls when its cards are taller than 3/4 of the display; arrow keys keep the selected card in view.
 - Evidence is collected once per `calculate`, before the tile's old borders are removed, and only when a brush involved has variants; brushes without variants pay nothing.
 - A variant's borders also set the brush's has-outer/inner flags (as in BME), so a ground whose only inner border is in a variant still borders.
 - OTBM is unchanged: borders are ordinary items, the variant is recovered from them on the next recalculation.

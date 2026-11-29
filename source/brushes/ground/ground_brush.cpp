@@ -90,7 +90,9 @@ const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, Grou
 	return getBrushTo(first, second, first ? &first->borders : nullptr, second ? &second->borders : nullptr);
 }
 
-const GroundBrush::BorderBlock* GroundBrush::getBrushTo(GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks) {
+const GroundBrush::BorderBlock* GroundBrush::getBrushTo(
+	GroundBrush* first, GroundBrush* second, const BorderBlocks* first_blocks, const BorderBlocks* second_blocks
+) {
 	if (first) {
 		if (second) {
 			if (first->getZ() < second->getZ() && second->hasOuterBorder()) {
@@ -144,12 +146,11 @@ void GroundBrush::doBorders(BaseMap* map, Tile* tile, const GroundBorderVariantS
 }
 
 std::optional<size_t> GroundBrush::findBorderVariant(std::string_view name) const {
-	for (size_t index = 0; index < border_variants.size(); ++index) {
-		if (border_variants[index].name == name) {
-			return index;
-		}
+	const auto found = std::ranges::find(border_variants, name, &BorderVariant::name);
+	if (found == border_variants.end()) {
+		return std::nullopt;
 	}
-	return std::nullopt;
+	return static_cast<size_t>(std::ranges::distance(border_variants.begin(), found));
 }
 
 const GroundBrush::BorderBlocks& GroundBrush::getBorderSet(std::optional<size_t> variant) const {
@@ -160,7 +161,10 @@ const GroundBrush::BorderBlocks& GroundBrush::getBorderSet(std::optional<size_t>
 }
 
 void GroundBrush::rebuildBorderVariantIds() {
-	const auto collect = [](const BorderBlocks& blocks) {
+	// `replaced`: also the items specific cases replace. A variant's replacement targets mark it
+	// (the variant emits them); the default set's do not, or a variant piece the default set only
+	// replaces would never count for that variant.
+	const auto collect = [](const BorderBlocks& blocks, bool replaced) {
 		std::vector<uint32_t> ids;
 		for (const auto& block : blocks) {
 			if (block->autoborder) {
@@ -171,7 +175,7 @@ void GroundBrush::rebuildBorderVariantIds() {
 				}
 			}
 			for (const auto& specific : block->specific_cases) {
-				if (specific->to_replace_id != 0) {
+				if (replaced && specific->to_replace_id != 0) {
 					ids.push_back(specific->to_replace_id);
 				}
 				if (specific->with_id != 0) {
@@ -182,10 +186,10 @@ void GroundBrush::rebuildBorderVariantIds() {
 		NormalizeBorderIds(ids);
 		return ids;
 	};
-	border_variant_ids.default_ids = collect(borders);
+	border_variant_ids.default_ids = collect(borders, false);
 	border_variant_ids.variant_ids.clear();
 	for (const BorderVariant& variant : border_variants) {
-		border_variant_ids.variant_ids.push_back(collect(variant.borders));
+		border_variant_ids.variant_ids.push_back(collect(variant.borders, true));
 	}
 }
 void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) {

@@ -432,6 +432,7 @@ void VirtualBrushGrid::ShowBorderVariantPicker(int index, const wxPoint& screen_
 		if (g_gui.tool_options) {
 			g_gui.tool_options->ReloadSettings();
 		}
+		g_gui.RefreshAutoborderPreviewAtCursor();
 		g_gui.RefreshView();
 	});
 }

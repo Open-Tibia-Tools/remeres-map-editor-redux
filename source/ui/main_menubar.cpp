@@ -444,10 +444,12 @@ void MainMenuBar::OnNextGroundBorderVariant(wxCommandEvent& WXUNUSED(event)) {
 	const size_t next = current ? *current + 1 : 0;
 	const bool wraps = next >= ground->getBorderVariants().size();
 	g_brush_manager.SetGroundBorderVariant(wraps ? std::nullopt : std::optional<size_t>(next));
-	g_gui.SetStatusText(wraps ? wxString("Ground border variant: default") : "Ground border variant: " + wxString::FromUTF8(ground->getBorderVariants()[next].name));
+	const wxString name = wraps ? wxString("default") : wxString::FromUTF8(ground->getBorderVariants()[next].name);
+	g_gui.SetStatusText("Ground border variant: " + name);
 	if (g_gui.tool_options) {
 		g_gui.tool_options->ReloadSettings();
 	}
+	g_gui.RefreshAutoborderPreviewAtCursor();
 	g_gui.RefreshView();
 }
 

@@ -27,16 +27,19 @@ struct BorderVariantIdSets {
 // Every observed border item (the 3x3 around the tile) that belongs to exactly one variant and
 // not to the default set scores a point for that variant. The highest score wins; no score or a
 // tie keeps the default set (nullopt).
-[[nodiscard]] std::optional<std::size_t> ChooseBorderVariant(const BorderVariantIdSets& sets, std::span<const uint32_t> observed_border_ids);
+[[nodiscard]] std::optional<std::size_t> ChooseBorderVariant(
+	const BorderVariantIdSets& sets, std::span<const uint32_t> observed_border_ids
+);
 
 // Sorts and removes duplicates, so the sets can be searched with binary_search.
 void NormalizeBorderIds(std::vector<uint32_t>& ids);
 
-// The variant the user picked for one ground brush (the tool options or the menu). Only painting
-// with that brush uses it; every other recalculation infers variants from the map.
+// The border set the user picked for one ground brush (the tool options, the palette picker or the
+// menu): a variant index, or nullopt for the default set. Only painting with that brush uses it;
+// every other recalculation infers variants from the map.
 struct GroundBorderVariantSelection {
 	const GroundBrush* brush = nullptr;
-	std::size_t variant = 0;
+	std::optional<std::size_t> variant;
 };
 
 #endif

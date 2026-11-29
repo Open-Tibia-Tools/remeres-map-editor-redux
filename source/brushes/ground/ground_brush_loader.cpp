@@ -11,8 +11,8 @@
 #include "util/common.h"
 #include <wx/string.h>
 
-#include <functional>
 #include <string>
+#include <string_view>
 
 extern Brushes g_brushes;
 
@@ -43,28 +43,13 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 		brush.randomize = attribute.as_bool();
 	}
 
-	// The brush's children, or the <border>s of one <alternate_border> (into that variant's set).
-	std::function<bool(pugi::xml_node, GroundBrush::BorderBlocks&, bool)> loadChildren;
-	loadChildren = [&](pugi::xml_node parent, GroundBrush::BorderBlocks& target, bool in_variant) -> bool {
-		for (pugi::xml_node childNode : parent.children()) {
+	// The brush's children. Every exit rebuilds the variant id sets, so a failed load (which keeps
+	// what was read so far) never leaves them out of step with the sets.
+	const auto loadChildren = [&]() -> bool {
+		for (pugi::xml_node childNode : node.children()) {
 			std::string_view childName = childNode.name();
-			if (in_variant && !std::ranges::equal(childName, std::string_view("border"), iequal)) {
-				warnings.push_back("Unknown node '" + std::string(childName) + "' in ground alternate_border.");
-				continue;
-			}
-			if (!in_variant && std::ranges::equal(childName, std::string_view("alternate_border"), iequal)) {
-				const std::string variant_name = childNode.attribute("name").as_string();
-				if (variant_name.empty() || variant_name == "default") {
-					warnings.push_back("Ground alternate_border needs a name other than 'default'.");
-					continue;
-				}
-				if (brush.findBorderVariant(variant_name)) {
-					warnings.push_back("Duplicate ground alternate_border name '" + variant_name + "'.");
-					continue;
-				}
-				brush.border_variants.push_back({ variant_name, {} });
-				// No nested variants, so border_variants does not grow while this set is filled.
-				if (!loadChildren(childNode, brush.border_variants.back().borders, true)) {
+			if (std::ranges::equal(childName, std::string_view("alternate_border"), iequal)) {
+				if (!loadBorderVariant(brush, childNode, warnings)) {
 					return false;
 				}
 				continue;
@@ -149,255 +134,9 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 					brush.optional_border = it->second.get();
 				}
 			} else if (std::ranges::equal(childName, std::string_view("border"), iequal)) {
-				std::unique_ptr<AutoBorder> newAutoBorder;
-				AutoBorder* autoBorderPtr = nullptr;
-
-				if (!(attribute = childNode.attribute("id"))) {
-					if (!(attribute = childNode.attribute("ground_equivalent"))) {
-						continue;
-					}
-
-					const uint16_t border_base_ground_id = attribute.as_ushort();
-					const auto definition = g_item_definitions.get(border_base_ground_id);
-					bool valid = true;
-					if (!definition) {
-						warnings.push_back("Invalid id of ground dependency equivalent item.\n");
-						valid = false;
-					} else if (!definition.isGroundTile()) {
-						warnings.push_back("Ground dependency equivalent is not a ground item.\n");
-						valid = false;
-					} else if (definition.editorData().brush && definition.editorData().brush != &brush) {
-						warnings.push_back("Ground dependency equivalent does not use the same brush as ground border.\n");
-						valid = false;
-					}
-
-					if (valid) {
-						newAutoBorder = std::make_unique<AutoBorder>(0);
-						newAutoBorder->ground = true;
-						newAutoBorder->load(childNode, warnings, &brush, border_base_ground_id);
-						autoBorderPtr = newAutoBorder.get();
-					} else {
-						continue;
-					}
-				} else {
-					int32_t id = attribute.as_int();
-					if (id == 0) {
-						autoBorderPtr = nullptr;
-					} else {
-						auto it = g_brushes.borders.find(id);
-						if (it == g_brushes.borders.end() || !it->second) {
-							warnings.push_back("\nCould not find border id " + std::to_string(id));
-							continue;
-						}
-						autoBorderPtr = it->second.get();
-					}
+				if (loadBorderBlock(brush, childNode, brush.borders, warnings) == BorderLoad::Failed) {
+					return false;
 				}
-
-				auto borderBlock = std::make_unique<GroundBrush::BorderBlock>();
-				borderBlock->super = false;
-				borderBlock->outer = true;
-				if (newAutoBorder) {
-					borderBlock->owned_autoborder = std::move(newAutoBorder);
-				}
-				borderBlock->autoborder = autoBorderPtr;
-
-				if ((attribute = childNode.attribute("to"))) {
-					const std::string_view value = attribute.as_string();
-					if (value == "all") {
-						borderBlock->to = Brush::WILDCARD_ID;
-					} else if (value == "none") {
-						borderBlock->to = 0;
-					} else {
-						Brush* tobrush = g_brushes.getBrush(value);
-						if (!tobrush) {
-							warnings.push_back((wxString("To brush ") + wxstr(value) + " doesn't exist.").ToStdString());
-							// newAutoBorder is automatically deleted if borderBlock is destroyed or reset (RAII via std::unique_ptr)
-							continue;
-						}
-						borderBlock->to = tobrush->getID();
-					}
-				} else {
-					borderBlock->to = Brush::WILDCARD_ID;
-				}
-
-				if ((attribute = childNode.attribute("super")) && attribute.as_bool()) {
-					borderBlock->super = true;
-				}
-
-				if ((attribute = childNode.attribute("align"))) {
-					const std::string_view value = attribute.as_string();
-					if (value == "outer") {
-						borderBlock->outer = true;
-					} else if (value == "inner") {
-						borderBlock->outer = false;
-					} else {
-						borderBlock->outer = true;
-					}
-				}
-
-				if (borderBlock->outer) {
-					if (borderBlock->to == 0) {
-						brush.has_zilch_outer_border = true;
-					} else {
-						brush.has_outer_border = true;
-					}
-				} else {
-					if (borderBlock->to == 0) {
-						brush.has_zilch_inner_border = true;
-					} else {
-						brush.has_inner_border = true;
-					}
-				}
-
-				for (pugi::xml_node subChildNode : childNode.children()) {
-					if (!std::ranges::equal(std::string_view(subChildNode.name()), std::string_view("specific"), iequal)) {
-						continue;
-					}
-
-					std::unique_ptr<GroundBrush::SpecificCaseBlock> specificCaseBlock;
-					for (pugi::xml_node superChildNode : subChildNode.children()) {
-						std::string_view superChildName = superChildNode.name();
-						if (std::ranges::equal(superChildName, std::string_view("conditions"), iequal)) {
-							for (pugi::xml_node conditionChild : superChildNode.children()) {
-								std::string_view conditionName = conditionChild.name();
-								if (std::ranges::equal(conditionName, std::string_view("match_border"), iequal)) {
-									if (!(attribute = conditionChild.attribute("id"))) {
-										continue;
-									}
-
-									int32_t border_id = attribute.as_int();
-									if (!(attribute = conditionChild.attribute("edge"))) {
-										continue;
-									}
-
-									int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
-									auto it = g_brushes.borders.find(border_id);
-									if (it == g_brushes.borders.end()) {
-										warnings.push_back("Unknown border id in specific case match block " + std::to_string(border_id));
-										continue;
-									}
-
-									AutoBorder* autoBorder = it->second.get();
-									ASSERT(autoBorder != nullptr);
-
-									uint32_t match_itemid = autoBorder->tiles[edge_id];
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-									specificCaseBlock->items_to_match.push_back(match_itemid);
-								} else if (std::ranges::equal(conditionName, std::string_view("match_group"), iequal)) {
-									if (!(attribute = conditionChild.attribute("group"))) {
-										continue;
-									}
-
-									uint16_t group = attribute.as_ushort();
-									if (!(attribute = conditionChild.attribute("edge"))) {
-										continue;
-									}
-
-									int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-
-									specificCaseBlock->match_group = group;
-									specificCaseBlock->group_match_alignment = ::BorderType(edge_id);
-									specificCaseBlock->items_to_match.push_back(group);
-								} else if (std::ranges::equal(conditionName, std::string_view("match_item"), iequal)) {
-									if (!(attribute = conditionChild.attribute("id"))) {
-										continue;
-									}
-
-									int32_t match_itemid = attribute.as_int();
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-
-									specificCaseBlock->match_group = 0;
-									specificCaseBlock->items_to_match.push_back(match_itemid);
-								}
-							}
-						} else if (std::ranges::equal(superChildName, std::string_view("actions"), iequal)) {
-							for (pugi::xml_node actionChild : superChildNode.children()) {
-								std::string_view actionName = actionChild.name();
-								if (std::ranges::equal(actionName, std::string_view("replace_border"), iequal)) {
-									if (!(attribute = actionChild.attribute("id"))) {
-										continue;
-									}
-
-									int32_t border_id = attribute.as_int();
-									if (!(attribute = actionChild.attribute("edge"))) {
-										continue;
-									}
-
-									int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
-									if (!(attribute = actionChild.attribute("with"))) {
-										continue;
-									}
-
-									int32_t with_id = attribute.as_int();
-									auto itt = g_brushes.borders.find(border_id);
-									if (itt == g_brushes.borders.end()) {
-										warnings.push_back("Unknown border id in specific case match block " + std::to_string(border_id));
-										continue;
-									}
-
-									AutoBorder* autoBorder = itt->second.get();
-									ASSERT(autoBorder != nullptr);
-
-									if (!g_item_definitions.exists(with_id)) {
-										warnings.push_back("Unknown border replacement item id " + std::to_string(with_id));
-										return false;
-									}
-
-									g_item_definitions.setFlag(with_id, ItemFlag::IsBorder, true);
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-
-									specificCaseBlock->to_replace_id = autoBorder->tiles[edge_id];
-									specificCaseBlock->with_id = with_id;
-								} else if (std::ranges::equal(actionName, std::string_view("replace_item"), iequal)) {
-									if (!(attribute = actionChild.attribute("id"))) {
-										continue;
-									}
-
-									int32_t to_replace_id = attribute.as_int();
-									if (!(attribute = actionChild.attribute("with"))) {
-										continue;
-									}
-
-									int32_t with_id = attribute.as_int();
-									if (!g_item_definitions.exists(with_id)) {
-										warnings.push_back("Unknown item replacement id " + std::to_string(with_id));
-										return false;
-									}
-
-									g_item_definitions.setFlag(with_id, ItemFlag::IsBorder, true);
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-
-									specificCaseBlock->to_replace_id = to_replace_id;
-									specificCaseBlock->with_id = with_id;
-								} else if (std::ranges::equal(actionName, std::string_view("delete_borders"), iequal)) {
-									if (!specificCaseBlock) {
-										specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
-									}
-									specificCaseBlock->delete_all = true;
-								}
-							}
-						}
-					}
-					if (specificCaseBlock) {
-						if ((attribute = subChildNode.attribute("keep_border"))) {
-							specificCaseBlock->keepBorder = attribute.as_bool();
-						}
-
-						borderBlock->specific_cases.push_back(std::move(specificCaseBlock));
-					}
-				}
-				target.push_back(std::move(borderBlock));
 			} else if (std::ranges::equal(childName, std::string_view("friend"), iequal)) {
 				const std::string_view name = childNode.attribute("name").as_string();
 				if (!name.empty()) {
@@ -438,14 +177,296 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 		}
 		return true;
 	};
-	if (!loadChildren(node, brush.borders, false)) {
+	const bool loaded = loadChildren();
+	brush.rebuildBorderVariantIds();
+	if (!loaded) {
 		return false;
 	}
-	brush.rebuildBorderVariantIds();
 
 	if (brush.total_chance == 0) {
 		brush.randomize = false;
 	}
 
+	return true;
+}
+
+GroundBrushLoader::BorderLoad GroundBrushLoader::loadBorderBlock(
+	GroundBrush& brush, pugi::xml_node childNode, GroundBrush::BorderBlocks& target, std::vector<std::string>& warnings
+) {
+	pugi::xml_attribute attribute;
+	std::unique_ptr<AutoBorder> newAutoBorder;
+	AutoBorder* autoBorderPtr = nullptr;
+
+	if (!(attribute = childNode.attribute("id"))) {
+		if (!(attribute = childNode.attribute("ground_equivalent"))) {
+			return BorderLoad::Skipped;
+		}
+
+		const uint16_t border_base_ground_id = attribute.as_ushort();
+		const auto definition = g_item_definitions.get(border_base_ground_id);
+		bool valid = true;
+		if (!definition) {
+			warnings.push_back("Invalid id of ground dependency equivalent item.\n");
+			valid = false;
+		} else if (!definition.isGroundTile()) {
+			warnings.push_back("Ground dependency equivalent is not a ground item.\n");
+			valid = false;
+		} else if (definition.editorData().brush && definition.editorData().brush != &brush) {
+			warnings.push_back("Ground dependency equivalent does not use the same brush as ground border.\n");
+			valid = false;
+		}
+
+		if (valid) {
+			newAutoBorder = std::make_unique<AutoBorder>(0);
+			newAutoBorder->ground = true;
+			newAutoBorder->load(childNode, warnings, &brush, border_base_ground_id);
+			autoBorderPtr = newAutoBorder.get();
+		} else {
+			return BorderLoad::Skipped;
+		}
+	} else {
+		int32_t id = attribute.as_int();
+		if (id == 0) {
+			autoBorderPtr = nullptr;
+		} else {
+			auto it = g_brushes.borders.find(id);
+			if (it == g_brushes.borders.end() || !it->second) {
+				warnings.push_back("\nCould not find border id " + std::to_string(id));
+				return BorderLoad::Skipped;
+			}
+			autoBorderPtr = it->second.get();
+		}
+	}
+
+	auto borderBlock = std::make_unique<GroundBrush::BorderBlock>();
+	borderBlock->super = false;
+	borderBlock->outer = true;
+	if (newAutoBorder) {
+		borderBlock->owned_autoborder = std::move(newAutoBorder);
+	}
+	borderBlock->autoborder = autoBorderPtr;
+
+	if ((attribute = childNode.attribute("to"))) {
+		const std::string_view value = attribute.as_string();
+		if (value == "all") {
+			borderBlock->to = Brush::WILDCARD_ID;
+		} else if (value == "none") {
+			borderBlock->to = 0;
+		} else {
+			Brush* tobrush = g_brushes.getBrush(value);
+			if (!tobrush) {
+				warnings.push_back((wxString("To brush ") + wxstr(value) + " doesn't exist.").ToStdString());
+				// newAutoBorder is automatically deleted if borderBlock is destroyed or reset (RAII via std::unique_ptr)
+				return BorderLoad::Skipped;
+			}
+			borderBlock->to = tobrush->getID();
+		}
+	} else {
+		borderBlock->to = Brush::WILDCARD_ID;
+	}
+
+	if ((attribute = childNode.attribute("super")) && attribute.as_bool()) {
+		borderBlock->super = true;
+	}
+
+	if ((attribute = childNode.attribute("align"))) {
+		const std::string_view value = attribute.as_string();
+		if (value == "outer") {
+			borderBlock->outer = true;
+		} else if (value == "inner") {
+			borderBlock->outer = false;
+		} else {
+			borderBlock->outer = true;
+		}
+	}
+
+	if (borderBlock->outer) {
+		if (borderBlock->to == 0) {
+			brush.has_zilch_outer_border = true;
+		} else {
+			brush.has_outer_border = true;
+		}
+	} else {
+		if (borderBlock->to == 0) {
+			brush.has_zilch_inner_border = true;
+		} else {
+			brush.has_inner_border = true;
+		}
+	}
+
+	for (pugi::xml_node subChildNode : childNode.children()) {
+		if (!std::ranges::equal(std::string_view(subChildNode.name()), std::string_view("specific"), iequal)) {
+			continue;
+		}
+
+		std::unique_ptr<GroundBrush::SpecificCaseBlock> specificCaseBlock;
+		for (pugi::xml_node superChildNode : subChildNode.children()) {
+			std::string_view superChildName = superChildNode.name();
+			if (std::ranges::equal(superChildName, std::string_view("conditions"), iequal)) {
+				for (pugi::xml_node conditionChild : superChildNode.children()) {
+					std::string_view conditionName = conditionChild.name();
+					if (std::ranges::equal(conditionName, std::string_view("match_border"), iequal)) {
+						if (!(attribute = conditionChild.attribute("id"))) {
+							continue;
+						}
+
+						int32_t border_id = attribute.as_int();
+						if (!(attribute = conditionChild.attribute("edge"))) {
+							continue;
+						}
+
+						int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
+						auto it = g_brushes.borders.find(border_id);
+						if (it == g_brushes.borders.end()) {
+							warnings.push_back("Unknown border id in specific case match block " + std::to_string(border_id));
+							continue;
+						}
+
+						AutoBorder* autoBorder = it->second.get();
+						ASSERT(autoBorder != nullptr);
+
+						uint32_t match_itemid = autoBorder->tiles[edge_id];
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+						specificCaseBlock->items_to_match.push_back(match_itemid);
+					} else if (std::ranges::equal(conditionName, std::string_view("match_group"), iequal)) {
+						if (!(attribute = conditionChild.attribute("group"))) {
+							continue;
+						}
+
+						uint16_t group = attribute.as_ushort();
+						if (!(attribute = conditionChild.attribute("edge"))) {
+							continue;
+						}
+
+						int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+
+						specificCaseBlock->match_group = group;
+						specificCaseBlock->group_match_alignment = ::BorderType(edge_id);
+						specificCaseBlock->items_to_match.push_back(group);
+					} else if (std::ranges::equal(conditionName, std::string_view("match_item"), iequal)) {
+						if (!(attribute = conditionChild.attribute("id"))) {
+							continue;
+						}
+
+						int32_t match_itemid = attribute.as_int();
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+
+						specificCaseBlock->match_group = 0;
+						specificCaseBlock->items_to_match.push_back(match_itemid);
+					}
+				}
+			} else if (std::ranges::equal(superChildName, std::string_view("actions"), iequal)) {
+				for (pugi::xml_node actionChild : superChildNode.children()) {
+					std::string_view actionName = actionChild.name();
+					if (std::ranges::equal(actionName, std::string_view("replace_border"), iequal)) {
+						if (!(attribute = actionChild.attribute("id"))) {
+							continue;
+						}
+
+						int32_t border_id = attribute.as_int();
+						if (!(attribute = actionChild.attribute("edge"))) {
+							continue;
+						}
+
+						int32_t edge_id = AutoBorder::edgeNameToID(attribute.as_string());
+						if (!(attribute = actionChild.attribute("with"))) {
+							continue;
+						}
+
+						int32_t with_id = attribute.as_int();
+						auto itt = g_brushes.borders.find(border_id);
+						if (itt == g_brushes.borders.end()) {
+							warnings.push_back("Unknown border id in specific case match block " + std::to_string(border_id));
+							continue;
+						}
+
+						AutoBorder* autoBorder = itt->second.get();
+						ASSERT(autoBorder != nullptr);
+
+						if (!g_item_definitions.exists(with_id)) {
+							warnings.push_back("Unknown border replacement item id " + std::to_string(with_id));
+							return BorderLoad::Failed;
+						}
+
+						g_item_definitions.setFlag(with_id, ItemFlag::IsBorder, true);
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+
+						specificCaseBlock->to_replace_id = autoBorder->tiles[edge_id];
+						specificCaseBlock->with_id = with_id;
+					} else if (std::ranges::equal(actionName, std::string_view("replace_item"), iequal)) {
+						if (!(attribute = actionChild.attribute("id"))) {
+							continue;
+						}
+
+						int32_t to_replace_id = attribute.as_int();
+						if (!(attribute = actionChild.attribute("with"))) {
+							continue;
+						}
+
+						int32_t with_id = attribute.as_int();
+						if (!g_item_definitions.exists(with_id)) {
+							warnings.push_back("Unknown item replacement id " + std::to_string(with_id));
+							return BorderLoad::Failed;
+						}
+
+						g_item_definitions.setFlag(with_id, ItemFlag::IsBorder, true);
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+
+						specificCaseBlock->to_replace_id = to_replace_id;
+						specificCaseBlock->with_id = with_id;
+					} else if (std::ranges::equal(actionName, std::string_view("delete_borders"), iequal)) {
+						if (!specificCaseBlock) {
+							specificCaseBlock = std::make_unique<GroundBrush::SpecificCaseBlock>();
+						}
+						specificCaseBlock->delete_all = true;
+					}
+				}
+			}
+		}
+		if (specificCaseBlock) {
+			if ((attribute = subChildNode.attribute("keep_border"))) {
+				specificCaseBlock->keepBorder = attribute.as_bool();
+			}
+
+			borderBlock->specific_cases.push_back(std::move(specificCaseBlock));
+		}
+	}
+	target.push_back(std::move(borderBlock));
+	return BorderLoad::Added;
+}
+
+bool GroundBrushLoader::loadBorderVariant(GroundBrush& brush, pugi::xml_node node, std::vector<std::string>& warnings) {
+	const std::string variant_name = node.attribute("name").as_string();
+	if (variant_name.empty() || variant_name == "default") {
+		warnings.push_back("Ground alternate_border needs a name other than 'default'.");
+		return true;
+	}
+	if (brush.findBorderVariant(variant_name)) {
+		warnings.push_back("Duplicate ground alternate_border name '" + variant_name + "'.");
+		return true;
+	}
+	GroundBrush::BorderBlocks borders;
+	for (pugi::xml_node child : node.children()) {
+		const std::string_view child_name = child.name();
+		if (!std::ranges::equal(child_name, std::string_view("border"), iequal)) {
+			warnings.push_back("Unknown node '" + std::string(child_name) + "' in ground alternate_border.");
+			continue;
+		}
+		if (loadBorderBlock(brush, child, borders, warnings) == BorderLoad::Failed) {
+			return false;
+		}
+	}
+	brush.border_variants.push_back({ variant_name, std::move(borders) });
 	return true;
 }

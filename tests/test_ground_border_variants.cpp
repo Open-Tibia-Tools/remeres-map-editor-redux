@@ -71,10 +71,6 @@ namespace {
 				 [&](pugi::xml_node node) { REQUIRE(grass.load(node, warnings)); });
 			load_warnings = warnings;
 		}
-		~VariantWorld() {
-			g_item_definitions.clear();
-			g_brushes.clear();
-		}
 
 		template <typename F>
 		static void Load(const std::string& xml, F&& use) {
@@ -99,6 +95,14 @@ namespace {
 		GroundBrush sand;
 		GroundBrush grass;
 		std::vector<std::string> load_warnings;
+		// Declared after the brushes, so it runs first on destruction, also when a load assertion in
+		// the constructor throws: the globals never keep pointers to destroyed brushes.
+		struct GlobalsGuard {
+			~GlobalsGuard() {
+				g_item_definitions.clear();
+				g_brushes.clear();
+			}
+		} globals_guard;
 	};
 
 } // namespace
@@ -181,6 +185,7 @@ TEST_CASE("the picker preview borders lower neighbours with the picked set", "[g
 	const GroundBorderVariantPreview::Tiles rocky = GroundBorderVariantPreview::Build(world.grass, size_t { 0 });
 	REQUIRE(plain.items.size() == 9);
 	REQUIRE(rocky.items.size() == 9);
+	REQUIRE_FALSE(plain.items[4].empty());
 	CHECK(plain.items[4].front() == kGrass);
 	for (const int index : { 1, 3, 5, 7 }) {
 		CHECK(has(plain.items[index], kDefaultBorder));

@@ -750,15 +750,16 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 				if (!border_seen.insert(key).second) {
 					continue;
 				}
+				// Surviving tiles around the hole: their variant is inferred, the pick is for painted tiles.
 				auto* location = editor.map.createTileL(neighbor_pos);
 				auto* t = location->get();
 				if (t) {
 					std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-					TileOperations::borderize(new_t.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
+					TileOperations::borderize(new_t.get(), &editor.map);
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				} else {
 					std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-					TileOperations::borderize(new_t.get(), &editor.map, g_brush_manager.GetGroundBorderVariant());
+					TileOperations::borderize(new_t.get(), &editor.map);
 					if (!new_t->empty()) {
 						action->addChange(std::make_unique<Change>(std::move(new_t)));
 					}

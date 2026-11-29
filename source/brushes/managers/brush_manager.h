@@ -70,12 +70,13 @@ public:
 	}
 
 	// Ground border variant picked for the current ground brush (nullopt: its default borders).
-	// Session-only; cleared whenever another brush is selected, as in BME.
+	// Session-only; selecting another brush clears the pick, as in BME.
 	void SetGroundBorderVariant(std::optional<size_t> variant);
 	[[nodiscard]] std::optional<size_t> GetGroundBorderVariantIndex() const {
-		return ground_border_variant.brush ? std::optional<size_t>(ground_border_variant.variant) : std::nullopt;
+		return ground_border_variant.brush ? ground_border_variant.variant : std::nullopt;
 	}
-	// What painting passes to the border calculator, or nullptr when nothing is picked.
+	// What painting passes to the border calculator: the set picked for the current ground brush
+	// (an explicit Default too), or nullptr when nothing is picked (the map decides).
 	[[nodiscard]] const GroundBorderVariantSelection* GetGroundBorderVariant() const {
 		return ground_border_variant.brush ? &ground_border_variant : nullptr;
 	}

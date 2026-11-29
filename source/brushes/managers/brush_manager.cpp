@@ -111,11 +111,15 @@ bool BrushManager::SelectBrush(const Brush* whatbrush) {
 
 void BrushManager::SetGroundBorderVariant(std::optional<size_t> variant) {
 	GroundBrush* ground = current_brush ? current_brush->as<GroundBrush>() : nullptr;
-	if (!ground || !variant || *variant >= ground->getBorderVariants().size()) {
+	if (!ground || !ground->hasBorderVariants()) {
 		ground_border_variant = {};
 		return;
 	}
-	ground_border_variant = { ground, *variant };
+	// Default is a pick too: it keeps painting on the default set instead of inferring a variant.
+	if (variant && *variant >= ground->getBorderVariants().size()) {
+		variant.reset();
+	}
+	ground_border_variant = { ground, variant };
 }
 
 void BrushManager::SelectBrushInternal(Brush* brush) {
@@ -130,7 +134,7 @@ void BrushManager::SelectBrushInternal(Brush* brush) {
 	}
 
 	if (current_brush != brush) {
-		ground_border_variant = {};
+		ground_border_variant = {}; // no pick: painting keeps the variant the tiles around show
 	}
 	current_brush = brush;
 	if (!current_brush) {

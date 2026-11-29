@@ -17,8 +17,11 @@
 #include "ui/theme.h"
 
 #include <wx/dcbuffer.h>
+#include <wx/display.h>
 #include <wx/panel.h>
 #include <wx/popupwin.h>
+#include <wx/scrolwin.h>
+#include <wx/settings.h>
 #include <wx/sizer.h>
 
 #include <algorithm>
@@ -85,10 +88,10 @@ namespace GroundBorderVariantPreview {
 			}
 		}
 
-		const GroundBorderVariantSelection selection { &brush, variant.value_or(0) };
+		const GroundBorderVariantSelection selection { &brush, variant };
 		for (int y = 0; y < 3; ++y) {
 			for (int x = 0; x < 3; ++x) {
-				GroundBrush::doBorders(&map, map.getTile(Origin + x, Origin + y, Floor), variant ? &selection : nullptr);
+				GroundBrush::doBorders(&map, map.getTile(Origin + x, Origin + y, Floor), &selection);
 			}
 		}
 
@@ -242,13 +245,19 @@ namespace {
 			if (!entries_.empty()) {
 				selection_ = std::clamp(selection_ + delta, 0, Count() - 1);
 				Refresh(false);
+				if (selection_changed_) {
+					selection_changed_(selection_);
+				}
 			}
 		}
 		void SetActivateHandler(std::function<void(int)> handler) {
 			activate_ = std::move(handler);
 		}
+		// Called after the keyboard moved the selection (the popup scrolls the card into view).
+		void SetSelectionChangedHandler(std::function<void(int)> handler) {
+			selection_changed_ = std::move(handler);
+		}
 
-	private:
 		[[nodiscard]] wxRect CardRect(int index) const {
 			const int x = FromDIP(4) + (index % columns_) * card_width_;
 			const int y = FromDIP(4) + (index / columns_) * card_height_;
@@ -293,6 +302,7 @@ namespace {
 
 		std::vector<Entry> entries_;
 		std::function<void(int)> activate_;
+		std::function<void(int)> selection_changed_;
 		int selection_ = 0;
 		int columns_ = 1;
 		int preview_size_ = 0;
@@ -310,10 +320,25 @@ namespace {
 		) :
 			wxPopupTransientWindow(parent, wxBORDER_SIMPLE | wxPU_CONTAINS_CONTROLS),
 			on_selected_(std::move(on_selected)) {
-			auto* layout = new wxBoxSizer(wxVERTICAL);
-			choices_ = new ChoicePanel(this, std::move(entries), current);
+			// Many sets would not fit on screen: the cards scroll inside at most 3/4 of the display.
+			scroller_ = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxBORDER_NONE);
+			choices_ = new ChoicePanel(scroller_, std::move(entries), current);
 			choices_->SetActivateHandler([this](int index) { Select(index); });
-			layout->Add(choices_, 0, wxALL, FromDIP(2));
+			choices_->SetSelectionChangedHandler([this](int index) { ScrollToCard(index); });
+			auto* content = new wxBoxSizer(wxVERTICAL);
+			content->Add(choices_);
+			scroller_->SetSizer(content);
+			scroller_->SetScrollRate(0, FromDIP(16));
+
+			const wxSize full = choices_->GetBestSize();
+			const int display = wxDisplay::GetFromWindow(parent);
+			const wxRect area = wxDisplay(display == wxNOT_FOUND ? 0u : static_cast<unsigned>(display)).GetClientArea();
+			const int max_height = area.height * 3 / 4;
+			const int scrollbar = full.y > max_height ? wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, this) : 0;
+			scroller_->SetMinSize(wxSize(full.x + scrollbar, std::min(full.y, max_height)));
+
+			auto* layout = new wxBoxSizer(wxVERTICAL);
+			layout->Add(scroller_, 0, wxALL, FromDIP(2));
 			SetSizerAndFit(layout);
 			Bind(wxEVT_CHAR_HOOK, &VariantPopup::OnCharHook, this);
 		}
@@ -322,6 +347,7 @@ namespace {
 			Position(screen_position, wxSize(0, 0));
 			Popup(choices_);
 			choices_->SetFocus();
+			ScrollToCard(choices_->Selection());
 		}
 
 	protected:
@@ -330,6 +356,24 @@ namespace {
 		}
 
 	private:
+		// Scrolls just enough to show the card whole.
+		void ScrollToCard(int index) {
+			if (index < 0 || index >= choices_->Count()) {
+				return;
+			}
+			int unit = 1;
+			scroller_->GetScrollPixelsPerUnit(nullptr, &unit);
+			unit = std::max(unit, 1);
+			const wxRect card = choices_->CardRect(index);
+			const int top = scroller_->GetViewStart().y * unit;
+			const int height = scroller_->GetClientSize().y;
+			if (card.y < top) {
+				scroller_->Scroll(-1, card.y / unit);
+			} else if (card.GetBottom() >= top + height) {
+				scroller_->Scroll(-1, (card.GetBottom() - height) / unit + 1);
+			}
+		}
+
 		void Close() {
 			if (!closing_) {
 				closing_ = true;
@@ -371,6 +415,7 @@ namespace {
 			}
 		}
 
+		wxScrolledWindow* scroller_ = nullptr;
 		ChoicePanel* choices_ = nullptr;
 		std::function<void(std::optional<std::size_t>)> on_selected_;
 		bool closing_ = false;
