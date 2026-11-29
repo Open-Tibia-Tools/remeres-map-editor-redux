@@ -102,7 +102,7 @@ void NavigationMenuHandler::OnChangeFloor(wxCommandEvent& event) {
 	// see MAKE_ACTION(FLOOR_0, wxITEM_RADIO, OnChangeFloor);
 	if (MAP_MAX_LAYER < 16) {
 		for (int i = 0; i < MAP_LAYERS; ++i) {
-			if (menubar->IsItemChecked(MenuBar::ActionID(MenuBar::FLOOR_0 + i))) {
+			if (menubar->IsItemChecked(MenuBar::FloorAction(i))) {
 				g_gui.ChangeFloor(i);
 			}
 		}

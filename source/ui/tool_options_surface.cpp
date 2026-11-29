@@ -100,7 +100,7 @@ ToolOptionsSurface::ToolOptionsSurface(wxWindow* parent) :
 	wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL) {
 	BuildUi();
 	ReloadSettings();
-	settings_observer_id = g_settings.addObserver([this](uint32_t key) {
+	settings_observer_id = g_settings.addObserver([this](Config::Key key) {
 		if (key == Config::USE_AUTOMAGIC && !IsMutatingUi() && enable_autoborder_checkbox) {
 			SetMutatingUi(true);
 			enable_autoborder_checkbox->SetValue(g_settings.getBoolean(Config::USE_AUTOMAGIC));

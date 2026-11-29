@@ -143,7 +143,7 @@ void DrawingOptions::SetIngame() {
 
 #include "app/settings.h"
 
-void DrawingOptions::MarkSettingDirty(uint32_t key) noexcept {
+void DrawingOptions::MarkSettingDirty(Config::Key key) noexcept {
 	switch (key) {
 		case Config::SHOW_CREATURES:
 		case Config::TRANSPARENT_ITEMS:
@@ -227,7 +227,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const int new_zone_spawn_blend_mode = settings.getInteger(Config::ZONE_SPAWN_BLEND_MODE);
 	const int new_house_active_blend_mode = settings.getInteger(Config::HOUSE_ACTIVE_BLEND_MODE);
 	const int new_house_inactive_blend_mode = settings.getInteger(Config::HOUSE_INACTIVE_BLEND_MODE);
-	auto readVec4 = [&](uint32_t kr, uint32_t kg, uint32_t kb, uint32_t ka) {
+	auto readVec4 = [&](Config::Key kr, Config::Key kg, Config::Key kb, Config::Key ka) {
 		return glm::vec4(
 			static_cast<float>(std::clamp(settings.getInteger(kr), 0, 255)) / 255.0f,
 			static_cast<float>(std::clamp(settings.getInteger(kg), 0, 255)) / 255.0f,

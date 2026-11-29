@@ -92,17 +92,25 @@ const Hotkey& HotkeyManager::GetHotkey(int index) const {
 	return empty;
 }
 
+namespace {
+	// HOTKEY_0 .. HOTKEY_9 are consecutive keys.
+	static_assert(Config::Index(Config::HOTKEY_9) == Config::Index(Config::HOTKEY_0) + 9);
+	Config::Key HotkeyKey(int slot) {
+		return static_cast<Config::Key>(Config::Index(Config::HOTKEY_0) + static_cast<size_t>(slot));
+	}
+}
+
 void HotkeyManager::SaveHotkeys() const {
 	for (int i = 0; i < 10; ++i) {
 		std::ostringstream ss;
 		ss << hotkeys[i];
-		g_settings.setString(Config::HOTKEY_0 + i, ss.str());
+		g_settings.setString(HotkeyKey(i), ss.str());
 	}
 }
 
 void HotkeyManager::LoadHotkeys() {
 	for (int i = 0; i < 10; ++i) {
-		std::string str = g_settings.getString(Config::HOTKEY_0 + i);
+		std::string str = g_settings.getString(HotkeyKey(i));
 		if (!str.empty()) {
 			std::istringstream ss(str);
 			ss >> hotkeys[i];

@@ -26,7 +26,8 @@
 #include <vector>
 
 namespace Config {
-    enum Key {
+    // Scoped (#1161): no implicit conversion to an integer. `using enum` keeps the short `Config::NAME` spelling.
+    enum class Key : uint32_t {
         NONE,
         VERSION_ID,
 
@@ -304,6 +305,12 @@ namespace Config {
 
         LAST,
     };
+    using enum Key;
+
+    // Index of a key in the settings store.
+    [[nodiscard]] constexpr size_t Index(Key key) noexcept {
+        return static_cast<size_t>(key);
+    }
 
     enum class WaypointStorageFormat : uint32_t {
 		OTBM = 0, // Store in binary OTBM (standard / default for TFS, Canary, Crystal Server)
@@ -317,23 +324,23 @@ public:
 	Settings();
 	~Settings();
 
-	bool getBoolean(uint32_t key) const;
-	int getInteger(uint32_t key) const;
-	uint32_t getUnsignedInteger(uint32_t key) const;
-	float getFloat(uint32_t key) const;
-	std::string getString(uint32_t key) const;
+	bool getBoolean(Config::Key key) const;
+	int getInteger(Config::Key key) const;
+	uint32_t getUnsignedInteger(Config::Key key) const;
+	float getFloat(Config::Key key) const;
+	std::string getString(Config::Key key) const;
 
-	void setInteger(uint32_t key, int newval);
-	void setUnsignedInteger(uint32_t key, uint32_t newval);
-	void setFloat(uint32_t key, float newval);
-	void setString(uint32_t key, std::string newval);
+	void setInteger(Config::Key key, int newval);
+	void setUnsignedInteger(Config::Key key, uint32_t newval);
+	void setFloat(Config::Key key, float newval);
+	void setString(Config::Key key, std::string newval);
 
 	using ObserverId = uint64_t;
-	using ObserverCallback = std::function<void(uint32_t key)>;
+	using ObserverCallback = std::function<void(Config::Key key)>;
 
 	ObserverId addObserver(ObserverCallback callback);
 	void removeObserver(ObserverId id);
-	void notifyObservers(uint32_t key);
+	void notifyObservers(Config::Key key);
 
 	toml::table& getTable();
 	void setDefaults() {

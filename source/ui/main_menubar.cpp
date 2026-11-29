@@ -85,7 +85,7 @@ MainMenuBar::MainMenuBar(MainFrame* frame) :
 	// Tie all events to this handler!
 
 	for (const auto& [name, action] : actions) {
-		frame->Bind(wxEVT_MENU, action->handler, this, MAIN_FRAME_MENU + action->id);
+		frame->Bind(wxEVT_MENU, action->handler, this, MAIN_FRAME_MENU + MenuBar::Offset(action->id));
 	}
 	for (size_t i = 0; i < 10; ++i) {
 		frame->Bind(wxEVT_MENU, &MainMenuBar::OnOpenRecent, this, recentFilesManager.GetBaseId() + i);
@@ -169,9 +169,9 @@ void MainMenuBar::UpdateFloorMenu() {
 	if (MAP_MAX_LAYER < 16) {
 		if (g_gui.IsEditorOpen()) {
 			for (int i = 0; i < MAP_LAYERS; ++i) {
-				CheckItem(MenuBar::ActionID(MenuBar::FLOOR_0 + i), false);
+				CheckItem(MenuBar::FloorAction(i), false);
 			}
-			CheckItem(MenuBar::ActionID(MenuBar::FLOOR_0 + g_gui.GetCurrentFloor()), true);
+			CheckItem(MenuBar::FloorAction(g_gui.GetCurrentFloor()), true);
 		}
 	}
 

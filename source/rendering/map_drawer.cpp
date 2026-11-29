@@ -44,7 +44,7 @@ MapDrawer::MapDrawer(Editor& editor) :
 	lua_overlay_drawer(editor) {
 
 	options.Update();
-	settings_observer_id_ = g_settings.addObserver([this](uint32_t key) {
+	settings_observer_id_ = g_settings.addObserver([this](Config::Key key) {
 		options.MarkSettingDirty(key);
 	});
 }
