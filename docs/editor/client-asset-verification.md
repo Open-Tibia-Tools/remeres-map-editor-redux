@@ -23,12 +23,11 @@ Don't:
 
 ## 3. Minimal Usage
 ```cpp
-const auto detected = ClientAssetDetector::detectSpriteFlags(client.getSpritesPath());
-const auto mismatches = client_asset_probe::CompareClientFlags(client.isTransparent(), client.isExtended(), detected);
-if (!mismatches.empty()) {
-	auto verified = client.clone(); // apply detected flags, push DescribeFlagMismatch(...) warnings
-	asset_request.client_version = verified.get(); // lives only inside PrepareVersionLoad
-}
+// A clone with the detected flags and one warning per flag, or nullptr when nothing differs.
+const std::unique_ptr<ClientVersion> verified = CloneWithDetectedSpriteFlags(client, warnings);
+AssetLoadRequest asset_request;
+// Same scope as the load: the clone outlives every use of the request.
+asset_request.client_version = verified ? verified.get() : &client;
 ```
 
 ## 4. Invariants & Pitfalls
