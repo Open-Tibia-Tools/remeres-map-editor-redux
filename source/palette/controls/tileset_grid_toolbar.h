@@ -77,8 +77,8 @@ public:
 		Part_Search = 1u << 4,
 		Part_Indicators = 1u << 5,
 		Part_Spacing = 1u << 6,
-		// Category presets (#1150); composes with the search box.
-		Part_Presets = 1u << 7,
+		// Category presets (#1150); composes with the search box. Bit 7 is Part_DecayMarkers (#1164).
+		Part_Presets = 1u << 8,
 		Part_Standard = Part_Sort | Part_Labels | Part_Size | Part_Indicators | Part_Spacing | Part_Search,
 	};
 

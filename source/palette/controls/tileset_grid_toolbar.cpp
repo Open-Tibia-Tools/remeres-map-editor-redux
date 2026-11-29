@@ -66,7 +66,9 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 		m_toolbar->AddTool(TOOL_GRID_SPACING, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor), "Grid spacing");
 	}
 	if (parts & Part_Presets) {
-		m_toolbar->AddTool(TOOL_PRESETS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_SHAPES, iconColor), "Show: All items", wxITEM_CHECK);
+		m_toolbar->AddTool(
+			TOOL_PRESETS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_SHAPES, iconColor), "Show: All items", wxITEM_CHECK
+		);
 	}
 	if (parts & Part_FilterAll) {
 		m_toolbar->AddTool(TOOL_FILTER_ALL, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_FILTER, iconColor), "Filter all tilesets and palettes", wxITEM_CHECK);
@@ -292,7 +294,8 @@ void TilesetGridToolbar::OnPresetsButtonClick(int toolId) {
 	const auto categories = PaletteFilters::AllCategories();
 	for (size_t index = 0; index < categories.size(); ++index) {
 		const std::string_view label = PaletteFilters::Label(categories[index]);
-		wxMenuItem* item = menu.AppendCheckItem(MENU_PRESET_FIRST + static_cast<int>(index), wxString::FromUTF8(label.data(), label.size()));
+		const int id = MENU_PRESET_FIRST + static_cast<int>(index);
+		wxMenuItem* item = menu.AppendCheckItem(id, wxString::FromUTF8(label.data(), label.size()));
 		item->Check(categories[index] == m_preset);
 		if (index == 0) {
 			menu.AppendSeparator();
