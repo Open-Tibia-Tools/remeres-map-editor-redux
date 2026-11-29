@@ -477,8 +477,16 @@ void DrawOperations::draw(Editor& editor, const PositionVector& tilestodraw, boo
 			}
 		}
 	} else {
-
+		CreatureBrush* creature_brush = brush->as<CreatureBrush>();
 		for (const auto& drawPos : tilestodraw) {
+			if (creature_brush) {
+				// A smear only touches tiles it changes (#1172), like a single click.
+				const Tile* existing = editor.map.getTile(drawPos);
+				const auto placement = dodraw ? creature_brush->checkPlacement(&editor.map, drawPos) : CreaturePlacement::Result::Allowed;
+				if (!CreaturePlacement::SmearTouchesTile(dodraw, placement, existing && existing->creature)) {
+					continue;
+				}
+			}
 			auto* location = editor.map.createTileL(drawPos);
 			auto* tile = location->get();
 			if (tile) {

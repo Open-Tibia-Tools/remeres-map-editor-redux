@@ -78,3 +78,45 @@ TEST_CASE("every rejection has a status text and Allowed has none", "[creature_p
 		REQUIRE_FALSE(std::string_view(Describe(result)).empty());
 	}
 }
+
+TEST_CASE("a creature smear touches only tiles it changes", "[creature_placement]") {
+	// Drawing: only where the creature may be placed (#1172: no empty tiles, no no-op undo).
+	REQUIRE(CreaturePlacement::SmearTouchesTile(true, Result::Allowed, false));
+	REQUIRE(CreaturePlacement::SmearTouchesTile(true, Result::Allowed, true));
+	for (const Result rejected : { Result::NoTile, Result::TileBlocking, Result::NoSpawn, Result::MonsterInProtectionZone }) {
+		REQUIRE_FALSE(CreaturePlacement::SmearTouchesTile(true, rejected, false));
+	}
+	// Erasing: only tiles that hold a creature.
+	REQUIRE(CreaturePlacement::SmearTouchesTile(false, Result::Allowed, true));
+	REQUIRE_FALSE(CreaturePlacement::SmearTouchesTile(false, Result::Allowed, false));
+}
+
+TEST_CASE("a pasted or moved creature follows the brush's rules", "[creature_placement]") {
+	using CreaturePlacement::Arrival;
+	using CreaturePlacement::ForArrival;
+	Input inside = PlainTile();
+	inside.inside_spawn = true;
+	REQUIRE(ForArrival(inside) == Arrival::Keep);
+	// Outside every spawn: a spawn of its own when "Place spawn with creature" is on, else left out.
+	Input outside = PlainTile();
+	REQUIRE(ForArrival(outside) == Arrival::KeepWithNewSpawn);
+	outside.auto_create_spawn = false;
+	REQUIRE(ForArrival(outside) == Arrival::Drop);
+	// Blocking tiles and monsters in a protection zone are left out even inside a spawn.
+	Input blocking = inside;
+	blocking.tile_blocking = true;
+	REQUIRE(ForArrival(blocking) == Arrival::Drop);
+	Input pz = inside;
+	pz.protection_zone = true;
+	REQUIRE(ForArrival(pz) == Arrival::Drop);
+	pz.is_npc = true;
+	REQUIRE(ForArrival(pz) == Arrival::Keep);
+}
+
+TEST_CASE("a spawn reaches tiles within its radius on its floor", "[creature_placement]") {
+	using CreaturePlacement::WithinSpawn;
+	REQUIRE(WithinSpawn(0, 0, 0, 0));
+	REQUIRE(WithinSpawn(3, -3, 0, 3));
+	REQUIRE_FALSE(WithinSpawn(4, 0, 0, 3));
+	REQUIRE_FALSE(WithinSpawn(0, 0, 1, 3));
+}

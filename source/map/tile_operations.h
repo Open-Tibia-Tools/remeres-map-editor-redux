@@ -5,7 +5,9 @@
 #ifndef RME_TILE_OPERATIONS_H
 #define RME_TILE_OPERATIONS_H
 
+#include "brushes/creature/creature_placement.h"
 #include "game/item.h"
+#include "map/position.h"
 #include <memory>
 #include <vector>
 
@@ -31,6 +33,19 @@ namespace TileOperations {
 	std::unique_ptr<Tile> deepCopy(const Tile* tile, BaseMap& map);
 	void merge(Tile* dest, Tile* src, const BaseMap* target_map = nullptr);
 	Item* transformItem(Item* old_item, uint16_t new_id, Tile* parent = nullptr);
+
+	// A spawn arriving in the same paste or move: its centre after the operation and its radius.
+	struct ArrivingSpawn {
+		Position center;
+		int radius = 0;
+	};
+
+	// A creature a paste or a move brings onto `tile` (not yet on the map) follows the creature
+	// brush's rules (#1173): kept where the brush could place it, given a radius-1 spawn when it lies
+	// outside every spawn and "Place spawn with creature" is on, otherwise removed. Spawns already on
+	// the map count through the tile's location; `arriving` adds those coming with the operation.
+	// Returns the rejection when the creature was removed, Allowed otherwise.
+	CreaturePlacement::Result placeArrivingCreature(Tile* tile, const std::vector<ArrivingSpawn>& arriving);
 
 	void select(Tile* tile);
 	void deselect(Tile* tile);

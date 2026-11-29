@@ -16,6 +16,7 @@
 #include "app/settings.h"
 
 #include <algorithm>
+#include <format>
 #include <limits>
 #include <sstream>
 
@@ -175,6 +176,16 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 
 	std::unique_ptr<BatchAction> batchAction = editor.actionQueue->createBatch(ACTION_PASTE_TILES);
 	std::unique_ptr<Action> action = editor.actionQueue->createAction(batchAction.get());
+	// Pasted spawns reach pasted creatures too (they are not on the map yet).
+	std::vector<TileOperations::ArrivingSpawn> arriving_spawns;
+	for (TileLocation& location : *buffer.tiles) {
+		if (const Tile* buffer_tile = location.get(); buffer_tile && buffer_tile->spawn) {
+			const Position center = buffer_tile->getPosition() - buffer.copyPos + toPosition;
+			arriving_spawns.push_back({ center, std::max(buffer_tile->spawn->getSize(), buffer_tile->spawn->getNpcSize()) });
+		}
+	}
+	int creatures_left_out = 0;
+	CreaturePlacement::Result left_out_reason = CreaturePlacement::Result::Allowed;
 	for (TileLocation& location : *buffer.tiles) {
 		Tile* buffer_tile = location.get();
 		Position pos = buffer_tile->getPosition() - buffer.copyPos + toPosition;
@@ -205,6 +216,15 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 			new_dest_tile_ptr = std::move(copy_tile);
 		}
 
+		// A pasted creature follows the creature brush's placement rules (#1173).
+		if (buffer_tile->creature) {
+			const CreaturePlacement::Result rejected = TileOperations::placeArrivingCreature(new_dest_tile_ptr.get(), arriving_spawns);
+			if (rejected != CreaturePlacement::Result::Allowed) {
+				++creatures_left_out;
+				left_out_reason = rejected;
+			}
+		}
+
 		// Add all surrounding tiles to the map, so they get borders
 		editor.map.createTile(pos.x - 1, pos.y - 1, pos.z);
 		editor.map.createTile(pos.x, pos.y - 1, pos.z);
@@ -218,6 +238,12 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 		action->addChange(std::make_unique<Change>(std::move(new_dest_tile_ptr)));
 	}
 	batchAction->addAndCommitAction(std::move(action));
+	if (creatures_left_out > 0) {
+		g_gui.SetStatusText(wxstr(std::format(
+			"{} pasted creature{} left out: {}", creatures_left_out, creatures_left_out == 1 ? "" : "s",
+			CreaturePlacement::Describe(left_out_reason)
+		)));
+	}
 
 	if (g_settings.getInteger(Config::USE_AUTOMAGIC) && g_settings.getInteger(Config::BORDERIZE_PASTE)) {
 		action = editor.actionQueue->createAction(batchAction.get());

@@ -47,6 +47,34 @@ namespace CreaturePlacement {
 		return Result::Allowed;
 	}
 
+	// Whether one tile of a creature brush drag (smear) is touched at all. Drawing skips tiles where the
+	// creature cannot be placed; erasing skips tiles without a creature. A skipped tile gets no change,
+	// so nothing is allocated on void and no empty undo entry is recorded.
+	constexpr bool SmearTouchesTile(bool drawing, Result placement, bool tile_has_creature) {
+		return drawing ? placement == Result::Allowed : tile_has_creature;
+	}
+
+	// What a paste or a move does with a creature it brings onto a tile: the brush's rules apply, so
+	// an allowed creature outside every spawn gets its own spawn ("Place spawn with creature" is on),
+	// and a rejected one is left out.
+	enum class Arrival {
+		Keep,
+		KeepWithNewSpawn,
+		Drop,
+	};
+
+	constexpr Arrival ForArrival(const Input& input) {
+		if (Check(input) != Result::Allowed) {
+			return Arrival::Drop;
+		}
+		return input.inside_spawn ? Arrival::Keep : Arrival::KeepWithNewSpawn;
+	}
+
+	// Whether a spawn of `radius` reaches a tile at the offset (dx, dy, dz) from its centre.
+	constexpr bool WithinSpawn(int dx, int dy, int dz, int radius) {
+		return dz == 0 && dx >= -radius && dx <= radius && dy >= -radius && dy <= radius;
+	}
+
 	// Status bar text for a rejected placement; empty for Allowed.
 	constexpr const char* Describe(Result result) {
 		switch (result) {

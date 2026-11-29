@@ -18,6 +18,7 @@
 #include "brushes/table/table_brush.h"
 #include "brushes/carpet/carpet_brush.h"
 #include "item_definitions/core/item_definition_store.h"
+#include "app/settings.h"
 #include <algorithm>
 #include <functional>
 #include <ranges>
@@ -92,6 +93,37 @@ namespace TileOperations {
 		if (Editor* editor = g_gui.GetCurrentEditor()) {
 			editor->selection.markChanged();
 		}
+	}
+
+	CreaturePlacement::Result placeArrivingCreature(Tile* tile, const std::vector<ArrivingSpawn>& arriving) {
+		if (!tile || !tile->creature) {
+			return CreaturePlacement::Result::Allowed;
+		}
+		const Position position = tile->getPosition();
+		const bool covered_by_arriving = std::ranges::any_of(arriving, [&position](const ArrivingSpawn& spawn) {
+			return CreaturePlacement::WithinSpawn(
+				position.x - spawn.center.x, position.y - spawn.center.y, position.z - spawn.center.z, spawn.radius
+			);
+		});
+		CreaturePlacement::Input input;
+		input.has_creature_type = true;
+		input.has_tile = true;
+		input.tile_blocking = tile->isBlocking();
+		input.inside_spawn = tile->spawn || covered_by_arriving || (tile->getLocation() && tile->getLocation()->getSpawnCount() != 0);
+		input.auto_create_spawn = g_settings.getBoolean(Config::AUTO_CREATE_SPAWN);
+		input.protection_zone = tile->isPZ();
+		input.is_npc = tile->creature->isNpc();
+		switch (CreaturePlacement::ForArrival(input)) {
+			case CreaturePlacement::Arrival::Keep:
+				return CreaturePlacement::Result::Allowed;
+			case CreaturePlacement::Arrival::KeepWithNewSpawn:
+				tile->spawn = std::make_unique<Spawn>(1); // as the creature brush does
+				return CreaturePlacement::Result::Allowed;
+			case CreaturePlacement::Arrival::Drop:
+				break;
+		}
+		tile->creature.reset();
+		return CreaturePlacement::Check(input);
 	}
 
 	void borderize(Tile* tile, BaseMap* map) {

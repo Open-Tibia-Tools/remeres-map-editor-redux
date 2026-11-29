@@ -20,6 +20,8 @@
 #include "ui/gui.h"
 
 #include "brushes/doodad/doodad_brush.h"
+#include "game/spawn.h"
+#include <format>
 
 
 namespace {
@@ -293,6 +295,17 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		batchAction->addAndCommitAction(std::move(action));
 	}
 
+	// Moved spawns reach moved creatures too (they are not back on the map yet).
+	std::vector<TileOperations::ArrivingSpawn> arriving_spawns;
+	for (const Tile* tile : tmp_storage) {
+		if (tile->spawn) {
+			const Position center = tile->getPosition() - offset;
+			arriving_spawns.push_back({ center, std::max(tile->spawn->getSize(), tile->spawn->getNpcSize()) });
+		}
+	}
+	int creatures_left_out = 0;
+	CreaturePlacement::Result left_out_reason = CreaturePlacement::Result::Allowed;
+
 	// New action for adding the destination tiles
 	action = editor.actionQueue->createAction(batchAction.get());
 	for (Tile* tile : tmp_storage) {
@@ -309,6 +322,7 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		TileLocation* location = editor.map.createTileL(new_pos);
 		Tile* old_dest_tile = location->get();
 		std::unique_ptr<Tile> new_dest_tile;
+		const bool brings_creature = tile->creature != nullptr;
 
 		if (g_settings.getInteger(Config::MERGE_MOVE) || !tile->ground) {
 			// Move items
@@ -327,11 +341,26 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 			new_dest_tile.reset(tile);
 		}
 
+		// A moved creature follows the creature brush's placement rules (#1173).
+		if (brings_creature) {
+			const CreaturePlacement::Result rejected = TileOperations::placeArrivingCreature(new_dest_tile.get(), arriving_spawns);
+			if (rejected != CreaturePlacement::Result::Allowed) {
+				++creatures_left_out;
+				left_out_reason = rejected;
+			}
+		}
+
 		action->addChange(std::make_unique<Change>(std::move(new_dest_tile)));
 	}
 
 	// Commit changes to the map
 	batchAction->addAndCommitAction(std::move(action));
+	if (creatures_left_out > 0) {
+		g_gui.SetStatusText(wxstr(std::format(
+			"{} moved creature{} left out: {}", creatures_left_out, creatures_left_out == 1 ? "" : "s",
+			CreaturePlacement::Describe(left_out_reason)
+		)));
+	}
 
 	// Create borders
 	if (g_settings.getInteger(Config::USE_AUTOMAGIC) && g_settings.getInteger(Config::BORDERIZE_DRAG) && editor.selection.size() < size_t(g_settings.getInteger(Config::BORDERIZE_DRAG_THRESHOLD))) {
