@@ -25,8 +25,9 @@
 // Loader: decay chains span items, so they are resolved after every row is known.
 const std::vector<ItemDecayState> states = ResolveItemDecayStates(decay_nodes);
 
-// Paint path: one lookup per item of a visible brush.
-const ItemDecayState decay = BrushDecayState(*brush);
+// Paint path (VirtualBrushGrid): one lookup per item of a visible brush; `related` is a buffer
+// reused across cells and frames, so painting does not allocate.
+const ItemDecayState decay = BrushDecayState(*brush, related);
 if (decay != ItemDecayState::Permanent) {
 	rme::ui::grid::DrawDecayBadge(vg, iconRect, decay);
 }
@@ -35,8 +36,8 @@ if (decay != ItemDecayState::Permanent) {
 ## 4. Invariants & Pitfalls
 
 - Only `decayTo`, `decaytime` and `decay` make an item decay. A `duration` alone does not: without a target the server has nothing to decay into.
-- A `decayTo` value that is not a whole unsigned number counts as no target (`Invalid`), it is never read as 0 (`Vanishes`).
-- The chain walk keeps a visited set per item, so loops of any length end; an item that leads into a loop is a loop too.
+- A `decayTo` value that is not a whole unsigned number counts as no target (`Invalid`), it is never read as 0 (`Vanishes`). An empty value is ignored like a missing attribute, so `decayTo=""` alone leaves the item `Permanent`.
+- Every item on a chain shares the chain's outcome, so each item is resolved once (a walk stops at the first resolved item); loops of any length end, and an item that leads into a loop is a loop too.
 - Grounds and walls use only their own items: `getRelatedItems` also returns their border and door items, which belong to other brushes and would flag a ground for its border's decay.
 - The setting is shared: toolbars follow it through `wxEVT_UPDATE_UI`, and `VirtualBrushGrid::RefreshAllGrids` repaints every live grid after a toggle. Grids read the setting once per paint.
 - The state is looked up while painting, never cached per brush, so reloaded item definitions or brushes can never show a stale marker.

@@ -62,7 +62,8 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 		m_toolbar->AddTool(TOOL_BRUSH_INDICATORS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_PAINTBRUSH, iconColor), "Brush indicator", wxITEM_CHECK);
 	}
 	if (parts & Part_DecayMarkers) {
-		m_toolbar->AddTool(TOOL_DECAY_MARKERS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_HOURGLASS, iconColor), "Decay markers", wxITEM_CHECK);
+		const wxBitmapBundle hourglass = IMAGE_MANAGER.GetBitmapBundle(ICON_HOURGLASS, iconColor);
+		m_toolbar->AddTool(TOOL_DECAY_MARKERS, wxEmptyString, hourglass, "Decay markers", wxITEM_CHECK);
 	}
 	if (parts & Part_Spacing) {
 		m_toolbar->AddTool(TOOL_GRID_SPACING, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor), "Grid spacing");
@@ -292,7 +293,8 @@ void TilesetGridToolbar::OnToolClick(wxCommandEvent& event) {
 }
 
 void TilesetGridToolbar::OnDecayMarkersClick() {
-	const bool enabled = m_toolbar ? m_toolbar->GetToolToggled(TOOL_DECAY_MARKERS) : !g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
+	const bool enabled = m_toolbar ? m_toolbar->GetToolToggled(TOOL_DECAY_MARKERS)
+								   : !g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
 	g_settings.setInteger(Config::PALETTE_INDICATOR_DECAY, enabled ? 1 : 0);
 	g_settings.save();
 	VirtualBrushGrid::RefreshAllGrids();

@@ -2,8 +2,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <optional>
+#include <vector>
 
 namespace {
 
@@ -104,4 +106,18 @@ TEST_CASE("a brush shows the decay state most worth flagging", "[item_decay]") {
 	CHECK(WorstItemDecayState(ItemDecayState::Vanishes, ItemDecayState::Loop) == ItemDecayState::Loop);
 	CHECK(WorstItemDecayState(ItemDecayState::Invalid, ItemDecayState::Loop) == ItemDecayState::Invalid);
 	CHECK(ItemDecayStateLabel(ItemDecayState::Vanishes) == "vanishes");
+}
+
+TEST_CASE("a long chain is resolved once per item and keeps every outcome", "[item_decay]") {
+	// 1 -> 2 -> ... -> 10000 -> 0: every item vanishes; a later root joins the chain halfway.
+	constexpr ServerItemId Length = 10000;
+	std::vector<ItemDecayNode> nodes;
+	nodes.reserve(Length + 1);
+	for (ServerItemId id = 1; id <= Length; ++id) {
+		nodes.push_back(DecaysTo(id, id == Length ? 0 : id + 1));
+	}
+	nodes.push_back(DecaysTo(20000, Length / 2));
+	const auto states = ResolveItemDecayStates(nodes);
+	REQUIRE(states.size() == nodes.size());
+	CHECK(std::ranges::all_of(states, [](ItemDecayState state) { return state == ItemDecayState::Vanishes; }));
 }

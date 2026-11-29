@@ -6,7 +6,6 @@
 
 #include <charconv>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace {
 
@@ -54,39 +53,55 @@ std::vector<ItemDecayState> ResolveItemDecayStates(std::span<const ItemDecayNode
 		index_by_id.emplace(nodes[index].id, index);
 	}
 
+	// Every item on one chain shares the chain's outcome, so each item is resolved once: a walk
+	// stops at the first item already resolved and copies its result back along the path.
+	enum class Mark : uint8_t { Unvisited, OnPath, Done };
 	std::vector<ItemDecayState> states(nodes.size(), ItemDecayState::Permanent);
-	std::unordered_set<ServerItemId> visited;
+	std::vector<Mark> marks(nodes.size(), Mark::Unvisited);
+	std::vector<size_t> path;
 	for (size_t root = 0; root < nodes.size(); ++root) {
-		if (!nodes[root].info.configured) {
+		if (!nodes[root].info.configured || marks[root] == Mark::Done) {
 			continue;
 		}
 
-		visited.clear();
-		const ItemDecayNode* current = &nodes[root];
+		path.clear();
+		size_t current = root;
+		ItemDecayState outcome = ItemDecayState::Invalid;
 		while (true) {
-			if (!visited.insert(current->id).second) {
-				states[root] = ItemDecayState::Loop;
+			const ItemDecayNode& node = nodes[current];
+			if (!node.info.configured) {
+				// The chain reached an item that stays: everything before it turns into something lasting.
+				outcome = ItemDecayState::Transforms;
 				break;
 			}
-			if (!current->info.configured) {
-				// The chain reached an item that stays: the root turns into something lasting.
-				states[root] = ItemDecayState::Transforms;
+			if (marks[current] == Mark::Done) {
+				outcome = states[current];
 				break;
 			}
-			if (!current->info.target_known) {
-				states[root] = ItemDecayState::Invalid;
+			if (marks[current] == Mark::OnPath) {
+				outcome = ItemDecayState::Loop;
 				break;
 			}
-			if (current->info.target_id == 0) {
-				states[root] = ItemDecayState::Vanishes;
+			marks[current] = Mark::OnPath;
+			path.push_back(current);
+			if (!node.info.target_known) {
+				outcome = ItemDecayState::Invalid;
 				break;
 			}
-			const auto target = index_by_id.find(current->info.target_id);
+			if (node.info.target_id == 0) {
+				outcome = ItemDecayState::Vanishes;
+				break;
+			}
+			const auto target = index_by_id.find(node.info.target_id);
 			if (target == index_by_id.end()) {
-				states[root] = ItemDecayState::Invalid;
+				outcome = ItemDecayState::Invalid;
 				break;
 			}
-			current = &nodes[target->second];
+			current = target->second;
+		}
+		for (const size_t index : path) {
+			states[index] = outcome;
+			marks[index] = Mark::Done;
 		}
 	}
 	return states;
