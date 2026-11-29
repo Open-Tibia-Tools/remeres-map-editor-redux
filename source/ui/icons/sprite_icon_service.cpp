@@ -9,6 +9,7 @@
 #include "rendering/core/template_image.h"
 #include "ui/icons/editor_icon.h"
 #include "ui/icons/sprite_icon_bounds.h"
+#include "util/sprite_fit.h"
 #include <wx/dcmemory.h>
 #include <algorithm>
 #include <ranges>
@@ -24,6 +25,9 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, bool r
     if (image_size <= 0) {
         return {};
     }
+    // A 2x1 or 1x2 item sits in the middle of its square icon, not at the top left.
+    const int centre_x = rme::ui::CenteredOffset(layout_metrics.total_width, image_size);
+    const int centre_y = rme::ui::CenteredOffset(layout_metrics.total_height, image_size);
     wxImage image(image_size, image_size);
     image.Create(image_size, image_size);
     image.InitAlpha();
@@ -65,7 +69,7 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, bool r
                     for (int row = h + 1; row < layout_metrics.num_rows; ++row) {
                         y_offset += layout_metrics.row_heights[row];
                     }
-                    image.Paste(img, x_offset, y_offset);
+                    image.Paste(img, centre_x + x_offset, centre_y + y_offset);
                 }
             }
         }
@@ -130,6 +134,8 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, const 
     if (image_size <= 0) {
         return {};
     }
+    const int centre_x = rme::ui::CenteredOffset(image_width, image_size);
+    const int centre_y = rme::ui::CenteredOffset(image_height, image_size);
     wxImage image(image_size, image_size);
     image.Create(image_size, image_size);
     image.InitAlpha();
@@ -204,7 +210,7 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, const 
                         mount_y -= mountSpr->getDrawOffset().second;
                         mount_x -= min_x;
                         mount_y -= min_y;
-                        image.Paste(img, mount_x, mount_y);
+                        image.Paste(img, centre_x + mount_x, centre_y + mount_y);
                     }
                 }
             }
@@ -266,7 +272,7 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, const 
                         for (int row = h + 1; row < pattern_metrics.num_rows; ++row) {
                             y_offset += pattern_metrics.row_heights[row];
                         }
-                        image.Paste(img, x_offset - min_x, y_offset - min_y);
+                        image.Paste(img, centre_x + x_offset - min_x, centre_y + y_offset - min_y);
                     }
                 }
             }

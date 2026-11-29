@@ -25,6 +25,7 @@
 
 #include <glad/glad.h>
 #include <nanovg.h>
+#include "util/grid_cell_renderer.h"
 
 IMPLEMENT_DYNAMIC_CLASS(DCButton, NanoVGCanvas)
 
@@ -161,11 +162,7 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			imgSize = 64; // Not supported in original?
 		}
 
-		NVGpaint imgPaint = nvgImagePattern(vg, 2, 2, imgSize, imgSize, 0, tex, 1.0f);
-		nvgBeginPath(vg);
-		nvgRect(vg, 2, 2, imgSize, imgSize);
-		nvgFillPaint(vg, imgPaint);
-		nvgFill(vg);
+		rme::ui::grid::DrawSpriteFitted(vg, 2, 2, imgSize, imgSize, tex);
 	}
 }
 

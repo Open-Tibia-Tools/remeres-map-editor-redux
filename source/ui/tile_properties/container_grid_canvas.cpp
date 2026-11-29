@@ -13,6 +13,7 @@
 #include "ui/gui.h"
 #include "ui/theme.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "util/grid_cell_renderer.h"
 
 ContainerGridCanvas::ContainerGridCanvas(wxWindow* parent, bool large) :
 	NanoVGCanvas(parent, wxID_ANY, 0),
@@ -330,11 +331,7 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					}
 				}
 				if (tex > 0) {
-					NVGpaint imgPaint = nvgImagePattern(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size, 0, tex, 1.0f);
-					nvgBeginPath(vg);
-					nvgRect(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size);
-					nvgFillPaint(vg, imgPaint);
-					nvgFill(vg);
+					rme::ui::grid::DrawSpriteFitted(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size, tex);
 				}
 			}
 

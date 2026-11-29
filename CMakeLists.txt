@@ -388,3 +388,6 @@ rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cp
 
 # --- Unit tests for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
 rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
+
+# --- Unit tests for fitting composed sprites into UI slots (#1174) ---
+rme_add_catch2_test(test_sprite_fit tests/test_sprite_fit.cpp)

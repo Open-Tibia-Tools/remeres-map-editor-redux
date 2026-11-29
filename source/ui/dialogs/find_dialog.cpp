@@ -11,6 +11,7 @@
 #include <glad/glad.h>
 #include <nanovg.h>
 #include <algorithm>
+#include "util/grid_cell_renderer.h"
 
 static bool caseInsensitiveContains(std::string_view haystack, std::string_view needle_lower) {
 	auto it = std::search(
@@ -408,11 +409,7 @@ void FindDialogListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t n)
 				int tex = GetOrCreateSpriteTexture(vg, spr);
 				if (tex > 0) {
 					int icon_size = rect.height;
-					NVGpaint imgPaint = nvgImagePattern(vg, rect.x, rect.y, icon_size, icon_size, 0, tex, 1.0f);
-					nvgBeginPath(vg);
-					nvgRect(vg, rect.x, rect.y, icon_size, icon_size);
-					nvgFillPaint(vg, imgPaint);
-					nvgFill(vg);
+					rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
 				}
 			}
 		}

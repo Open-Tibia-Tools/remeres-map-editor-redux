@@ -28,6 +28,7 @@
 #include <wx/wx.h>
 #include "item_definitions/core/item_definition_store.h"
 #include "util/nvg_utils.h"
+#include "util/grid_cell_renderer.h"
 #include <algorithm>
 
 namespace {
@@ -732,24 +733,8 @@ void TooltipDrawer::drawSunkenSlot(NVGcontext* vg, float sx, float sy, float siz
 	} else if (tooltip.category == TooltipCategory::ZONE) {
 		rme::rendering::DrawNanoVGCustomIndicatorBadge(vg, sx, sy, size, tooltip.zoneRgb, "zone");
 	} else if (tooltip.itemId > 0) {
-		int img = getSpriteImage(vg, tooltip.itemId, tooltip.subtype);
-		if (img > 0) {
-			int imgW = 0;
-			int imgH = 0;
-			nvgImageSize(vg, img, &imgW, &imgH);
-			if (imgW > 0 && imgH > 0) {
-				const float scale = std::min(size / static_cast<float>(imgW), size / static_cast<float>(imgH));
-				const float drawW = static_cast<float>(imgW) * scale;
-				const float drawH = static_cast<float>(imgH) * scale;
-				const float drawX = sx + (size - drawW) * 0.5f;
-				const float drawY = sy + (size - drawH) * 0.5f;
-
-				nvgBeginPath(vg);
-				nvgRect(vg, drawX, drawY, drawW, drawH);
-				nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawW, drawH, 0.0f, img, 1.0f));
-				nvgFill(vg);
-			}
-		}
+		const int img = getSpriteImage(vg, tooltip.itemId, tooltip.subtype);
+		rme::ui::grid::DrawSpriteFitted(vg, sx, sy, size, size, img);
 	}
 }
 
@@ -930,24 +915,8 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 			nvgText(vg, itemX + 16.0f, itemY + 16.0f, summaryBuf, nullptr);
 		} else if (idx < layout.numContainerItems) {
 			const auto& item = tooltip.containerItems[idx];
-			int img = getSpriteImage(vg, item.id, item.subtype);
-			if (img > 0) {
-				int imgW = 0;
-				int imgH = 0;
-				nvgImageSize(vg, img, &imgW, &imgH);
-				if (imgW > 0 && imgH > 0) {
-					const float scale = std::min(32.0f / static_cast<float>(imgW), 32.0f / static_cast<float>(imgH));
-					const float drawW = static_cast<float>(imgW) * scale;
-					const float drawH = static_cast<float>(imgH) * scale;
-					const float drawX = itemX + (32.0f - drawW) * 0.5f;
-					const float drawY = itemY + (32.0f - drawH) * 0.5f;
-
-					nvgBeginPath(vg);
-					nvgRect(vg, drawX, drawY, drawW, drawH);
-					nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawW, drawH, 0.0f, img, 1.0f));
-					nvgFill(vg);
-				}
-			}
+			const int img = getSpriteImage(vg, item.id, item.subtype);
+			rme::ui::grid::DrawSpriteFitted(vg, itemX, itemY, 32.0f, 32.0f, img);
 
 			if (item.count > 1) {
 				char countBuf[16];

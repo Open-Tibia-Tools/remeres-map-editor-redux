@@ -47,27 +47,7 @@ wxString ItemLabel(uint16_t itemId) {
 }
 
 void DrawTextureInRect(NVGcontext* vg, const wxRect& rect, int texture) {
-	if (texture <= 0) {
-		return;
-	}
-
-	int textureWidth = 0;
-	int textureHeight = 0;
-	nvgImageSize(vg, texture, &textureWidth, &textureHeight);
-	if (textureWidth <= 0 || textureHeight <= 0) {
-		return;
-	}
-
-	const float scale = std::min(static_cast<float>(rect.width) / textureWidth, static_cast<float>(rect.height) / textureHeight);
-	const float drawWidth = textureWidth * scale;
-	const float drawHeight = textureHeight * scale;
-	const float drawX = rect.x + (rect.width - drawWidth) / 2.0f;
-	const float drawY = rect.y + (rect.height - drawHeight) / 2.0f;
-
-	nvgBeginPath(vg);
-	nvgRect(vg, drawX, drawY, drawWidth, drawHeight);
-	nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawWidth, drawHeight, 0.0f, texture, 1.0f));
-	nvgFill(vg);
+	rme::ui::grid::DrawSpriteFitted(vg, static_cast<float>(rect.x), static_cast<float>(rect.y), static_cast<float>(rect.width), static_cast<float>(rect.height), texture);
 }
 
 } // namespace

@@ -15,6 +15,7 @@
 #include <iterator>
 #include <format>
 #include <string>
+#include "util/grid_cell_renderer.h"
 
 namespace {
 	const int OUTFIT_TILE_WIDTH = 100;
@@ -213,11 +214,7 @@ void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			int ix = rect.x + (rect.width - 64) / 2;
 			int iy = rect.y + 8;
 
-			NVGpaint imgPaint = nvgImagePattern(vg, ix, iy, 64, 64, 0, imgId, 1.0f);
-			nvgBeginPath(vg);
-			nvgRect(vg, ix, iy, 64, 64);
-			nvgFillPaint(vg, imgPaint);
-			nvgFill(vg);
+			rme::ui::grid::DrawSpriteFitted(vg, ix, iy, 64, 64, imgId);
 		}
 
 		// Text

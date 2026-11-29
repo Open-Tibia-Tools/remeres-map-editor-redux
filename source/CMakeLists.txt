@@ -485,6 +485,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/util/phase_profiler.h
     ${CMAKE_CURRENT_LIST_DIR}/util/virtual_item_grid.h
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/sprite_fit.h
 )
 
 
