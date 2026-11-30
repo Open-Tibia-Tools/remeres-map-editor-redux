@@ -88,6 +88,21 @@ namespace BrushCreator {
 	// Short description for the UI ("North", "Corner north-west", "Diagonal north-west").
 	[[nodiscard]] std::string_view EdgeLabel(Edge edge) noexcept;
 
+	// Where an edge's piece lies around a ground tile once the border is painted, so the editor can lay
+	// the edges out as the border will look. A tile whose north neighbour is the ground takes the "n"
+	// piece, so "n" lies south of the ground, "w" east of it, "cnw" south-east, and so on. Sides and outer
+	// corners form a 3x3 block around the ground (row and column 0..2, the ground at 1/1); the inner
+	// (diagonal) corners form a 2x2 block, each on the side of the hole its ground sides face.
+	struct EdgeCell {
+		bool inner = false;
+		int row = 0;
+		int column = 0;
+	};
+	[[nodiscard]] EdgeCell PreviewCell(Edge edge) noexcept;
+	// The name a cell shows, as in BME: the cell above the ground is "n" (it shows the "s" piece, which
+	// lies there), the top-left one "cnw" (it shows "cse"), and so on. Inner corners keep their key.
+	[[nodiscard]] std::string_view PreviewLabel(Edge edge) noexcept;
+
 	struct BorderDraft {
 		std::array<std::optional<uint16_t>, EdgeCount> edges {}; // nullopt: the edge has no item
 
@@ -102,6 +117,29 @@ namespace BrushCreator {
 
 	// Fills the edges with the first 12 ids of `group` in edge order; a shorter group fills what it can.
 	[[nodiscard]] BorderDraft SuggestBorder(std::span<const uint16_t> group);
+
+	// The opaque pixels of a border piece's sprite, row by row.
+	struct PieceMask {
+		int width = 0;
+		int height = 0;
+		std::vector<bool> opaque; // width * height
+	};
+
+	// The edge a border piece is drawn for, read from where its pixels sit: a strip along one side of the
+	// tile is that side ("n" along the top), an L along two sides an inner corner ("dnw" along top and
+	// left), a small patch in one corner an outer corner ("cnw" top-left). Empty when the shape says
+	// neither (a full tile, an empty sprite, pixels spread out).
+	[[nodiscard]] std::optional<Edge> ClassifyBorderPiece(const PieceMask& mask);
+
+	struct BorderSuggestion {
+		BorderDraft draft;
+		std::vector<uint16_t> unsure; // items placed in a free edge because their shape did not say which
+	};
+
+	// Like SuggestBorder, but each piece goes to the edge its shape shows; pieces without a clear shape
+	// (or a second piece for an edge already taken) fill the free edges in edge order and are listed as
+	// unsure. `masks` matches `group`; nullopt when the sprite could not be read.
+	[[nodiscard]] BorderSuggestion SuggestBorderByShape(std::span<const uint16_t> group, std::span<const std::optional<PieceMask>> masks);
 
 	struct GroundVariant {
 		uint16_t id = 0;

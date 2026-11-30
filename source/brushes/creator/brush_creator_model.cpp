@@ -312,6 +312,60 @@ namespace BrushCreator {
 		return kEdgeInfo[static_cast<size_t>(edge)].label;
 	}
 
+	EdgeCell PreviewCell(Edge edge) noexcept {
+		// Follows GroundBrush's border table: the edge names the neighbour that holds the ground.
+		switch (edge) {
+			case Edge::N:
+				return { .row = 2, .column = 1 };
+			case Edge::E:
+				return { .row = 1, .column = 0 };
+			case Edge::S:
+				return { .row = 0, .column = 1 };
+			case Edge::W:
+				return { .row = 1, .column = 2 };
+			case Edge::CNW:
+				return { .row = 2, .column = 2 };
+			case Edge::CNE:
+				return { .row = 2, .column = 0 };
+			case Edge::CSW:
+				return { .row = 0, .column = 2 };
+			case Edge::CSE:
+				return { .row = 0, .column = 0 };
+			case Edge::DNW:
+				return { .inner = true, .row = 0, .column = 0 };
+			case Edge::DNE:
+				return { .inner = true, .row = 0, .column = 1 };
+			case Edge::DSW:
+				return { .inner = true, .row = 1, .column = 0 };
+			case Edge::DSE:
+				return { .inner = true, .row = 1, .column = 1 };
+		}
+		return {};
+	}
+
+	std::string_view PreviewLabel(Edge edge) noexcept {
+		switch (edge) {
+			case Edge::N:
+				return EdgeKey(Edge::S);
+			case Edge::S:
+				return EdgeKey(Edge::N);
+			case Edge::E:
+				return EdgeKey(Edge::W);
+			case Edge::W:
+				return EdgeKey(Edge::E);
+			case Edge::CNW:
+				return EdgeKey(Edge::CSE);
+			case Edge::CSE:
+				return EdgeKey(Edge::CNW);
+			case Edge::CNE:
+				return EdgeKey(Edge::CSW);
+			case Edge::CSW:
+				return EdgeKey(Edge::CNE);
+			default:
+				return EdgeKey(edge); // inner corners
+		}
+	}
+
 	bool BorderDraft::empty() const noexcept {
 		return std::ranges::none_of(edges, [](const std::optional<uint16_t>& id) { return id.has_value(); });
 	}
@@ -322,6 +376,110 @@ namespace BrushCreator {
 			draft.edges[index] = group[index];
 		}
 		return draft;
+	}
+
+	namespace {
+
+		// A side counts as covered when most of its length has pixels near it.
+		constexpr double kCoveredSide = 0.6;
+
+		bool At(const PieceMask& mask, int x, int y) {
+			return mask.opaque[static_cast<size_t>(y) * static_cast<size_t>(mask.width) + static_cast<size_t>(x)];
+		}
+
+		// Share of the positions along a side that have an opaque pixel within `band` of it.
+		double SideCoverage(const PieceMask& mask, int band, bool horizontal, bool far_side) {
+			const int length = horizontal ? mask.width : mask.height;
+			const int depth = horizontal ? mask.height : mask.width;
+			int covered = 0;
+			for (int along = 0; along < length; ++along) {
+				for (int in = 0; in < band; ++in) {
+					const int across = far_side ? depth - 1 - in : in;
+					const bool hit = horizontal ? At(mask, along, across) : At(mask, across, along);
+					if (hit) {
+						++covered;
+						break;
+					}
+				}
+			}
+			return length > 0 ? static_cast<double>(covered) / length : 0.0;
+		}
+
+		int CornerCount(const PieceMask& mask, int band, bool right, bool bottom) {
+			int count = 0;
+			for (int dy = 0; dy < band; ++dy) {
+				for (int dx = 0; dx < band; ++dx) {
+					const int x = right ? mask.width - 1 - dx : dx;
+					const int y = bottom ? mask.height - 1 - dy : dy;
+					count += At(mask, x, y) ? 1 : 0;
+				}
+			}
+			return count;
+		}
+
+	} // namespace
+
+	std::optional<Edge> ClassifyBorderPiece(const PieceMask& mask) {
+		if (mask.width <= 0 || mask.height <= 0 || mask.opaque.size() != static_cast<size_t>(mask.width) * static_cast<size_t>(mask.height)) {
+			return std::nullopt;
+		}
+		const int band = std::max(1, std::min(mask.width, mask.height) / 4);
+		const bool top = SideCoverage(mask, band, true, false) >= kCoveredSide;
+		const bool bottom = SideCoverage(mask, band, true, true) >= kCoveredSide;
+		const bool left = SideCoverage(mask, band, false, false) >= kCoveredSide;
+		const bool right = SideCoverage(mask, band, false, true) >= kCoveredSide;
+		const int sides = int(top) + int(bottom) + int(left) + int(right);
+
+		if (sides == 1) {
+			return top ? Edge::N : bottom ? Edge::S : left ? Edge::W : Edge::E;
+		}
+		if (sides == 2 && top != bottom && left != right) {
+			return top ? (left ? Edge::DNW : Edge::DNE) : (left ? Edge::DSW : Edge::DSE);
+		}
+		if (sides != 0) {
+			return std::nullopt; // opposite sides or more: not a border piece shape
+		}
+
+		// No covered side: a patch in one corner, and only there.
+		const std::array<int, 4> corners {
+			CornerCount(mask, band, false, false),
+			CornerCount(mask, band, true, false),
+			CornerCount(mask, band, false, true),
+			CornerCount(mask, band, true, true),
+		};
+		const size_t best = static_cast<size_t>(std::ranges::max_element(corners) - corners.begin());
+		if (corners[best] == 0) {
+			return std::nullopt;
+		}
+		for (size_t index = 0; index < corners.size(); ++index) {
+			if (index != best && corners[index] * 2 > corners[best]) {
+				return std::nullopt; // two corners about as full: unclear
+			}
+		}
+		static constexpr std::array<Edge, 4> kCornerEdges { Edge::CNW, Edge::CNE, Edge::CSW, Edge::CSE };
+		return kCornerEdges[best];
+	}
+
+	BorderSuggestion SuggestBorderByShape(std::span<const uint16_t> group, std::span<const std::optional<PieceMask>> masks) {
+		BorderSuggestion suggestion;
+		std::vector<uint16_t> leftover;
+		for (size_t index = 0; index < group.size(); ++index) {
+			const std::optional<Edge> edge = index < masks.size() && masks[index] ? ClassifyBorderPiece(*masks[index]) : std::nullopt;
+			if (edge && !suggestion.draft.at(*edge)) {
+				suggestion.draft.set(*edge, group[index]);
+			} else {
+				leftover.push_back(group[index]);
+			}
+		}
+		size_t next = 0;
+		for (const Edge edge : AllEdges()) {
+			if (next < leftover.size() && !suggestion.draft.at(edge)) {
+				suggestion.draft.set(edge, leftover[next]);
+				suggestion.unsure.push_back(leftover[next]);
+				++next;
+			}
+		}
+		return suggestion;
 	}
 
 	int ChanceForNewItem(bool first_item) noexcept {

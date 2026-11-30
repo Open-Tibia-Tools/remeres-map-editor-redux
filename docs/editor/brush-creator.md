@@ -46,3 +46,4 @@ const auto result = BrushCreatorService::Export(input); // ok, border_id, writte
 - Walls: every used alignment needs a chance above 0; "corner" is the north-west diagonal. No doors.
 - Doodads: single items only (no composites or alternates); thickness a/b with 1 <= a <= b <= 100.
 - Reloading frees sprites: detach the edge buttons first and bind them again, also when it fails.
+- "Group as border" places pieces by their sprite (`ClassifyBorderPiece`); unreadable ones are listed to check.

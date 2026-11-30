@@ -11,6 +11,7 @@
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
+#include <wx/gbsizer.h>
 #include <wx/sizer.h>
 #include <wx/statbox.h>
 #include <wx/stattext.h>
@@ -21,7 +22,6 @@
 
 namespace {
 
-	constexpr int kEdgeColumns = 4; // rows: sides, outer corners, inner corners
 	constexpr int kNoSprite = 0; // DCButton::SetSprite: 0 shows no sprite
 
 	int SpriteOf(std::optional<uint16_t> id) {
@@ -50,28 +50,46 @@ BorderEditorPanel::BorderEditorPanel(wxWindow* parent, std::function<void()> on_
 	});
 	box->Add(export_border, wxSizerFlags().Border(wxALL, gap));
 
-	auto* grid = new wxFlexGridSizer(kEdgeColumns, Theme::Grid(2), Theme::Grid(2));
+	// The edges sit where their pieces lie around the ground, so the panel shows the border as it will be
+	// painted: sides and outer corners around the ground, the inner corners in a block of their own.
+	auto* outer = new wxGridBagSizer(Theme::Grid(2), Theme::Grid(2));
+	auto* inner = new wxGridBagSizer(Theme::Grid(2), Theme::Grid(2));
+	ground_preview = new ItemButton(host, RENDER_SIZE_32x32, kNoSprite);
+	ground_preview->SetToolTip("The ground brush's first item: the border is drawn around it.");
+	auto* ground_cell = new wxBoxSizer(wxVERTICAL);
+	ground_cell->Add(ground_preview, wxSizerFlags().CenterHorizontal());
+	ground_cell->Add(new wxStaticText(host, wxID_ANY, "ground"), wxSizerFlags().CenterHorizontal());
+	outer->Add(ground_cell, wxGBPosition(1, 1), wxDefaultSpan, wxALIGN_CENTER_HORIZONTAL);
 	for (const BrushCreator::Edge edge : BrushCreator::AllEdges()) {
 		const size_t index = static_cast<size_t>(edge);
 		auto* cell = new wxBoxSizer(wxVERTICAL);
 		auto* button = new ItemToggleButton(host, RENDER_SIZE_32x32, kNoSprite);
-		button->SetToolTip(wxstr(std::format("{} ({})", BrushCreator::EdgeLabel(edge), BrushCreator::EdgeKey(edge))));
+		button->SetToolTip(wxstr(std::format("Cell \"{}\": shows and saves border edge \"{}\" ({})", BrushCreator::PreviewLabel(edge), BrushCreator::EdgeKey(edge), BrushCreator::EdgeLabel(edge))));
 		button->Bind(wxEVT_TOGGLEBUTTON, [this, index](wxCommandEvent&) { SelectEdge(index); });
 		edge_buttons[index] = button;
 		cell->Add(button, wxSizerFlags().CenterHorizontal());
-		cell->Add(new wxStaticText(host, wxID_ANY, wxstr(BrushCreator::EdgeKey(edge))), wxSizerFlags().CenterHorizontal());
+		cell->Add(new wxStaticText(host, wxID_ANY, wxstr(BrushCreator::PreviewLabel(edge))), wxSizerFlags().CenterHorizontal());
 		edge_ids[index] = new wxStaticText(host, wxID_ANY, "-");
 		cell->Add(edge_ids[index], wxSizerFlags().CenterHorizontal());
-		grid->Add(cell);
+		const BrushCreator::EdgeCell place = BrushCreator::PreviewCell(edge);
+		(place.inner ? inner : outer)->Add(cell, wxGBPosition(place.row, place.column), wxDefaultSpan, wxALIGN_CENTER_HORIZONTAL);
 	}
-	box->Add(grid, wxSizerFlags().Border(wxALL, Theme::Grid(2)));
+	auto* blocks = new wxBoxSizer(wxHORIZONTAL);
+	blocks->Add(outer);
+	blocks->AddSpacer(Theme::Grid(4));
+	blocks->Add(inner, wxSizerFlags().Top());
+	box->Add(blocks, wxSizerFlags().Border(wxALL, Theme::Grid(2)));
+
+	unsure_label = new wxStaticText(host, wxID_ANY, wxEmptyString);
+	unsure_label->SetForegroundColour(Theme::Get(Theme::Role::Warning));
+	box->Add(unsure_label, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
 
 	auto* clear = new wxButton(host, wxID_ANY, "Clear edge");
 	clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SetEdge(selected_edge, std::nullopt); });
 	box->Add(clear, wxSizerFlags().Border(wxALL, gap));
 
 	auto* note = new wxStaticText(host, wxID_ANY,
-		"Select an edge, then click a candidate. n/e/s/w are the sides, c* the outer corners, d* the inner (diagonal) corners.");
+		"Select a cell, then click a candidate. The cells are named as in BME and show the piece that lies there around the ground: cell n shows the \"s\" piece, cell cnw the \"cse\" piece, and so on (the tooltip names the saved edge). Right: the inner corners.");
 	note->Wrap(Theme::Grid(75));
 	box->Add(note, wxSizerFlags().Expand().Border(wxALL, gap));
 
@@ -84,7 +102,13 @@ void BorderEditorPanel::AssignToSelectedEdge(uint16_t id) {
 	SelectEdge((selected_edge + 1) % BrushCreator::EdgeCount);
 }
 
-void BorderEditorPanel::SetDraft(const BrushCreator::BorderDraft& new_draft) {
+void BorderEditorPanel::SetDraft(const BrushCreator::BorderDraft& new_draft, std::span<const uint16_t> unsure) {
+	std::string unsure_text;
+	for (const uint16_t id : unsure) {
+		unsure_text += (unsure_text.empty() ? "" : ", ") + std::format("{}", id);
+	}
+	unsure_label->SetLabel(unsure_text.empty() ? wxString() : wxstr("Check these, their edge was guessed: " + unsure_text));
+	unsure_label->Wrap(Theme::Grid(75));
 	for (size_t index = 0; index < BrushCreator::EdgeCount; ++index) {
 		SetEdge(index, new_draft.edges[index]);
 	}
@@ -95,13 +119,20 @@ bool BorderEditorPanel::ExportEnabled() const {
 	return export_border->GetValue();
 }
 
+void BorderEditorPanel::SetGroundPreview(std::optional<uint16_t> id) {
+	ground_id = id;
+	ground_preview->SetSprite(SpriteOf(id));
+}
+
 void BorderEditorPanel::DetachSprites() {
+	ground_preview->SetSprite(kNoSprite);
 	for (ItemToggleButton* button : edge_buttons) {
 		button->SetSprite(kNoSprite);
 	}
 }
 
 void BorderEditorPanel::RebindSprites() {
+	ground_preview->SetSprite(SpriteOf(ground_id));
 	for (size_t index = 0; index < BrushCreator::EdgeCount; ++index) {
 		edge_buttons[index]->SetSprite(SpriteOf(draft.edges[index]));
 	}
