@@ -25,9 +25,10 @@
 // Loader: decay chains span items, so they are resolved after every row is known.
 const std::vector<ItemDecayState> states = ResolveItemDecayStates(decay_nodes);
 
-// Paint path (VirtualBrushGrid): one lookup per item of a visible brush; `related` is a buffer
-// reused across cells and frames, so painting does not allocate.
-const ItemDecayState decay = BrushDecayState(*brush, related);
+// Paint path, VirtualBrushGrid::DrawBrushItem (BrushDecayState is file-local there). The grid
+// keeps one buffer member, `std::vector<uint16_t> m_decayRelatedItems;`, reused across cells and
+// frames, so painting does not allocate.
+const ItemDecayState decay = BrushDecayState(*brush, m_decayRelatedItems);
 if (decay != ItemDecayState::Permanent) {
 	rme::ui::grid::DrawDecayBadge(vg, iconRect, decay);
 }
