@@ -278,3 +278,15 @@ TEST_CASE("pieces go to the edge their shape shows, the rest fill free edges", "
 	CHECK(suggestion.draft.at(Edge::W) == 13);
 	CHECK(suggestion.unsure == std::vector<uint16_t> { 12, 13 });
 }
+
+TEST_CASE("every click on a candidate picks it, also on the selected one", "[brush_creator]") {
+	CHECK(DecideCandidateClick(std::nullopt, std::nullopt) == CandidateClick::None);
+	CHECK(DecideCandidateClick(std::nullopt, size_t { 2 }) == CandidateClick::None);
+	CHECK(DecideCandidateClick(size_t { 2 }, std::nullopt) == CandidateClick::Select);
+	CHECK(DecideCandidateClick(size_t { 3 }, size_t { 2 }) == CandidateClick::Select);
+	// A second click on the selected item picks it again (it can go into several edges).
+	CHECK(DecideCandidateClick(size_t { 2 }, size_t { 2 }) == CandidateClick::PickSelected);
+	// After a group change the grid has no selection, so the first click on index 0 selects (and picks)
+	// instead of being taken for a repeat of the old group's selection.
+	CHECK(DecideCandidateClick(size_t { 0 }, std::nullopt) == CandidateClick::Select);
+}

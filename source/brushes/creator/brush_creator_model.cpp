@@ -283,6 +283,13 @@ namespace BrushCreator {
 		return suggestion;
 	}
 
+	CandidateClick DecideCandidateClick(std::optional<size_t> hit, std::optional<size_t> selected) noexcept {
+		if (!hit) {
+			return CandidateClick::None;
+		}
+		return hit == selected ? CandidateClick::PickSelected : CandidateClick::Select;
+	}
+
 	int ChanceForNewItem(bool first_item) noexcept {
 		return first_item ? kMainChance : kVariantChance;
 	}

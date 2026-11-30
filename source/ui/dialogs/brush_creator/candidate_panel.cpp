@@ -64,10 +64,16 @@ public:
 protected:
 	void OnMouseDown(wxMouseEvent& event) override {
 		const int index = HitTest(event.GetX(), event.GetY());
-		if (index != -1 && index == GetSelection()) {
-			Pick(index); // SetSelection skips an unchanged index
-		} else if (index != -1) {
-			SetSelection(index); // picks through OnItemSelected
+		const auto as_slot = [](int value) { return value >= 0 ? std::optional<size_t>(static_cast<size_t>(value)) : std::nullopt; };
+		switch (BrushCreator::DecideCandidateClick(as_slot(index), as_slot(GetSelection()))) {
+			case BrushCreator::CandidateClick::PickSelected:
+				Pick(index); // SetSelection skips an unchanged index
+				break;
+			case BrushCreator::CandidateClick::Select:
+				SetSelection(index); // picks through OnItemSelected
+				break;
+			case BrushCreator::CandidateClick::None:
+				break;
 		}
 		event.Skip();
 	}
