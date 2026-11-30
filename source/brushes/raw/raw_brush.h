@@ -43,7 +43,7 @@ public:
 	std::string getName() const override;
 	ServerItemId getItemID() const;
 
-	void getRelatedItems(std::vector<uint16_t>& items) override;
+	void getRelatedItems(std::vector<uint16_t>& items) const override;
 
 protected:
 	ServerItemId item_id = 0;

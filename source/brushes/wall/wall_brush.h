@@ -44,7 +44,7 @@ public:
 	std::optional<BorderType> findAlignmentForItem(ServerItemId item_id) const;
 	std::optional<ServerItemId> findNextWallVariant(ServerItemId item_id) const;
 
-	void getRelatedItems(std::vector<uint16_t>& items) override;
+	void getRelatedItems(std::vector<uint16_t>& items) const override;
 
 	[[nodiscard]] uint16_t getPlacementItemId(const Tile* tile = nullptr) const;
 

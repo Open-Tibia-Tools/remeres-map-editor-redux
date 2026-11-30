@@ -22,7 +22,7 @@ bool DoodadBrush::load(pugi::xml_node node, std::vector<std::string>& warnings) 
 	return DoodadBrushLoader::load(node, items, settings, warnings, this);
 }
 
-void DoodadBrush::getRelatedItems(std::vector<uint16_t>& items_out) {
+void DoodadBrush::getRelatedItems(std::vector<uint16_t>& items_out) const {
 	for (const auto& alt : items.getAlternatives()) {
 		if (!alt) {
 			continue;

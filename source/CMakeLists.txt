@@ -111,6 +111,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.h
@@ -192,6 +193,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/palette/town/edit_town_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_window.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/virtual_brush_grid.h
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_decay_check.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_model.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_card.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/tileset_grid_toolbar.h
@@ -625,6 +627,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store_builder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definitions_loader.cpp
@@ -693,6 +696,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/palette/town/edit_town_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/virtual_brush_grid.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_decay_check.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_model.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_card.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/tileset_grid_toolbar.cpp

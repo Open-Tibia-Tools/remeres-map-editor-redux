@@ -391,3 +391,6 @@ rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cp
 
 # --- Unit test for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
 rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
+
+# --- Unit tests for item decay attribute parsing and chain state resolution ---
+rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)

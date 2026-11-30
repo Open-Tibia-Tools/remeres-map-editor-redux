@@ -40,7 +40,7 @@ public:
 	void undraw(BaseMap* map, Tile* tile) override;
 	static void doTables(BaseMap* map, Tile* tile);
 
-	void getRelatedItems(std::vector<uint16_t>& items) override;
+	void getRelatedItems(std::vector<uint16_t>& items) const override;
 
 	int getLookID() const override {
 		return look_id;

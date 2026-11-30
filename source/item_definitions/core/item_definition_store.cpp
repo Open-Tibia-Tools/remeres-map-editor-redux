@@ -11,7 +11,8 @@ ItemDefinitionView::ItemDefinitionView(const ItemDefinitionStore* store, Definit
 
 bool ItemDefinitionView::isValid() const {
 	return store_ != nullptr && index_ < store_->identity_.server_ids.size() && index_ < store_->visual_.client_ids.size() &&
-		index_ < store_->editor_.data.size() && index_ < store_->passive_metadata_.json_blobs.size();
+		index_ < store_->editor_.data.size() && index_ < store_->passive_metadata_.json_blobs.size() &&
+		index_ < store_->decay_.info.size() && index_ < store_->decay_.states.size();
 }
 
 std::string_view ItemDefinitionView::passiveMetadataJson() const {
@@ -67,6 +68,14 @@ const ItemEditorData& ItemDefinitionView::editorData() const {
 	return isValid() ? store_->editor_.data[index_] : empty;
 }
 
+ItemDecayInfo ItemDefinitionView::decayInfo() const {
+	return isValid() ? store_->decay_.info[index_] : ItemDecayInfo {};
+}
+
+ItemDecayState ItemDefinitionView::decayState() const {
+	return isValid() ? store_->decay_.states[index_] : ItemDecayState::Permanent;
+}
+
 bool ItemDefinitionView::isGroundTile() const { return group() == ITEM_GROUP_GROUND; }
 bool ItemDefinitionView::isSplash() const { return group() == ITEM_GROUP_SPLASH; }
 bool ItemDefinitionView::isFluidContainer() const { return group() == ITEM_GROUP_FLUID; }
@@ -94,6 +103,7 @@ void ItemDefinitionStore::clear() {
 	visual_ = {};
 	passive_metadata_ = {};
 	editor_ = {};
+	decay_ = {};
 	server_to_index_.clear();
 	client_to_servers_.clear();
 	empty_client_results_.clear();
@@ -130,6 +140,8 @@ void ItemDefinitionStore::reserve(size_t count) {
 	passive_metadata_.json_blobs.reserve(count);
 	visual_.client_ids.reserve(count);
 	editor_.data.reserve(count);
+	decay_.info.reserve(count);
+	decay_.states.reserve(count);
 	server_to_index_.reserve(count + 100);
 }
 
@@ -161,6 +173,8 @@ void ItemDefinitionStore::append(ResolvedItemDefinitionRow row) {
 	passive_metadata_.json_blobs.push_back(std::move(row.passive_metadata_json));
 	visual_.client_ids.push_back(row.client_id);
 	editor_.data.emplace_back();
+	decay_.info.push_back(row.decay_info);
+	decay_.states.push_back(row.decay_state);
 
 	if (row.server_id >= server_to_index_.size()) {
 		server_to_index_.resize(static_cast<size_t>(row.server_id) + 1, 0);

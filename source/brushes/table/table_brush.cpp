@@ -75,7 +75,7 @@ void TableBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	}
 }
 
-void TableBrush::getRelatedItems(std::vector<uint16_t>& items_out) {
+void TableBrush::getRelatedItems(std::vector<uint16_t>& items_out) const {
 	for (int i = 0; i < TableBrushItems::TABLE_ALIGNMENT_COUNT; ++i) {
 		if (items.hasItems(i)) {
 			const auto& node = items.getItems(i);

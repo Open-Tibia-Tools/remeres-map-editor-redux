@@ -104,7 +104,7 @@ void WallBrush::doWalls(BaseMap* map, Tile* tile) {
 	WallBorderCalculator::doWalls(map, tile);
 }
 
-void WallBrush::getRelatedItems(std::vector<uint16_t>& items_out) {
+void WallBrush::getRelatedItems(std::vector<uint16_t>& items_out) const {
 	for (int i = 0; i < WallBrushItems::WALL_ALIGNMENT_COUNT; ++i) {
 		const auto& node = items.getWallNode(i);
 		for (const auto& item : node.items) {

@@ -204,7 +204,7 @@ public:
 		usesCollection = true;
 	}
 
-	virtual void getRelatedItems(std::vector<uint16_t>& items) { }
+	virtual void getRelatedItems(std::vector<uint16_t>& items) const { }
 
 protected:
 	static uint32_t id_counter;

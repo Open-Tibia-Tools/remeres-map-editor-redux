@@ -57,6 +57,11 @@ struct ItemEditorTable {
 	std::vector<ItemEditorData> data;
 };
 
+struct ItemDecayTable {
+	std::vector<ItemDecayInfo> info;
+	std::vector<ItemDecayState> states;
+};
+
 class ItemDefinitionView {
 public:
 	ItemDefinitionView() = default;
@@ -78,6 +83,8 @@ public:
 	uint64_t flagMask() const;
 	int64_t attribute(ItemAttributeKey key) const;
 	const ItemEditorData& editorData() const;
+	ItemDecayInfo decayInfo() const;
+	ItemDecayState decayState() const;
 
 	bool isGroundTile() const;
 	bool isSplash() const;
@@ -161,6 +168,7 @@ private:
 	ItemPassiveMetadataTable passive_metadata_;
 	ItemVisualTable visual_;
 	ItemEditorTable editor_;
+	ItemDecayTable decay_;
 
 	std::vector<DefinitionId> server_to_index_;
 	std::unordered_map<ClientItemId, std::vector<ServerItemId>> client_to_servers_;

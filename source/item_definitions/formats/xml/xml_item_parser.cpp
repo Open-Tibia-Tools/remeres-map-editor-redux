@@ -1,4 +1,5 @@
 #include "item_definitions/formats/xml/xml_item_parser.h"
+#include "item_definitions/core/item_decay.h"
 
 #include "ext/pugixml.hpp"
 #include "io/xml_file_loader.h"
@@ -86,8 +87,10 @@ namespace {
 		else if (key == "usable" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::ForceUse);
 		else if ((key == "fulltile" || key == "fullground") && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::FullTile);
 		else if (key == "charges") { fragment.charges = attribute_node.attribute("value").as_uint(); fragment.flags |= flagMask(ItemFlag::ExtraChargeable); }
-		else if ((key == "decayto" || key == "decaytime" || key == "decay") && !value.empty()) fragment.flags |= flagMask(ItemFlag::Decays);
 		else if (key == "floorchange") parseFloorChange(fragment, value);
+		else if (ApplyItemDecayAttribute(key, value, fragment.decay) == ItemDecayAttribute::Applied) {
+			fragment.flags |= flagMask(ItemFlag::Decays);
+		}
 	}
 }
 
