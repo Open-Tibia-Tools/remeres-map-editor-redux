@@ -66,6 +66,14 @@ namespace BorderUpdate {
 		[[nodiscard]] constexpr bool mayClearOptionalBorder() const noexcept {
 			return !preservesOtherBrushes();
 		}
+
+		// Ground erased by a floor-below stroke: the classic update removes every border on the tile
+		// first; a scoped one keeps other brushes' borders, and its border pass rewrites only the
+		// active brush's. Without a border pass (automagic off) nothing would remove the erased
+		// ground's borders, so they are cleared as before.
+		[[nodiscard]] constexpr bool clearsAllBordersOfErasedGround(bool border_pass_follows) const noexcept {
+			return !border_pass_follows || !preservesOtherBrushes();
+		}
 	};
 
 	// Sorted set of the border item ids a ground brush owns.
@@ -218,6 +226,32 @@ namespace BorderUpdate {
 		generated.clear();
 	}
 
+	// Whether every condition can be matched by a different candidate: one candidate never
+	// satisfies two conditions. A bipartite matching found by backtracking; a specific case has a
+	// handful of conditions and a tile a handful of borders. Greedy assignment is not enough: a
+	// candidate taken by an earlier condition may be the only one a later condition accepts.
+	template <typename Conditions, typename Candidates, typename Satisfies>
+	[[nodiscard]] bool EachConditionHasDistinctMatch(const Conditions& conditions, const Candidates& candidates, Satisfies&& satisfies) {
+		std::vector<bool> used(std::size(candidates), false);
+		const auto assign = [&](const auto& self, std::size_t condition_index) -> bool {
+			if (condition_index == std::size(conditions)) {
+				return true;
+			}
+			for (std::size_t candidate = 0; candidate < std::size(candidates); ++candidate) {
+				if (used[candidate] || !satisfies(candidates[candidate], conditions[condition_index])) {
+					continue;
+				}
+				used[candidate] = true;
+				if (self(self, condition_index + 1)) {
+					return true;
+				}
+				used[candidate] = false;
+			}
+			return false;
+		};
+		return assign(assign, 0);
+	}
+
 	// Applies one specific case block (borders.xml <specific>) to `items`.
 	// Matching reads every brush border in the leading border-layer run, whoever
 	// owns it. The case is applied whole or not at all: when any matched item is
@@ -240,14 +274,18 @@ namespace BorderUpdate {
 		});
 		const auto borders = std::ranges::subrange(items.begin(), border_layer_end);
 
-		// Every condition needs its own border: two copies of one id do not satisfy two conditions.
-		for (const auto condition : block.items_to_match) {
-			const bool satisfied = std::ranges::any_of(borders, [&](const T& item) {
-				return Traits::isBorder(item) && satisfies(item, condition);
-			});
-			if (!satisfied) {
-				return;
+		// Every condition needs its own border: neither two copies of one id nor one border that
+		// matches both an id and the group condition ({4, 101} with border 101 in group 4) count twice.
+		std::vector<const T*> candidates;
+		for (const T& item : borders) {
+			if (Traits::isBorder(item)) {
+				candidates.push_back(&item);
 			}
+		}
+		if (!EachConditionHasDistinctMatch(block.items_to_match, candidates, [&](const T* item, const auto condition) {
+				return satisfies(*item, static_cast<uint32_t>(condition));
+			})) {
+			return;
 		}
 
 		// The case applies whole or not at all: any protected border it matches, by id or by group,

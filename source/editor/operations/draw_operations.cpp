@@ -714,7 +714,9 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			continue;
 		}
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
-		TileOperations::cleanBorders(new_tile.get());
+		if (border_options.clearsAllBordersOfErasedGround(g_settings.getInteger(Config::USE_AUTOMAGIC) != 0)) {
+			TileOperations::cleanBorders(new_tile.get());
+		}
 		new_tile->ground = nullptr;
 		action->addChange(std::make_unique<Change>(std::move(new_tile)));
 		erased_on_current_floor.push_back(pos);

@@ -154,6 +154,21 @@ TEST_CASE("default options select the classic border update", "[border_update]")
 	REQUIRE(top.mayClearOptionalBorder());
 }
 
+TEST_CASE("a floor-below erase clears every border only in the classic update", "[border_update]") {
+	// The erased tile's borders: the classic path removes them all before its border pass; a scoped
+	// update must keep other brushes' borders (its border pass only rewrites the active brush's).
+	const GroundBrush brush;
+	const GroundBrush* active = &brush;
+	const Options scoped { .scope = Scope::CurrentBrushOnly, .placement = Placement::Bottom, .active_brush = active };
+	CHECK(Options {}.clearsAllBordersOfErasedGround(true));
+	CHECK(Options { .scope = Scope::AllBrushes, .placement = Placement::Top, .active_brush = active }.clearsAllBordersOfErasedGround(true));
+	CHECK_FALSE(scoped.clearsAllBordersOfErasedGround(true));
+	// CurrentBrushOnly without a brush behaves like AllBrushes.
+	CHECK(Options { .scope = Scope::CurrentBrushOnly, .placement = Placement::Bottom, .active_brush = nullptr }.clearsAllBordersOfErasedGround(true));
+	// Automagic off: no border pass follows, so even a scoped stroke clears the erased tile's borders.
+	CHECK(scoped.clearsAllBordersOfErasedGround(false));
+}
+
 TEST_CASE("a scoped update never clears the shared optional border flag", "[border_update]") {
 	const GroundBrush active;
 	const Options scoped { .scope = Scope::CurrentBrushOnly, .active_brush = &active };
@@ -461,4 +476,41 @@ TEST_CASE("each specific-case condition needs its own border", "[border_update]"
 		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t id) { return id != 201; });
 		REQUIRE(ids(items) == std::vector<uint32_t> { 201, 101, 3000 });
 	}
+
+	SECTION("one border matching both an id and the group condition satisfies only one of them") {
+		auto items = tile(border(101), normal(3000));
+		items.front()->group = 4;
+		items.front()->alignment = 2;
+		const FakeSpecificCase block { .items_to_match = { 4, 101 }, .match_group = 4, .group_match_alignment = 2, .delete_all = true };
+		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t) { return true; });
+		REQUIRE(ids(items) == std::vector<uint32_t> { 101, 3000 });
+	}
+
+	SECTION("a second border lets the case apply, whichever condition each one takes") {
+		// 101 is in group 4 too: taking it for the group would leave nothing for the id condition, so
+		// the matching must give the group condition to 201 instead.
+		auto items = tile(border(101), border(201), normal(3000));
+		for (auto& item : items) {
+			if (item->brush_border) {
+				item->group = 4;
+				item->alignment = 2;
+			}
+		}
+		const FakeSpecificCase block { .items_to_match = { 4, 101 }, .match_group = 4, .group_match_alignment = 2, .delete_all = true };
+		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t) { return true; });
+		// delete_all erases the listed ids only (101); the group-matched 201 stays.
+		REQUIRE(ids(items) == std::vector<uint32_t> { 201, 3000 });
+	}
+}
+
+TEST_CASE("distinct matching backtracks instead of taking the first fit", "[border_update]") {
+	const std::vector<int> candidates { 1, 2 };
+	const auto accepts = [](int candidate, int condition) {
+		return condition == 0 || candidate == condition; // condition 0 accepts any candidate
+	};
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 1 }, candidates, accepts));
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 2 }, candidates, accepts));
+	CHECK_FALSE(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 1, 1 }, candidates, accepts));
+	CHECK_FALSE(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 0, 0 }, candidates, accepts));
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> {}, candidates, accepts));
 }
