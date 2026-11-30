@@ -30,10 +30,15 @@ namespace {
 		return grids;
 	}
 
+	// Whether BrushDecayState reads the brush's items through getRelatedItems (into the reused buffer).
+	bool DecayUsesRelatedItems(const Brush& brush) {
+		return !brush.is<RAWBrush>() && !brush.is<GroundBrush>() && !brush.is<WallBrush>();
+	}
+
 	// The decay state to flag on a brush cell: the worst one over the brush's own items. Grounds
 	// and walls also report their border and door items through getRelatedItems; those belong to
 	// other brushes, so only the ground tiles and wall pieces count for them. `related` is a
-	// buffer reused across cells and frames, so painting does not allocate.
+	// buffer reused across cells and frames, sized by RefreshBrushList, so painting does not allocate.
 	ItemDecayState BrushDecayState(Brush& brush, std::vector<uint16_t>& related) {
 		ItemDecayState state = ItemDecayState::Permanent;
 		const auto add = [&state](uint32_t item_id) {
@@ -54,7 +59,7 @@ namespace {
 					add(item.id);
 				}
 			}
-		} else {
+		} else if (DecayUsesRelatedItems(brush)) {
 			related.clear();
 			brush.getRelatedItems(related);
 			for (const uint16_t item_id : related) {
@@ -151,6 +156,19 @@ void VirtualBrushGrid::RefreshBrushList() {
 			}
 		}
 	}
+
+	// The decay lookup fills one buffer per painted cell; size it here for the largest brush of the
+	// new list (also after brushes were reloaded, which rebuilds the list), so painting never grows it.
+	std::size_t largest = 0;
+	for (Brush* brush : m_display_brushes) {
+		if (brush && DecayUsesRelatedItems(*brush)) {
+			m_decayRelatedItems.clear();
+			brush->getRelatedItems(m_decayRelatedItems);
+			largest = std::max(largest, m_decayRelatedItems.size());
+		}
+	}
+	m_decayRelatedItems.clear();
+	m_decayRelatedItems.reserve(largest);
 }
 
 void VirtualBrushGrid::ApplySort() {

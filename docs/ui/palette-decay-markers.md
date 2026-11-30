@@ -27,7 +27,8 @@ const std::vector<ItemDecayState> states = ResolveItemDecayStates(decay_nodes);
 
 // Paint path, VirtualBrushGrid::DrawBrushItem (BrushDecayState is file-local there). The grid
 // keeps one buffer member, `std::vector<uint16_t> m_decayRelatedItems;`, reused across cells and
-// frames, so painting does not allocate.
+// frames. RefreshBrushList (every list rebuild, also after a brush reload) reserves it for the
+// largest listed brush, so painting does not allocate.
 const ItemDecayState decay = BrushDecayState(*brush, m_decayRelatedItems);
 if (decay != ItemDecayState::Permanent) {
 	rme::ui::grid::DrawDecayBadge(vg, iconRect, decay);

@@ -84,7 +84,8 @@ protected:
 	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
 	// Read once per paint so a toggle applies to the whole frame.
 	bool m_paintDecayMarkers = false;
-	// Reused by the decay lookup of brushes that report their items through getRelatedItems.
+	// Reused by the decay lookup of brushes that report their items through getRelatedItems; sized
+	// for the largest listed brush in RefreshBrushList, so painting does not allocate.
 	std::vector<uint16_t> m_decayRelatedItems;
 
 	DisplayMode display_mode = DisplayMode::Grid;
