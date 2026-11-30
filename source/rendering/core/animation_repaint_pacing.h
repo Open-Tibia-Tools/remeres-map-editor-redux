@@ -17,6 +17,34 @@ namespace rme::rendering {
 		return static_cast<int>(std::clamp<int64_t>(next_change_at - now, 1, kMaxAnimationRepaintDelayMs));
 	}
 
+	// How an idle, animated map view keeps its picture current.
+	enum class AnimationRepaint {
+		None, // nothing on screen changes by itself
+		Paced, // repaint at the next visible frame change (one-shot timer)
+		Continuous, // repaint on every idle (the classic loop)
+	};
+
+	struct AnimationRepaintInputs {
+		bool pace_animation_repaints = true; // from the performance mode
+		bool has_visible_animation = false; // the last frame drew something that animates
+		bool has_incomplete_chunks = false; // visible chunks still wait for sprites
+		bool selection_dragging = false;
+		bool hover_preview_active = false; // a brush or paste preview follows the cursor
+		bool cursor_inside_canvas = false; // only read with hover_preview_active; callers may skip the query otherwise
+	};
+
+	// Chunks still waiting for sprites keep the continuous loop so their retry re-bakes promptly.
+	// So do the interactive previews (selection drag, brush or paste preview under the cursor):
+	// they draw sprites outside the chunks, whose frame changes the pacer does not track.
+	[[nodiscard]] constexpr AnimationRepaint DecideAnimationRepaint(const AnimationRepaintInputs& in) noexcept {
+		const bool previewing = in.selection_dragging || (in.hover_preview_active && in.cursor_inside_canvas);
+		const bool paced = in.pace_animation_repaints && !in.has_incomplete_chunks && !previewing;
+		if (paced) {
+			return in.has_visible_animation ? AnimationRepaint::Paced : AnimationRepaint::None;
+		}
+		return (in.has_visible_animation || in.has_incomplete_chunks) ? AnimationRepaint::Continuous : AnimationRepaint::None;
+	}
+
 	// Whether the repaint timer should be (re)started for the change at next_change_at.
 	// Idle fires after every batch of events (mouse moves included), and restarting a timer
 	// counts its delay from scratch, so a running timer is only moved to an earlier change

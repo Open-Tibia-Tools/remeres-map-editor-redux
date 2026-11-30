@@ -165,3 +165,45 @@ TEST_CASE("A running repaint timer only moves to an earlier frame change", "[ani
 	// A pan or edit brought an earlier change on screen: move the timer forward.
 	CHECK(ShouldRestartAnimationRepaintTimer(true, 10500, 10200));
 }
+
+TEST_CASE("Idle repaint decision: paced only while nothing needs the continuous loop", "[animation_repaint_pacing]") {
+	using rme::rendering::AnimationRepaint;
+	using rme::rendering::AnimationRepaintInputs;
+	using rme::rendering::DecideAnimationRepaint;
+
+	const AnimationRepaintInputs animated { .has_visible_animation = true };
+
+	SECTION("Balanced and Power saver pace a visible animation") {
+		CHECK(DecideAnimationRepaint(animated) == AnimationRepaint::Paced);
+	}
+	SECTION("A static view does not repaint by itself") {
+		CHECK(DecideAnimationRepaint({}) == AnimationRepaint::None);
+		CHECK(DecideAnimationRepaint({ .pace_animation_repaints = false }) == AnimationRepaint::None);
+	}
+	SECTION("Standard mode keeps the classic continuous loop") {
+		CHECK(DecideAnimationRepaint({ .pace_animation_repaints = false, .has_visible_animation = true }) == AnimationRepaint::Continuous);
+		CHECK(DecideAnimationRepaint({ .pace_animation_repaints = false, .has_incomplete_chunks = true }) == AnimationRepaint::Continuous);
+	}
+	SECTION("Chunks waiting for sprites repaint continuously, animated or not") {
+		CHECK(DecideAnimationRepaint({ .has_visible_animation = true, .has_incomplete_chunks = true }) == AnimationRepaint::Continuous);
+		CHECK(DecideAnimationRepaint({ .has_incomplete_chunks = true }) == AnimationRepaint::Continuous);
+	}
+	SECTION("A selection drag repaints continuously while something animates") {
+		AnimationRepaintInputs in = animated;
+		in.selection_dragging = true;
+		CHECK(DecideAnimationRepaint(in) == AnimationRepaint::Continuous);
+		in.has_visible_animation = false;
+		CHECK(DecideAnimationRepaint(in) == AnimationRepaint::None);
+	}
+	SECTION("A brush or paste preview counts only while the cursor is over the canvas") {
+		AnimationRepaintInputs in = animated;
+		in.hover_preview_active = true;
+		in.cursor_inside_canvas = true;
+		CHECK(DecideAnimationRepaint(in) == AnimationRepaint::Continuous);
+		in.cursor_inside_canvas = false;
+		CHECK(DecideAnimationRepaint(in) == AnimationRepaint::Paced);
+		in.hover_preview_active = false;
+		in.cursor_inside_canvas = true; // cursor over the canvas without a preview
+		CHECK(DecideAnimationRepaint(in) == AnimationRepaint::Paced);
+	}
+}

@@ -4,6 +4,7 @@
 - `rendering/core/sprite_animation.{h,cpp}` — `SpriteAnimation::getTimeToNextFrame()`: pure, per tile, milliseconds until `getFrame()` can change (0 = never again).
 - `rendering/core/chunk_cache_manager.{h,cpp}` — `noteNextAnimationChange()` takes the minimum over the visible, complete chunks' `animated_sprites`; `nextAnimationChangeAt()` returns it on the animation clock.
 - `rendering/core/animation_repaint_pacing.h` — `AnimationRepaintDelayMs()`: the timer delay (1 ms .. 1 s); `ShouldRestartAnimationRepaintTimer()`: when a running timer may be moved.
+- `rendering/core/animation_repaint_pacing.h` — `DecideAnimationRepaint()`: paced, continuous or no repaint for an idle view (pure; `MapCanvas::OnIdle` only gathers its inputs).
 - `rendering/ui/map_display.cpp` — `MapCanvas::OnIdle` / `ScheduleAnimationRepaint()`: a one-shot `wxTimer` instead of the `RequestMore` repaint loop.
 - `rendering/core/performance_mode.h` — `PerformanceMode` (Standard, Balanced, Power saver) → `PerformanceProfile` (repaint pacing, highest animated zoom) and `AnimatesAtZoom()`.
 - Setting `Config::PERFORMANCE_MODE` → `DrawingOptions::performance`, one choice in Preferences > Performance.
@@ -32,3 +33,9 @@ if (at && rme::rendering::ShouldRestartAnimationRepaintTimer(timer->IsRunning(),
 - `getTimeToNextFrame()` must mirror `getFrame()` branch by branch; `tests/test_sprite_animation_next_frame.cpp` checks it against a millisecond scan of `getFrame()`.
 - Only chunks that pass the animated-frame patch conditions (complete, `show_preview`, `AnimatesAtZoom`) count; Power saver freezes them below 25% (zoom > 4). A brush preview left on the canvas while the cursor is outside it only advances with the map's own paced repaints.
 - Creatures are baked at frame 0 on the map, so they never request a paced repaint.
+
+Manual check of the fallbacks (Balanced, an animated area such as water on screen, Task Manager open):
+1. Idle with the cursor outside the map: the editor stays at a few percent of one core.
+2. Pick a brush and hold the cursor over the map: the preview animates and CPU rises to the Standard level; move the cursor off the map and it drops again.
+3. Drag a selection that holds animated items: they animate while dragging; after the drop CPU drops again.
+4. Copy and paste an area: the paste preview behaves like the brush preview.

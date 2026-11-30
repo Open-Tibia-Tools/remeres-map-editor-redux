@@ -429,15 +429,17 @@ void MapCanvas::OnIdle(wxIdleEvent& event) {
 		auto* top = wxDynamicCast(wxGetTopLevelParent(this), wxTopLevelWindow);
 		const bool is_iconized = top && top->IsIconized();
 		if (!is_iconized && IsAnimationEnabled() && drawer) {
-			// Chunks still waiting for sprites keep the continuous loop so their retry re-bakes promptly.
-			// So do the interactive previews (brush, paste, drag): they draw sprites outside the chunks,
-			// whose frame changes the pacer does not track.
-			const bool previewing = (selection_controller && selection_controller->IsDragging())
-				|| (hover_preview_active_ && GetScreenRect().Contains(wxGetMousePosition()));
-			const bool paced = drawer->getOptions().performance.pace_animation_repaints && !drawer->HasIncompleteChunks() && !previewing;
-			if (paced && drawer->HasVisibleAnimation()) {
+			const rme::rendering::AnimationRepaint repaint = rme::rendering::DecideAnimationRepaint({
+				.pace_animation_repaints = drawer->getOptions().performance.pace_animation_repaints,
+				.has_visible_animation = drawer->HasVisibleAnimation(),
+				.has_incomplete_chunks = drawer->HasIncompleteChunks(),
+				.selection_dragging = selection_controller && selection_controller->IsDragging(),
+				.hover_preview_active = hover_preview_active_,
+				.cursor_inside_canvas = hover_preview_active_ && GetScreenRect().Contains(wxGetMousePosition()),
+			});
+			if (repaint == rme::rendering::AnimationRepaint::Paced) {
 				ScheduleAnimationRepaint();
-			} else if (!paced && (drawer->HasVisibleAnimation() || drawer->HasIncompleteChunks())) {
+			} else if (repaint == rme::rendering::AnimationRepaint::Continuous) {
 				QueueNativeRefresh(true);
 				event.RequestMore(true);
 			}
