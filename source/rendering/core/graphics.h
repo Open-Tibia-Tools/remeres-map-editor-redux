@@ -95,6 +95,11 @@ public:
 
 	bool hasTransparency() const;
 	bool isUnloaded() const;
+	// Goes up each time the graphics are cleared, so caches keyed by sprites
+	// or client ids know their entries are stale.
+	[[nodiscard]] uint64_t getGeneration() const noexcept {
+		return generation_;
+	}
 
 	const std::string& getSpriteFile() const {
 		return spritefile;
@@ -120,6 +125,7 @@ public:
 
 private:
 	std::atomic<bool> unloaded;
+	uint64_t generation_ = 0;
 	std::string spritefile;
 	std::shared_ptr<SpriteArchive> sprite_archive_;
 

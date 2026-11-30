@@ -5,7 +5,6 @@
 #include "ui/theme.h"
 #include "util/image_manager.h"
 #include "util/nvg_utils.h"
-#include "util/ui_tile_animation.h"
 
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -105,10 +104,7 @@ int OutfitSelectionGrid::GetOrCreateOutfitImage(NVGcontext* vg, int lookType, co
 		return 0;
 	}
 
-	// One entry per look, colours, addons and mount.
-	const uint64_t cache_key = rme::ui::animation::OutfitCacheKey({ lookType, outfit.lookHead, outfit.lookBody, outfit.lookLegs, outfit.lookFeet, outfit.lookAddon, outfit.lookMount, outfit.lookMountHead, outfit.lookMountBody, outfit.lookMountLegs, outfit.lookMountFeet });
-
-	return GetOrCreateOutfitTexture(cache_key, *spr, outfit);
+	return GetOrCreateOutfitTexture(*spr, outfit);
 }
 
 void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {

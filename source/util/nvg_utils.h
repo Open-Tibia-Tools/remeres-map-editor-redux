@@ -5,11 +5,14 @@
 #include "game/item.h"
 #include "game/subtype_pattern.h"
 #include "ui/gui.h"
+#include "ui/icons/ui_sprite_factory.h"
+#include "util/rgba_blend.h"
 #include <nanovg.h>
 #include <vector>
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <span>
 
 namespace NvgUtils {
 
@@ -129,41 +132,18 @@ namespace NvgUtils {
 							part_y += metrics.row_heights[row];
 						}
 
-						for (int sy = 0; sy < dimensions.height; ++sy) {
-							for (int sx = 0; sx < dimensions.width; ++sx) {
-								int dy = part_y + sy;
-								int dx = part_x + sx;
-
-								if (dx < 0 || dx >= outW || dy < 0 || dy >= outH) {
-									continue;
-								}
-
-								int src_idx = (sy * dimensions.width + sx) * 4;
-								int dst_idx = (dy * outW + dx) * 4;
-
-								uint8_t sa = spriteData[src_idx + 3];
-								if (sa == 0) {
-									continue;
-								}
-
-								hasVisiblePixels = true;
-
-								if (sa == 255) {
-									composite[dst_idx + 0] = spriteData[src_idx + 0];
-									composite[dst_idx + 1] = spriteData[src_idx + 1];
-									composite[dst_idx + 2] = spriteData[src_idx + 2];
-									composite[dst_idx + 3] = 255;
-								} else {
-									float a = sa / 255.0f;
-									float inv_a = 1.0f - a;
-									composite[dst_idx + 0] = (uint8_t)(spriteData[src_idx + 0] * a + composite[dst_idx + 0] * inv_a);
-									composite[dst_idx + 1] = (uint8_t)(spriteData[src_idx + 1] * a + composite[dst_idx + 1] * inv_a);
-									composite[dst_idx + 2] = (uint8_t)(spriteData[src_idx + 2] * a + composite[dst_idx + 2] * inv_a);
-									composite[dst_idx + 3] = std::max(composite[dst_idx + 3], sa);
-								}
-							}
-						}
+						rme::ui::BlendImageOver(
+							std::span(composite.get(), bufferSize), outW, outH,
+							std::span<const uint8_t>(spriteData.get(), dimensions.pixelCount() * 4), dimensions.width, dimensions.height,
+							part_x, part_y
+						);
 					}
+				}
+			}
+			for (size_t alpha = 3; alpha < bufferSize; alpha += 4) {
+				if (composite[alpha] != 0) {
+					hasVisiblePixels = true;
+					break;
 				}
 			}
 			if (!hasVisiblePixels) {
@@ -182,20 +162,13 @@ namespace NvgUtils {
 	// Generates RGBA pixel data for a given item ID and optional subtype (fluid / charges / count).
 	// Returns a texture ID created in the given NanoVG context.
 	// Returns 0 if generation fails.
+	// The frame comes from rme::ui::UiSpriteFactory, shared with every UI view.
 	inline int CreateItemTexture(NVGcontext* vg, uint16_t id, std::optional<uint16_t> subtype = std::nullopt, int frame = 0) {
-		const auto it = g_item_definitions.get(id);
-		GameSprite* gs = it ? dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(it.clientId())) : nullptr;
-		if (!gs) {
+		const rme::ui::SpriteFrame& composite = rme::ui::UiSpriteFactory::Item(id, subtype, frame);
+		if (!composite || !composite.visible) {
 			return 0;
 		}
-
-		int w, h;
-		auto composite = CreateCompositeRGBA(*gs, w, h, it.hasFlag(ItemFlag::Stackable), subtype, it, frame);
-		if (!composite) {
-			return 0;
-		}
-
-		return nvgCreateImageRGBA(vg, w, h, 0, composite.get());
+		return nvgCreateImageRGBA(vg, composite.width, composite.height, 0, composite.rgba.get());
 	}
 
 } // namespace NvgUtils

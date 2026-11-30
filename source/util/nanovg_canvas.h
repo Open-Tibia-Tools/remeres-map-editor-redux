@@ -11,8 +11,11 @@
 
 #include <wx/timer.h>
 
+#include "game/creature.h"
 #include "rendering/core/graphics.h"
 #include "util/ui_tile_animation.h"
+#include "ui/icons/sprite_frame_cache.h"
+#include "util/nvg_image_handle.h"
 
 struct NVGcontext;
 
@@ -173,17 +176,16 @@ protected:
 	 * @return NanoVG image handle, or 0 on failure
 	 */
 	int GetOrCreateImage(uint64_t id, const uint8_t* data, int width, int height);
-	int CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt = std::nullopt, int frame = 0);
 	int CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uint64_t spriteId);
 
 	/**
-	 * @brief Gets or creates the texture of a creature outfit facing south.
-	 * @param key Cache key of this outfit (each animation frame gets its own entry)
+	 * @brief Gets or creates the texture of a creature outfit.
 	 *
+	 * The frame comes from rme::ui::UiSpriteFactory, shared with every view.
 	 * Inside a HoverAnimation scope for the hovered cell the body and the mount
 	 * show their current idle frames; elsewhere the still pose.
 	 */
-	int GetOrCreateOutfitTexture(uint64_t key, GameSprite& sprite, const Outfit& outfit);
+	int GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& outfit, Direction direction = SOUTH);
 
 	/**
 	 * @brief Deletes a cached image.
@@ -239,6 +241,11 @@ private:
 	void OnAnimationTimer(wxTimerEvent& evt);
 	void OnMouseEnter(wxMouseEvent& evt);
 
+	// After the content moved under a still pointer, the view gets a motion event
+	// at the pointer, so its hover state (highlight, tooltip, animation) follows.
+	void SyncHoverAfterScroll(int previous_scroll);
+	bool m_syncingHover = false;
+
 	// Animated UI tiles (Show > UI Tile Animation): every cell, only the cell under
 	// the pointer (HoverAnimation) or none. A paint that drew an animated frame asks
 	// for the next repaint at its next frame; a paint that drew none asks for none,
@@ -246,6 +253,9 @@ private:
 	[[nodiscard]] bool CellAnimates() const;
 	[[nodiscard]] int AnimationFrameFor(const GameSprite& sprite);
 	int GetOrCreateCreatureTexture(CreatureSprite& creature);
+	// A texture of a factory frame under this key; a frame that shows nothing
+	// is cached as missing. smooth: linear filtering instead of nearest.
+	int CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame, bool smooth);
 	[[nodiscard]] bool IsPointerOver() const;
 	void NoteAnimatedSprite(const GameSprite& sprite);
 	int m_animationDelayMs = 0;
@@ -261,9 +271,15 @@ private:
 
 	// Texture cache: ID -> NanoVG image handle and its place in the LRU list,
 	// so a hit moves to the front without walking the list.
+	// A cached failure ("missing") holds no image and reads as -1.
 	struct CachedImage {
-		int handle = 0;
+		NvgImageHandle image;
+		bool missing = false;
 		std::list<uint64_t>::iterator lru;
+
+		[[nodiscard]] int Value() const noexcept {
+			return missing ? -1 : image.Get();
+		}
 	};
 	std::unordered_map<uint64_t, CachedImage> m_imageCache;
 	mutable std::list<uint64_t> m_lruList;

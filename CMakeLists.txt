@@ -394,3 +394,9 @@ rme_add_catch2_test(test_sprite_fit tests/test_sprite_fit.cpp)
 
 # --- Unit tests for animated UI tiles: repaint timing and per-frame texture keys (#1174) ---
 rme_add_catch2_test(test_ui_tile_animation tests/test_ui_tile_animation.cpp)
+
+# --- Unit tests for the shared UI frame cache: LRU order and byte budget (#1174) ---
+rme_add_catch2_test(test_sprite_frame_cache tests/test_sprite_frame_cache.cpp source/ui/icons/sprite_frame_cache.cpp)
+
+# --- Unit tests for straight-alpha pixel blending in UI compositions (#1174) ---
+rme_add_catch2_test(test_rgba_blend tests/test_rgba_blend.cpp)

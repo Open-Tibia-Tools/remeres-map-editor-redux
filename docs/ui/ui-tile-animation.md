@@ -11,8 +11,7 @@ Show > UI Tile Animation picks the mode: **Always**, **On Hover** (default) or
 - `source/util/nanovg_canvas.h/.cpp`: `NanoVGCanvas::HoverAnimation`, the frame
   chosen in `GetOrCreateItemImage` / `GetOrCreateSpriteTexture` /
   `GetOrCreateOutfitTexture`, and the repaint timer.
-- `source/ui/icons/outfit_composite.h/.cpp`: one creature composition (body,
-  addons, mount, frame) for NanoVG views and wx icons.
+- Frames come from the shared UI sprite factory: see `ui-sprite-factory.md`.
 
 ## 2. When to Use It
 
@@ -20,8 +19,9 @@ Show > UI Tile Animation picks the mode: **Always**, **On Hover** (default) or
   cell's hover state, so On Hover animates only the cell under the pointer.
 - Do fetch item and creature textures through the `NanoVGCanvas` methods above;
   they pick the frame and ask for the next repaint.
-- Don't start your own timer for sprite animation, and don't build outfit
-  bitmaps by hand: use `rme::ui::ComposeOutfit`.
+- Don't start your own timer for sprite animation.
+- A scroll that moves content under a still pointer sends the view a motion
+  event at the pointer, so its hover index follows without extra code.
 
 ## 3. Minimal Usage
 

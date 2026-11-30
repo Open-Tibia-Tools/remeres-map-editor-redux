@@ -17,6 +17,7 @@
 #include "rendering/core/graphics.h"
 #include "ui/icons/sprite_icon_service.h"
 #include "ui/icons/outfit_composite.h"
+#include "ui/icons/ui_sprite_factory.h"
 #include "ui/icons/editor_icon.h"
 #include "ui/icons/editor_icon_registry.h"
 #include "ui/gui.h"
@@ -62,10 +63,12 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 
 NanoVGCanvas::~NanoVGCanvas() {
 	m_animationTimer.Stop();
-	if (m_glContext) {
-		if (MakeContextCurrent()) {
-			ClearImageCache();
-		}
+	if (m_glContext && MakeContextCurrent()) {
+		ClearImageCache();
+	}
+	// Without a current GL context the images cannot be deleted; forget them.
+	for (auto& [id, entry] : m_imageCache) {
+		entry.image.Release();
 	}
 	g_gl_context.UnregisterCanvas(this);
 }
@@ -228,6 +231,7 @@ void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
 }
 
 void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
+	const int previous_scroll = m_scrollPos;
 	int rotation = evt.GetWheelRotation();
 	m_scrollPos -= (rotation / 120) * m_scrollStep;
 
@@ -236,6 +240,21 @@ void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
 
 	UpdateScrollbar(m_contentHeight);
 	Refresh();
+	SyncHoverAfterScroll(previous_scroll);
+}
+
+void NanoVGCanvas::SyncHoverAfterScroll(int previous_scroll) {
+	if (m_scrollPos == previous_scroll || m_syncingHover || !IsPointerOver()) {
+		return;
+	}
+	m_syncingHover = true;
+	wxMouseEvent motion(wxEVT_MOTION);
+	motion.SetState(wxGetMouseState());
+	motion.SetPosition(ScreenToClient(wxGetMousePosition()));
+	motion.SetEventObject(this);
+	motion.SetId(GetId());
+	ProcessWindowEvent(motion);
+	m_syncingHover = false;
 }
 
 void NanoVGCanvas::OnEraseBackground(wxEraseEvent&) {
@@ -243,6 +262,7 @@ void NanoVGCanvas::OnEraseBackground(wxEraseEvent&) {
 }
 
 void NanoVGCanvas::OnScroll(wxScrollWinEvent& evt) {
+	const int previous_scroll = m_scrollPos;
 	int h = GetClientSize().y;
 	int maxScroll = std::max(0, m_contentHeight - h);
 
@@ -267,44 +287,32 @@ void NanoVGCanvas::OnScroll(wxScrollWinEvent& evt) {
 	m_scrollPos = std::clamp(m_scrollPos, 0, maxScroll);
 	UpdateScrollbar(m_contentHeight);
 	Refresh();
+	SyncHoverAfterScroll(previous_scroll);
 }
 
 void NanoVGCanvas::SetScrollPosition(int pos) {
+	const int previous_scroll = m_scrollPos;
 	int maxScroll = std::max(0, m_contentHeight - GetClientSize().y);
 	m_scrollPos = std::clamp(pos, 0, maxScroll);
 	UpdateScrollbar(m_contentHeight);
 	Refresh();
+	SyncHoverAfterScroll(previous_scroll);
 }
 
 int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
-	const auto slot = NvgUtils::GetCompositeSlot(itemId, subtype);
 	int frame = 0;
 	if (const auto definition = g_item_definitions.get(itemId)) {
 		if (const auto* gs = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(definition.clientId()))) {
 			frame = AnimationFrameFor(*gs);
 		}
 	}
-	// m_imageCache is shared with outfit (bit 63), icon and sprite pointer keys.
-	// Tag item keys so their 26-bit range cannot overlap those spaces.
-	constexpr uint64_t kItemImageKeyTag = 1ULL << 62;
-	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(kItemImageKeyTag | slot.CacheKey(itemId), frame);
-	int tex = GetCachedImage(imageKey);
-	if (tex != 0) {
-		return (tex > 0) ? tex : 0;
+	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(rme::ui::UiSpriteFactory::ItemKey(itemId, subtype), frame);
+	const int cached = GetCachedImage(imageKey);
+	if (cached != 0) {
+		return (cached > 0) ? cached : 0;
 	}
-
-	NVGcontext* vg = GetNVGContext();
-	if (!vg) {
-		return 0;
-	}
-
-	tex = NvgUtils::CreateItemTexture(vg, itemId, subtype, frame);
-	if (tex > 0) {
-		AddCachedImage(imageKey, tex);
-	} else {
-		AddCachedImage(imageKey, -1);
-	}
-	return (tex > 0) ? tex : 0;
+	// Item images keep their smooth filtering when scaled.
+	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::Item(itemId, subtype, frame), true);
 }
 
 int NanoVGCanvas::GetOrCreateStaticImage(const std::string& assetPath) {
@@ -331,7 +339,7 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 	const int frame = gs ? AnimationFrameFor(*gs) : 0;
 
 	// Use full pointer as unique ID for 64-bit systems; each animation frame has its own entry.
-	const uint64_t spriteId = rme::ui::animation::FrameCacheKey(reinterpret_cast<uint64_t>(sprite), frame);
+	const uint64_t spriteId = rme::ui::animation::FrameCacheKey(gs ? rme::ui::UiSpriteFactory::SpriteKey(*gs) : reinterpret_cast<uint64_t>(sprite), frame);
 
 	// Check cache first
 	int existingTex = GetCachedImage(spriteId);
@@ -339,20 +347,17 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 		return (existingTex > 0) ? existingTex : 0;
 	}
 
-	int tex = 0;
-	// GameSprite: RGBA access (Fast Path)
+	// GameSprite: the shared frame from the UI sprite factory.
 	if (gs && !gs->spriteList.empty()) {
-		tex = CreateGameSpriteTexture(vg, gs, spriteId, std::nullopt, frame);
-	} else {
-		// Generic Fallback (Slow Path via wxDC)
-		tex = CreateGenericSpriteTexture(vg, sprite, spriteId);
+		return CreateFrameTexture(spriteId, rme::ui::UiSpriteFactory::GameSpriteFrame(*gs, frame), false);
 	}
 
+	// Generic Fallback (Slow Path via wxDC)
+	const int tex = CreateGenericSpriteTexture(vg, sprite, spriteId);
 	if (tex <= 0) {
 		AddCachedImage(spriteId, -1);
 		return 0;
 	}
-
 	return tex;
 }
 
@@ -360,10 +365,10 @@ int NanoVGCanvas::GetOrCreateCreatureTexture(CreatureSprite& creature) {
 	if (!creature.parent) {
 		return 0;
 	}
-	return GetOrCreateOutfitTexture(reinterpret_cast<uint64_t>(&creature), *creature.parent, creature.outfit);
+	return GetOrCreateOutfitTexture(*creature.parent, creature.outfit);
 }
 
-int NanoVGCanvas::GetOrCreateOutfitTexture(uint64_t key, GameSprite& sprite, const Outfit& outfit) {
+int NanoVGCanvas::GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& outfit, Direction direction) {
 	// Body and mount frames share the frame bits of the key; an outfit whose
 	// frames do not fit is shown still and asks for no repaint.
 	GameSprite* mount = rme::ui::OutfitMountSprite(outfit);
@@ -383,20 +388,28 @@ int NanoVGCanvas::GetOrCreateOutfitTexture(uint64_t key, GameSprite& sprite, con
 			}
 		}
 	}
-	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(key, frame_token);
+	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(rme::ui::UiSpriteFactory::OutfitKey(sprite, outfit, direction), frame_token);
 
 	const int cached = GetCachedImage(imageKey);
 	if (cached != 0) {
 		return (cached > 0) ? cached : 0;
 	}
+	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame), false);
+}
 
-	const auto composite = rme::ui::ComposeOutfit(sprite, outfit, SOUTH, body_frame, mount_frame);
-	const int tex = (composite && composite.visible) ? GetOrCreateImage(imageKey, composite.rgba.get(), composite.width, composite.height) : 0;
-	if (tex <= 0) {
-		AddCachedImage(imageKey, -1);
+int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame, bool smooth) {
+	ScopedGLContext ctx(this);
+	// No context yet (asked before the first paint): try again later.
+	if (!m_nvg) {
 		return 0;
 	}
-	return tex;
+	if (!frame || !frame.visible) {
+		AddCachedImage(key, -1);
+		return 0;
+	}
+	const int tex = nvgCreateImageRGBA(m_nvg.get(), frame.width, frame.height, smooth ? 0 : NVG_IMAGE_NEAREST, frame.rgba.get());
+	AddCachedImage(key, tex > 0 ? tex : -1);
+	return tex > 0 ? tex : 0;
 }
 
 int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, int editor_icon_id, SpriteSize size) {
@@ -462,21 +475,6 @@ int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, EditorIcon* icon,
 		return 0;
 	}
 	return tex;
-}
-
-int NanoVGCanvas::CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt, int frame) {
-	if (!gs) {
-		return 0;
-	}
-	// One composition for every UI view (NvgUtils::CreateCompositeRGBA): the
-	// same pattern choice (stack pile, hangable side) as the item textures.
-	int w = 0;
-	int h = 0;
-	const auto composite = NvgUtils::CreateCompositeRGBA(*gs, w, h, is_stackable_opt, std::nullopt, std::nullopt, frame);
-	if (!composite) {
-		return 0;
-	}
-	return GetOrCreateImage(spriteId, composite.get(), w, h);
 }
 
 int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uint64_t spriteId) {
@@ -562,7 +560,7 @@ int NanoVGCanvas::GetOrCreateImage(uint64_t id, const uint8_t* data, int width, 
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
 		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
-		return it->second.handle;
+		return it->second.Value();
 	}
 
 	int tex = nvgCreateImageRGBA(m_nvg.get(), width, height, NVG_IMAGE_NEAREST, data);
@@ -580,11 +578,8 @@ void NanoVGCanvas::DeleteCachedImage(uint64_t id) {
 
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
-		if (it->second.handle > 0) {
-			nvgDeleteImage(m_nvg.get(), it->second.handle);
-		}
 		m_lruList.erase(it->second.lru);
-		m_imageCache.erase(it);
+		m_imageCache.erase(it); // the handle deletes the image
 	}
 }
 
@@ -593,28 +588,24 @@ void NanoVGCanvas::AddCachedImage(uint64_t id, int imageHandle) {
 		ScopedGLContext ctx(this);
 		auto it = m_imageCache.find(id);
 		if (it != m_imageCache.end()) {
-			if (it->second.handle > 0 && m_nvg) {
-				nvgDeleteImage(m_nvg.get(), it->second.handle);
-			}
 			m_lruList.erase(it->second.lru);
-			m_imageCache.erase(it);
+			m_imageCache.erase(it); // the handle deletes the old image
 		}
 
 		// Evict while over the limit (it shrinks again once fewer frames animate)
 		while (m_imageCache.size() >= m_maxCacheSize && !m_lruList.empty()) {
-			uint64_t last = m_lruList.back();
-			auto lastIt = m_imageCache.find(last);
-			if (lastIt != m_imageCache.end()) {
-				if (lastIt->second.handle > 0 && m_nvg) {
-					nvgDeleteImage(m_nvg.get(), lastIt->second.handle);
-				}
-				m_imageCache.erase(lastIt);
-			}
+			m_imageCache.erase(m_lruList.back());
 			m_lruList.pop_back();
 		}
 
 		m_lruList.push_front(id);
-		m_imageCache[id] = CachedImage { imageHandle, m_lruList.begin() };
+		CachedImage& entry = m_imageCache[id];
+		entry.lru = m_lruList.begin();
+		if (imageHandle > 0) {
+			entry.image = NvgImageHandle(m_nvg.get(), imageHandle);
+		} else {
+			entry.missing = true;
+		}
 	}
 }
 
@@ -624,12 +615,7 @@ void NanoVGCanvas::ClearImageCache() {
 		return;
 	}
 
-	for (const auto& [id, entry] : m_imageCache) {
-		if (entry.handle > 0) {
-			nvgDeleteImage(m_nvg.get(), entry.handle);
-		}
-	}
-	m_imageCache.clear();
+	m_imageCache.clear(); // each handle deletes its image
 	m_lruList.clear();
 }
 
@@ -640,7 +626,7 @@ int NanoVGCanvas::GetCachedImage(uint64_t id) const {
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
 		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
-		return it->second.handle;
+		return it->second.Value();
 	}
 	return 0;
 }

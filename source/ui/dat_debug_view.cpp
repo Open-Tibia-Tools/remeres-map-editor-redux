@@ -22,27 +22,34 @@
 #include <format>
 
 #include "rendering/core/graphics.h"
-#include "ui/icons/sprite_icon_service.h"
 #include "ui/gui.h"
+#include "ui/theme.h"
+#include "util/grid_cell_renderer.h"
+#include "util/nanovg_listbox.h"
+#include "util/nvg_utils.h"
+
+#include <nanovg.h>
+#include <string>
+#include <vector>
 
 // ============================================================================
 //
 
-class DatDebugViewListBox : public wxVListBox {
+// One row per client sprite, drawn through NanoVG like the other UI lists, so
+// sprites animate under Show > UI Tile Animation.
+class DatDebugViewListBox : public NanoVGListBox {
 public:
 	DatDebugViewListBox(wxWindow* parent, wxWindowID id);
-	~DatDebugViewListBox();
 
-	void OnDrawItem(wxDC& dc, const wxRect& rect, size_t index) const;
-	wxCoord OnMeasureItem(size_t index) const;
+	void OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t index) override;
+	int OnMeasureItem(size_t index) const override;
 
 protected:
-	using SpriteMap = std::vector<Sprite*>;
-	SpriteMap sprites;
+	std::vector<Sprite*> sprites;
 };
 
 DatDebugViewListBox::DatDebugViewListBox(wxWindow* parent, wxWindowID id) :
-	wxVListBox(parent, id, wxDefaultPosition, wxDefaultSize, wxLB_SINGLE) {
+	NanoVGListBox(parent, id, wxLB_SINGLE) {
 	sprites.reserve(g_gui.gfx.getItemSpriteMaxID());
 	for (int id = 0; id < g_gui.gfx.getItemSpriteMaxID(); ++id) {
 		Sprite* spr = g_gui.gfx.getSprite(id);
@@ -53,29 +60,24 @@ DatDebugViewListBox::DatDebugViewListBox(wxWindow* parent, wxWindowID id) :
 	SetItemCount(sprites.size());
 }
 
-DatDebugViewListBox::~DatDebugViewListBox() {
-	////
-}
-
-void DatDebugViewListBox::OnDrawItem(wxDC& dc, const wxRect& rect, size_t n) const {
+void DatDebugViewListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t n) {
 	if (n < sprites.size()) {
-		SpriteIconService::DrawTo(sprites[n], &dc, SPRITE_SIZE_32x32, rect.GetX(), rect.GetY(), rect.GetWidth(), rect.GetHeight());
-	}
-
-	if (IsSelected(n)) {
-		if (HasFocus()) {
-			dc.SetTextForeground(wxColor(0xFF, 0xFF, 0xFF));
-		} else {
-			dc.SetTextForeground(wxColor(0x00, 0x00, 0xFF));
+		const int tex = GetOrCreateSpriteTexture(vg, sprites[n]);
+		if (tex > 0) {
+			rme::ui::grid::DrawSpriteFitted(vg, static_cast<float>(rect.x), static_cast<float>(rect.y), 32.0f, 32.0f, tex);
 		}
-	} else {
-		dc.SetTextForeground(wxColor(0x00, 0x00, 0x00));
 	}
 
-	dc.DrawText(wxstr(std::format("{}", n)), rect.GetX() + 40, rect.GetY() + 6);
+	const wxColour text = IsSelected(static_cast<int>(n)) ? Theme::Get(Theme::Role::TextOnAccent) : Theme::Get(Theme::Role::Text);
+	nvgFontSize(vg, 12.0f);
+	nvgFontFace(vg, "sans");
+	nvgFillColor(vg, NvgUtils::ToNvColor(text));
+	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+	const std::string label = std::format("{}", n);
+	nvgText(vg, static_cast<float>(rect.x + 40), rect.y + rect.height / 2.0f, label.c_str(), nullptr);
 }
 
-wxCoord DatDebugViewListBox::OnMeasureItem(size_t n) const {
+int DatDebugViewListBox::OnMeasureItem(size_t WXUNUSED(n)) const {
 	return 32;
 }
 

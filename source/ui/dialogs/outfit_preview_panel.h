@@ -3,18 +3,18 @@
 
 #include "app/main.h"
 #include "game/outfit.h"
-#include <wx/panel.h>
+#include "ui/controls/outfit_view.h"
 
-class OutfitPreviewPanel : public wxPanel {
+// The large outfit preview of the outfit chooser: click or scroll to turn it.
+class OutfitPreviewPanel : public OutfitView {
 public:
 	OutfitPreviewPanel(wxWindow* parent, const Outfit& outfit);
-	void SetOutfit(const Outfit& outfit);
-	void OnPaint(wxPaintEvent& event);
-	void OnMouse(wxMouseEvent& event);
-	void OnWheel(wxMouseEvent& event);
 
 private:
-	Outfit preview_outfit;
+	void OnMouse(wxMouseEvent& event);
+	void OnWheel(wxMouseEvent& event);
+	void Turn(int steps);
+
 	int preview_direction; // 0, 1, 2, 3 (South, East, North, West)
 };
 

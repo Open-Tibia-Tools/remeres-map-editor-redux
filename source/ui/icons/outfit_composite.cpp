@@ -6,8 +6,10 @@
 #include "game/outfit.h"
 #include "rendering/core/graphics.h"
 #include "rendering/core/template_image.h"
+#include "util/rgba_blend.h"
 
 #include <algorithm>
+#include <span>
 #include <utility>
 
 namespace rme::ui {
@@ -21,41 +23,6 @@ namespace rme::ui {
 	};
 
 	namespace {
-
-		// Alpha-blends a part onto the composite; pixels outside it are clipped.
-		void BlendPart(uint8_t* dst, int dst_w, int dst_h, const uint8_t* src, int src_w, int src_h, int at_x, int at_y) {
-			for (int sy = 0; sy < src_h; ++sy) {
-				const int dy = at_y + sy;
-				if (dy < 0 || dy >= dst_h) {
-					continue;
-				}
-				for (int sx = 0; sx < src_w; ++sx) {
-					const int dx = at_x + sx;
-					if (dx < 0 || dx >= dst_w) {
-						continue;
-					}
-					const uint8_t* s = src + (static_cast<size_t>(sy) * src_w + sx) * 4;
-					const uint8_t sa = s[3];
-					if (sa == 0) {
-						continue;
-					}
-					uint8_t* d = dst + (static_cast<size_t>(dy) * dst_w + dx) * 4;
-					if (sa == 255) {
-						d[0] = s[0];
-						d[1] = s[1];
-						d[2] = s[2];
-						d[3] = 255;
-						continue;
-					}
-					const float a = sa / 255.0f;
-					const float inv_a = 1.0f - a;
-					d[0] = static_cast<uint8_t>(s[0] * a + d[0] * inv_a);
-					d[1] = static_cast<uint8_t>(s[1] * a + d[1] * inv_a);
-					d[2] = static_cast<uint8_t>(s[2] * a + d[2] * inv_a);
-					d[3] = std::max(d[3], sa);
-				}
-			}
-		}
 
 		// The colourised (template) or plain RGBA data of one part of one layer.
 		std::unique_ptr<uint8_t[]> PartData(GameSprite& sprite, int w, int h, int layer, int dir, int addon, int pattern_z, int frame, const Outfit& outfit, bool is_mount, ImageDimensions& dimensions) {
@@ -95,7 +62,7 @@ namespace rme::ui {
 		}
 
 		// Draws every part of one pattern; parts stack right-to-left and bottom-to-top.
-		void DrawPattern(OutfitComposite& out, GameSprite& sprite, const Outfit& outfit, bool is_mount, int dir, int addon, int pattern_z, int frame, int base_x, int base_y) {
+		void DrawPattern(SpriteFrame& out, GameSprite& sprite, const Outfit& outfit, bool is_mount, int dir, int addon, int pattern_z, int frame, int base_x, int base_y) {
 			const auto metrics = sprite.getOutfitLayoutMetrics(dir, addon, pattern_z, frame);
 			for (int l = 0; l < sprite.layers; ++l) {
 				if (!IsDrawnLayer(sprite, l, is_mount)) {
@@ -116,7 +83,7 @@ namespace rme::ui {
 						for (int row = h + 1; row < metrics.num_rows; ++row) {
 							y_offset += metrics.row_heights[row];
 						}
-						BlendPart(out.rgba.get(), out.width, out.height, data.get(), dimensions.width, dimensions.height, base_x + x_offset, base_y + y_offset);
+						BlendImageOver(std::span(out.rgba.get(), out.Bytes()), out.width, out.height, std::span<const uint8_t>(data.get(), dimensions.pixelCount() * 4), dimensions.width, dimensions.height, base_x + x_offset, base_y + y_offset);
 					}
 				}
 			}
@@ -139,8 +106,8 @@ namespace rme::ui {
 		return outfit.lookMount != 0 ? g_graphics.getCreatureSprite(outfit.lookMount) : nullptr;
 	}
 
-	OutfitComposite ComposeOutfit(GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame) {
-		OutfitComposite out;
+	SpriteFrame ComposeOutfit(GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame) {
+		SpriteFrame out;
 		if (sprite.width < 1 || sprite.height < 1) {
 			return out;
 		}
