@@ -217,3 +217,14 @@ TEST_CASE("edges are laid out where their pieces lie around the ground", "[brush
 		CHECK_FALSE((!cell.inner && cell.row == 1 && cell.column == 1));
 	}
 }
+
+TEST_CASE("cells are named by the side of the ground they show", "[brush_creator]") {
+	// The cell above the ground is "N" and holds the "s" piece (a tile whose south neighbour is the ground).
+	CHECK(PreviewLabel(Edge::S) == "N");
+	CHECK(PreviewLabel(Edge::N) == "S");
+	CHECK(PreviewLabel(Edge::W) == "E");
+	CHECK(PreviewLabel(Edge::E) == "W");
+	CHECK(PreviewLabel(Edge::CNW) == "SE");
+	CHECK(PreviewLabel(Edge::CSE) == "NW");
+	CHECK(PreviewLabel(Edge::DNW) == "dnw");
+}
