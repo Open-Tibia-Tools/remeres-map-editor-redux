@@ -57,6 +57,8 @@ public:
 
 	// Search and filter operations
 	void ResetFilter();
+	// Category preset (#1150): every tileset page of this palette shows only the category's brushes.
+	void SetCategory(PaletteFilters::Category category);
 	bool JumpToTilesetAndBrush(std::string_view tilesetName, const Brush* brush);
 	bool SelectTileset(std::string_view tilesetName);
 	void ReloadPages();
@@ -79,6 +81,7 @@ protected:
 	bool m_isHorizontal = false;
 	std::string m_filterQuery;
 	bool m_filterAll;
+	PaletteFilters::Category m_category = PaletteFilters::Category::All;
 
 	TilesetSortKey m_sortKey;
 	TilesetSortDirection m_sortDir;

@@ -123,6 +123,9 @@ void BrushPanel::LoadContents() {
 		vbg->SetBrushIndicators(indicator_dogear);
 		vbg->SetGridSpacing(grid_spacing);
 	}
+	if (category != PaletteFilters::Category::All) {
+		brushbox->SetCategory(category);
+	}
 	if (!filter_query.empty() || has_override_brushes) {
 		brushbox->SetFilterQuery(filter_query, has_override_brushes ? &override_brushes : nullptr);
 	}
@@ -177,6 +180,13 @@ void BrushPanel::SetFilterQuery(const std::string& query, const std::vector<Brus
 	}
 	if (brushbox) {
 		brushbox->SetFilterQuery(filter_query, has_override_brushes ? &override_brushes : nullptr);
+	}
+}
+
+void BrushPanel::SetCategory(PaletteFilters::Category picked) {
+	category = picked;
+	if (brushbox) {
+		brushbox->SetCategory(category);
 	}
 }
 

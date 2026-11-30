@@ -3,6 +3,7 @@
 #include "game/materials.h"
 #include "palette/palette_window.h"
 #include "palette/controls/tileset_grid_toolbar.h"
+#include "palette/filters/brush_category_facts.h"
 
 TilesetSortKey BrushPalettePanel::s_defaultSortKey = TilesetSortKey::Name;
 TilesetSortDirection BrushPalettePanel::s_defaultSortDir = TilesetSortDirection::Ascending;
@@ -161,6 +162,7 @@ void BrushPalettePanel::LoadPaletteFilters() {
 		m_indicatorDogEar = s_defaultIndicatorDogEar;
 	m_gridSpacing = s_defaultGridSpacing;
 	m_filterQuery.clear();
+	m_category = PaletteFilters::Category::All;
 
 	std::string keyName = toLowerString(palette_name);
 	auto& root = g_settings.getTable();
@@ -168,6 +170,7 @@ void BrushPalettePanel::LoadPaletteFilters() {
 		if (auto* sub = pTable->get_as<toml::table>(keyName)) {
 			m_filterQuery = (*sub)["query"].value_or(std::string{});
 			m_filterAll = (*sub)["all"].value_or(s_defaultFilterAll);
+			m_category = PaletteFilters::FromKey((*sub)["category"].value_or(std::string {})).value_or(PaletteFilters::Category::All);
 		} else {
 			m_filterQuery = (*pTable)[keyName + "_query"].value_or(std::string{});
 			m_filterAll = (*pTable)[keyName + "_all"].value_or(s_defaultFilterAll);
@@ -197,6 +200,7 @@ void BrushPalettePanel::SavePaletteFilters() {
 		if (sub) {
 			sub->insert_or_assign("query", m_filterQuery);
 			sub->insert_or_assign("all", m_filterAll);
+			sub->insert_or_assign("category", std::string(PaletteFilters::Key(m_category)));
 		}
 	}
 	if (!m_filterQuery.empty()) {
@@ -288,13 +292,17 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const DynamicPaletteDefin
 			}
 			ApplyFilter();
 		};
+		actions.preset = [this](PaletteFilters::Category picked) {
+			SetCategory(picked);
+		};
 
-		gridToolbar = new TilesetGridToolbar(tmp_cb, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll);
+		gridToolbar = new TilesetGridToolbar(tmp_cb, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll | TilesetGridToolbar::Part_Presets);
 		gridToolbar->SetStacked(true);
 		gridToolbar->SetState(m_showLabels, m_tileSize, m_hasSort, m_sortKey, m_sortDir, m_filterAll, m_isListMode);
 		gridToolbar->SetIndicatorState(m_indicatorDogEar);
 		gridToolbar->SetGridSpacing(m_gridSpacing);
 		gridToolbar->SetFilterQuery(m_filterQuery);
+		gridToolbar->SetPreset(m_category);
 	}
 	wxChoice* choice = tmp_cb->GetChoiceCtrl();
 	auto* ctrlSizer = dynamic_cast<wxBoxSizer*>(tmp_cb->GetControlSizer());
@@ -863,6 +871,7 @@ void BrushPalettePanel::ApplyFilter() {
 		return;
 	}
 
+	panel->SetCategory(m_category);
 	if (m_filterAll && !m_filterQuery.empty()) {
 		std::vector<Brush*> allBrushes;
 		std::unordered_set<const Brush*> seen;
@@ -888,6 +897,15 @@ void BrushPalettePanel::ApplyFilter() {
 	}
 }
 
+void BrushPalettePanel::SetCategory(PaletteFilters::Category picked) {
+	m_category = picked;
+	if (gridToolbar) {
+		gridToolbar->SetPreset(picked);
+	}
+	SavePaletteFilters();
+	ApplyFilter();
+}
+
 void BrushPalettePanel::ResetFilter() {
 	if (gridToolbar) {
 		gridToolbar->SetFilterQuery(std::string());
@@ -907,6 +925,13 @@ bool BrushPalettePanel::JumpToTilesetAndBrush(std::string_view tilesetName, cons
 		gridToolbar->SetFilterQuery(std::string());
 	}
 	m_filterQuery.clear();
+	// A preset that hides the brush would leave nothing to select.
+	if (!PaletteFilters::BrushMatches(m_category, brush)) {
+		m_category = PaletteFilters::Category::All;
+		if (gridToolbar) {
+			gridToolbar->SetPreset(m_category);
+		}
+	}
 	SavePaletteFilters();
 
 	// 2. Find target tileset page

@@ -24,6 +24,7 @@ namespace PaletteFilters {
 		Doors,
 		Containers,
 		Unassigned,
+		MissingBorder,
 	};
 
 	// What an item is, read from its definition and editor data.
@@ -37,6 +38,8 @@ namespace PaletteFilters {
 		bool container = false;
 		bool in_doodad_brush = false; // used by a doodad brush
 		bool in_brush = false; // owned by a ground, wall, table, carpet or door brush
+		bool blocking = false; // unpassable, like water and mountains
+		bool brush_without_border = false; // owned by a ground brush that has no border at all
 	};
 
 	[[nodiscard]] bool Matches(Category category, const ItemFacts& facts) noexcept;

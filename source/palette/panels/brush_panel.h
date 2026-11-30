@@ -5,6 +5,7 @@
 #include "game/material_database.h"
 #include "brushes/brush.h"
 #include "util/grid_view_options.h"
+#include "palette/filters/item_category_rules.h"
 
 enum BrushListType {
 	BRUSHLIST_ICONS_32,
@@ -37,6 +38,8 @@ public:
 	virtual void SetTileSize(int sizePx) { }
 	virtual void SetDisplayMode(TilesetDisplayMode mode) { }
 	virtual void SetFilterQuery(const std::string& query, const std::vector<Brush*>* overrideSource = nullptr) { }
+	// Category preset (#1150): applied before the text search.
+	virtual void SetCategory(PaletteFilters::Category category) { }
 
 protected:
 	const DynamicTilesetDefinition* const tileset;
@@ -66,6 +69,7 @@ public:
 	void SetShowLabels(bool show);
 	void SetTileSize(int sizePx);
 	void SetFilterQuery(const std::string& query, const std::vector<Brush*>* overrideSource = nullptr);
+	void SetCategory(PaletteFilters::Category category);
 	void SetBrushIndicators(bool dogEar);
 	void SetGridSpacing(int spacing);
 	// Assigns a tileset to this list
@@ -102,6 +106,7 @@ protected:
 	std::string filter_query;
 	std::vector<Brush*> override_brushes;
 	bool has_override_brushes = false;
+	PaletteFilters::Category category = PaletteFilters::Category::All;
 };
 
 #endif

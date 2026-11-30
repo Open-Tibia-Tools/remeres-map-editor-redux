@@ -65,10 +65,6 @@ protected:
 
 	std::string filter_query;
 	PaletteFilters::Category category = PaletteFilters::Category::All;
-	// Every RAW item brush; tileset_def.brushes holds the ones the category keeps, so the grid and
-	// its text search only ever see those (search overrides would turn clicks into page jumps).
-	std::vector<Brush*> all_brushes;
-	void ApplyCategoryToTileset();
 	TilesetSortKey sort_key = TilesetSortKey::ID;
 	TilesetSortDirection sort_dir = TilesetSortDirection::Ascending;
 	bool has_sort = true;

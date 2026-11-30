@@ -112,9 +112,9 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 		return;
 	}
 
-	all_brushes.clear();
+	tileset_def.brushes.clear();
 	const auto& all_ids = g_item_definitions.allIds();
-	all_brushes.reserve(all_ids.size());
+	tileset_def.brushes.reserve(all_ids.size());
 
 	for (ServerItemId id : all_ids) {
 		if (id < 100) {
@@ -122,10 +122,9 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 		}
 		RAWBrush* brush = g_materials.ensureRawBrush(id);
 		if (brush) {
-			all_brushes.push_back(brush);
+			tileset_def.brushes.push_back(brush);
 		}
 	}
-	ApplyCategoryToTileset();
 
 	loaded = true;
 }
@@ -133,7 +132,6 @@ void AllItemsPalette::EnsureBrushesLoaded() {
 void AllItemsPalette::InvalidateContents() {
 	loaded = false;
 	tileset_def.brushes.clear();
-	all_brushes.clear();
 	if (grid) {
 		box_sizer->Detach(grid);
 		grid->Destroy();
@@ -154,6 +152,7 @@ void AllItemsPalette::LoadCurrentContents() {
 		grid->SetShowLabels(show_labels);
 		grid->SetBrushIndicators(indicator_dogear);
 		grid->SetGridSpacing(grid_spacing);
+		grid->SetCategory(category);
 		if (!filter_query.empty()) {
 			grid->SetFilterQuery(filter_query);
 		}
@@ -244,29 +243,6 @@ void AllItemsPalette::ResetFilter() {
 	ApplyFilter();
 }
 
-namespace {
-
-	PaletteFilters::ItemFacts FactsOf(ServerItemId id) {
-		const auto definition = g_item_definitions.get(id);
-		if (!definition) {
-			return {};
-		}
-		const ItemEditorData& editor = definition.editorData();
-		return PaletteFilters::ItemFacts {
-			.ground = definition.isGroundTile(),
-			.border = definition.hasFlag(ItemFlag::IsBorder),
-			.wall = definition.hasFlag(ItemFlag::IsWall),
-			.table = definition.hasFlag(ItemFlag::IsTable),
-			.carpet = definition.hasFlag(ItemFlag::IsCarpet),
-			.door = definition.isDoor() || definition.hasFlag(ItemFlag::IsBrushDoor),
-			.container = definition.isContainer(),
-			.in_doodad_brush = editor.doodad_brush != nullptr,
-			.in_brush = editor.brush != nullptr,
-		};
-	}
-
-} // namespace
-
 void AllItemsPalette::SetCategory(PaletteFilters::Category picked) {
 	category = picked;
 	const std::string_view key = PaletteFilters::Key(picked);
@@ -274,32 +250,13 @@ void AllItemsPalette::SetCategory(PaletteFilters::Category picked) {
 	if (toolbar) {
 		toolbar->SetPreset(picked);
 	}
-	if (loaded) {
-		ApplyCategoryToTileset();
-	}
-	ApplyFilter();
 	if (grid) {
-		grid->SetScrollPosition(0); // another list: start at its top
-	}
-}
-
-void AllItemsPalette::ApplyCategoryToTileset() {
-	tileset_def.brushes.clear();
-	if (category == PaletteFilters::Category::All) {
-		tileset_def.brushes = all_brushes;
-		return;
-	}
-	tileset_def.brushes.reserve(all_brushes.size());
-	for (Brush* brush : all_brushes) {
-		const RAWBrush* raw = brush ? brush->as<RAWBrush>() : nullptr;
-		if (raw && PaletteFilters::Matches(category, FactsOf(raw->getItemID()))) {
-			tileset_def.brushes.push_back(brush);
-		}
+		grid->SetCategory(picked);
 	}
 }
 
 void AllItemsPalette::ApplyFilter() {
-	// The tileset already holds only the category's items; the text search runs on those.
+	// The grid keeps only the category's items; the text search runs on those.
 	if (grid) {
 		grid->SetFilterQuery(filter_query);
 	}

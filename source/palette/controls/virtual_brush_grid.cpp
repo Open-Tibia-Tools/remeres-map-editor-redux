@@ -2,6 +2,7 @@
 #include "app/main.h"
 #include "brushes/brush.h"
 #include "palette/controls/virtual_brush_grid.h"
+#include "palette/filters/brush_category_facts.h"
 #include "palette/palette_window.h"
 #include "palette/panels/brush_palette_panel.h"
 #include "ui/gui.h"
@@ -71,8 +72,9 @@ void VirtualBrushGrid::RefreshBrushList() {
 	std::vector<Brush*> uniqueSource;
 	uniqueSource.reserve(sourceBrushes.size());
 	std::unordered_set<const Brush*> seen;
+	// The category preset narrows the source first; the text search then runs inside it.
 	for (Brush* b : sourceBrushes) {
-		if (b && seen.insert(b).second) {
+		if (b && seen.insert(b).second && PaletteFilters::BrushMatches(m_category, b)) {
 			uniqueSource.push_back(b);
 		}
 	}
@@ -189,6 +191,17 @@ void VirtualBrushGrid::SetFilterQuery(const std::string& query, const std::vecto
 	if (filterChanged) {
 		SetScrollPosition(0);
 	}
+	UpdateLayout();
+	Refresh();
+}
+
+void VirtualBrushGrid::SetCategory(PaletteFilters::Category category) {
+	if (m_category == category) {
+		return;
+	}
+	m_category = category;
+	RefreshBrushList();
+	SetScrollPosition(0); // another list: start at its top
 	UpdateLayout();
 	Refresh();
 }

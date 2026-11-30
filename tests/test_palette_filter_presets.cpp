@@ -43,3 +43,12 @@ TEST_CASE("preset keys round-trip and unknown keys are rejected", "[palette_filt
 	CHECK(AllCategories().front() == Category::All);
 	CHECK_FALSE(FromKey("detected").has_value());
 }
+
+TEST_CASE("missing border keeps walkable floors whose ground brush has no border", "[palette_filters]") {
+	CHECK(Matches(Category::MissingBorder, ItemFacts { .ground = true, .in_brush = true, .brush_without_border = true }));
+	// The brush has a border, the floor has no brush, or it is water / mountain: not listed.
+	CHECK_FALSE(Matches(Category::MissingBorder, ItemFacts { .ground = true, .in_brush = true }));
+	CHECK_FALSE(Matches(Category::MissingBorder, ItemFacts { .ground = true }));
+	CHECK_FALSE(Matches(Category::MissingBorder, ItemFacts { .ground = true, .in_brush = true, .blocking = true, .brush_without_border = true }));
+	CHECK_FALSE(Matches(Category::MissingBorder, ItemFacts { .border = true, .brush_without_border = true }));
+}

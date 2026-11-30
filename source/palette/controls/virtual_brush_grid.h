@@ -45,6 +45,7 @@ public:
 	void SetShowLabels(bool show) override;
 	void SetTileSize(int sizePx) override;
 	void SetFilterQuery(const std::string& query, const std::vector<Brush*>* overrideSource = nullptr) override;
+	void SetCategory(PaletteFilters::Category category) override;
 	void SetBrushIndicators(bool dogEar);
 	void SetGridSpacing(int spacingPx);
 	bool GetIndicatorDogEar() const { return m_indicatorDogEar; }
@@ -94,6 +95,7 @@ protected:
 	bool m_hasSort = false;
 	bool m_showLabels = false;
 	std::string m_filterQuery;
+	PaletteFilters::Category m_category = PaletteFilters::Category::All;
 	std::vector<Brush*> m_overrideBrushes;
 	bool m_hasOverrideBrushes = false;
 	bool m_indicatorDogEar = false;

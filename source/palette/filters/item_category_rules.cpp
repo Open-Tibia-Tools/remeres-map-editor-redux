@@ -16,7 +16,7 @@ namespace PaletteFilters {
 			std::string_view key;
 		};
 
-		constexpr std::array<CategoryInfo, 9> kCategories { {
+		constexpr std::array<CategoryInfo, 10> kCategories { {
 			{ Category::All, "All items", "all" },
 			{ Category::Grounds, "Grounds", "grounds" },
 			{ Category::Borders, "Borders", "borders" },
@@ -26,9 +26,10 @@ namespace PaletteFilters {
 			{ Category::Doors, "Doors", "doors" },
 			{ Category::Containers, "Containers", "containers" },
 			{ Category::Unassigned, "Unassigned (no brush)", "unassigned" },
+			{ Category::MissingBorder, "Missing Border", "missing_border" },
 		} };
 
-		constexpr std::array<Category, 9> kOrder {
+		constexpr std::array<Category, 10> kOrder {
 			Category::All,
 			Category::Grounds,
 			Category::Borders,
@@ -38,6 +39,7 @@ namespace PaletteFilters {
 			Category::Doors,
 			Category::Containers,
 			Category::Unassigned,
+			Category::MissingBorder,
 		};
 
 		const CategoryInfo& Info(Category category) noexcept {
@@ -74,6 +76,9 @@ namespace PaletteFilters {
 				// Not placed by any brush: only reachable through RAW. Borders count as assigned,
 				// since autoborders place them.
 				return !facts.in_brush && !facts.in_doodad_brush && !facts.border;
+			case Category::MissingBorder:
+				// Walkable floors whose ground brush draws no border; water and mountains are left out.
+				return facts.ground && !facts.blocking && facts.brush_without_border;
 		}
 		return false;
 	}
