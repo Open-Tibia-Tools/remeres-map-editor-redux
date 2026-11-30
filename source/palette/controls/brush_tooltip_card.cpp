@@ -5,6 +5,7 @@
 #include "app/main.h"
 #include "app/preferences/preferences_model.h"
 #include "app/settings.h"
+#include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 
 #include "brushes/brush.h"
@@ -28,6 +29,9 @@
 #include "game/item.h"
 #include "game/sprites.h"
 #include "item_definitions/core/item_definition_store.h"
+#include "rendering/core/game_sprite.h"
+#include "rendering/core/light_palette.h"
+#include "rendering/core/minimap_colors.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui.h"
@@ -40,11 +44,14 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <limits>
 #include <unordered_set>
 
 namespace PaletteTooltip {
 
 	namespace {
+
+		constexpr uint32_t kDecayAnimIntervalMs = 800;
 
 		inline NVGcolor ThemeNv(Theme::Role role, uint8_t alpha = 255) {
 			const wxColour c = Theme::Get(role);
@@ -128,8 +135,24 @@ namespace PaletteTooltip {
 				.stackable = def.hasFlag(ItemFlag::Stackable),
 				.block_missiles = def.hasFlag(ItemFlag::BlockMissiles),
 				.block_pathfinder = def.hasFlag(ItemFlag::BlockPathfinder),
-				.has_elevation = def.hasFlag(ItemFlag::HasElevation),
+				.floor_change_down = def.hasFlag(ItemFlag::FloorChangeDown),
+				.floor_change_north = def.hasFlag(ItemFlag::FloorChangeNorth),
+				.floor_change_south = def.hasFlag(ItemFlag::FloorChangeSouth),
+				.floor_change_east = def.hasFlag(ItemFlag::FloorChangeEast),
+				.floor_change_west = def.hasFlag(ItemFlag::FloorChangeWest),
 				.floor_change = def.isFloorChange(),
+				.is_container = def.isContainer(),
+				.is_teleport = def.isTeleport(),
+				.is_magic_field = def.isMagicField(),
+				.is_bed = def.isBed(),
+				.is_depot = def.isDepot(),
+				.is_mailbox = def.isMailbox(),
+				.is_trash_holder = def.isTrashHolder(),
+				.is_fluid_container = def.isFluidContainer(),
+				.is_podium = def.isPodium(),
+				.is_door = def.isDoor(),
+				.is_key = def.isKey(),
+				.has_elevation = def.hasFlag(ItemFlag::HasElevation),
 				.full_tile = def.hasFlag(ItemFlag::FullTile),
 				.readable = def.hasFlag(ItemFlag::CanReadText),
 				.writeable = def.hasFlag(ItemFlag::CanWriteText),
@@ -139,8 +162,141 @@ namespace PaletteTooltip {
 				.hangable = def.hasFlag(ItemFlag::IsHangable),
 				.hook_south = def.hasFlag(ItemFlag::HookSouth),
 				.hook_east = def.hasFlag(ItemFlag::HookEast),
-				.decays = def.hasFlag(ItemFlag::Decays),
+				.decays = rme::ui::palette::ItemHasDecay(def),
 			};
+		}
+
+		void PopulateVisualFacts(uint32_t item_id, uint32_t& out_client_id, ItemVisualFacts& out) {
+			out = ItemVisualFacts {};
+			out_client_id = 0;
+			if (item_id == 0) {
+				return;
+			}
+			const ItemDefinitionView def = g_item_definitions.get(item_id);
+			if (!def) {
+				return;
+			}
+			out_client_id = def.clientId();
+			if (out_client_id == 0) {
+				return;
+			}
+			const auto* gs = dynamic_cast<const GameSprite*>(g_gui.gfx.getSprite(out_client_id));
+			if (!gs) {
+				return;
+			}
+			if (gs->hasLight()) {
+				const SpriteLight light = gs->getLight();
+				if (light.intensity > 0 || light.color > 0) {
+					out.has_light = true;
+					out.light_intensity = light.intensity;
+					out.light_color = light.color;
+					if (static_cast<size_t>(light.color) < std::size(rme::lighting::s_palette_table)) {
+						const auto& c = rme::lighting::s_palette_table[light.color];
+						out.light_swatch = RgbColor { c.r, c.g, c.b };
+					}
+				}
+			}
+			const uint8_t mm = gs->getMiniMapColor();
+			if (mm != 0) {
+				out.has_minimap_color = true;
+				out.minimap_color = mm;
+				if (static_cast<size_t>(mm) < std::size(::minimap_color)) {
+					const auto& c = ::minimap_color[mm];
+					out.minimap_swatch = RgbColor { c.red, c.green, c.blue };
+				}
+			}
+		}
+
+		void CollectRotateChain(uint32_t root_item_id, std::vector<uint32_t>& out) {
+			out.clear();
+			if (root_item_id == 0) {
+				return;
+			}
+			uint32_t cur = root_item_id;
+			for (int step = 0; step < 16; ++step) {
+				const ItemDefinitionView def = g_item_definitions.get(cur);
+				if (!def) {
+					break;
+				}
+				const int64_t next_raw = def.attribute(ItemAttributeKey::RotateTo);
+				if (next_raw <= 0) {
+					break;
+				}
+				const uint32_t next_id = static_cast<uint32_t>(next_raw);
+				if (next_id == 0 || next_id == root_item_id || std::ranges::find(out, next_id) != out.end()) {
+					break;
+				}
+				out.push_back(next_id);
+				cur = next_id;
+			}
+		}
+
+		[[nodiscard]] DecayStatus MapDecayState(ItemDecayState state) noexcept {
+			switch (state) {
+				case ItemDecayState::Transforms: return DecayStatus::Transforms;
+				case ItemDecayState::Vanishes: return DecayStatus::Vanishes;
+				case ItemDecayState::Loop: return DecayStatus::Loop;
+				case ItemDecayState::Invalid: return DecayStatus::Invalid;
+				case ItemDecayState::Permanent:
+				default:
+					return DecayStatus::None;
+			}
+		}
+
+		void CollectDecayChain(uint32_t root_item_id, DecaySummary& out) {
+			out = DecaySummary {};
+			if (root_item_id == 0) {
+				return;
+			}
+			const ItemDefinitionView root_def = g_item_definitions.get(root_item_id);
+			if (!root_def) {
+				return;
+			}
+
+			out.status = MapDecayState(root_def.decayState());
+			if (out.status == DecayStatus::None) {
+				if (root_def.hasFlag(ItemFlag::Decays)) {
+					out.status = DecayStatus::Unknown;
+					out.source_item_id = root_item_id;
+				}
+				return;
+			}
+			out.source_item_id = root_item_id;
+
+			uint64_t duration_sum = 0;
+			uint32_t cur = root_item_id;
+			for (int step = 0; step < 16; ++step) {
+				const ItemDefinitionView def = g_item_definitions.get(cur);
+				if (!def) {
+					break;
+				}
+				const ItemDecayInfo info = def.decayInfo();
+				if (!info.configured) {
+					break;
+				}
+				if (info.duration_known) {
+					duration_sum += info.duration_seconds;
+				}
+				if (!info.target_known) {
+					break;
+				}
+				if (info.target_id == 0) {
+					out.terminates_empty = true;
+					break;
+				}
+				const ItemDefinitionView next_def = g_item_definitions.get(info.target_id);
+				if (!next_def) {
+					break;
+				}
+				if (info.target_id == root_item_id || std::ranges::find(out.target_ids, info.target_id) != out.target_ids.end()) {
+					break;
+				}
+				out.target_ids.push_back(info.target_id);
+				cur = info.target_id;
+			}
+			out.total_duration_seconds = static_cast<uint32_t>(
+				std::min<uint64_t>(duration_sum, std::numeric_limits<uint32_t>::max())
+			);
 		}
 
 		void AppendUniqueId(std::vector<uint32_t>& out, uint32_t id) {
@@ -233,6 +389,118 @@ namespace PaletteTooltip {
 			nvgStroke(vg);
 		}
 
+		void DrawSectionTitle(NVGcontext* vg, float x, float y, std::string_view title, float font_size) {
+			if (title.empty()) {
+				return;
+			}
+			nvgFontSize(vg, font_size);
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+			nvgFillColor(vg, ThemeNv(Theme::Role::TooltipTitleText));
+			nvgText(vg, x, y, title.data(), title.data() + title.size());
+		}
+
+		void DrawSlotTag(
+			NVGcontext* vg,
+			const RectF& rect,
+			std::string_view tag,
+			TagAnchor anchor,
+			float ui_scale
+		) {
+			if (tag.empty()) {
+				return;
+			}
+			const float tag_font = std::max(6.8f * ui_scale, rect.h * 0.23f);
+			const float mx = std::max(2.0f * ui_scale, rect.w * 0.06f);
+			const float my = std::max(1.5f * ui_scale, rect.h * 0.04f);
+			int align = NVG_ALIGN_LEFT | NVG_ALIGN_TOP;
+			float tx = rect.x + mx;
+			float ty = rect.y + my * 0.75f;
+			switch (anchor) {
+				case TagAnchor::TopRight:
+					align = NVG_ALIGN_RIGHT | NVG_ALIGN_TOP;
+					tx = rect.x + rect.w - mx;
+					ty = rect.y + my;
+					break;
+				case TagAnchor::BottomLeft:
+					align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
+					tx = rect.x + mx;
+					ty = rect.y + rect.h - my;
+					break;
+				case TagAnchor::BottomRight:
+					align = NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM;
+					tx = rect.x + rect.w - mx;
+					ty = rect.y + rect.h - my;
+					break;
+				case TagAnchor::TopLeft:
+				default:
+					break;
+			}
+			const float shadow_off = std::max(1.0f * ui_scale, tag_font * 0.08f);
+			nvgFontSize(vg, tag_font);
+			nvgTextAlign(vg, align);
+			nvgFillColor(vg, nvgRGBA(0, 0, 0, 220));
+			nvgText(vg, tx + shadow_off, ty + shadow_off, tag.data(), tag.data() + tag.size());
+			nvgFillColor(vg, ThemeNv(Theme::Role::TooltipTextValue));
+			nvgText(vg, tx, ty, tag.data(), tag.data() + tag.size());
+		}
+
+		void DrawSlotContents(
+			NVGcontext* vg,
+			NanoVGCanvas& canvas,
+			const PositionedSlot& ps,
+			const TileSlot& slot,
+			const CardTypography& typo
+		) {
+			const float s = typo.ui_scale;
+			if (!ps.flush_in_group) {
+				DrawSunkenBox(vg, ps.slot_rect.x, ps.slot_rect.y, ps.slot_rect.w, ps.slot_rect.h, ThemeNv(Theme::Role::TooltipSlotBg));
+			}
+			if (slot.overflow_count > 0) {
+				const std::string plus = std::format("{}+", slot.overflow_count);
+				nvgFontSize(vg, typo.overflow_font);
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgFillColor(vg, ThemeNv(Theme::Role::TooltipCountText));
+				nvgText(
+					vg,
+					ps.slot_rect.x + ps.slot_rect.w * 0.5f,
+					ps.slot_rect.y + ps.slot_rect.h * 0.5f,
+					plus.data(),
+					plus.data() + plus.size()
+				);
+				return;
+			}
+			if (!slot.empty_label.empty()) {
+				const float label_font = std::clamp(ps.slot_rect.w * 0.25f, 8.0f * s, 12.0f * s);
+				nvgFontSize(vg, label_font);
+				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgFillColor(vg, ThemeNv(Theme::Role::TooltipCountText));
+				nvgText(
+					vg,
+					ps.slot_rect.x + ps.slot_rect.w * 0.5f,
+					ps.slot_rect.y + ps.slot_rect.h * 0.5f,
+					slot.empty_label.data(),
+					slot.empty_label.data() + slot.empty_label.size()
+				);
+				DrawSlotTag(vg, ps.slot_rect, slot.tag, slot.tag_anchor, s);
+				return;
+			}
+			if (slot.item_id == 0) {
+				return;
+			}
+
+			DrawItemInSlot(
+				vg,
+				canvas,
+				slot.item_id,
+				ps.slot_rect.x,
+				ps.slot_rect.y,
+				ps.slot_rect.w,
+				ps.slot_rect.h,
+				ps.flush_in_group ? 0.0f : 2.0f
+			);
+			DrawSlotTag(vg, ps.slot_rect, slot.tag, slot.tag_anchor, s);
+		}
+
 	} // namespace
 
 	BrushFactsInput CollectBrushTooltipInput(Brush& brush) {
@@ -252,29 +520,19 @@ namespace PaletteTooltip {
 			}
 			input.primary_item_id = input.variant_ids.empty() ? gb->getPlacementItemId() : input.variant_ids.front();
 
-			const AutoBorder* chosen = nullptr;
-			size_t non_null_borders = 0;
+			const GroundBrush::BorderBlock* chosen = nullptr;
 			for (const auto& bb : gb->getBorders()) {
 				if (!bb || !bb->autoborder) {
 					continue;
 				}
-				++non_null_borders;
-				if (!chosen) {
-					chosen = bb->autoborder;
-				} else if (bb->outer && bb->to == Brush::WILDCARD_ID) {
-					chosen = bb->autoborder;
-				}
-			}
-			// Prefer outer wildcard explicitly over first border if found later.
-			for (const auto& bb : gb->getBorders()) {
-				if (bb && bb->autoborder && bb->outer && bb->to == Brush::WILDCARD_ID) {
-					chosen = bb->autoborder;
-					break;
+				const bool chosen_is_outer_wildcard = chosen && chosen->outer && chosen->to == Brush::WILDCARD_ID;
+				if (!chosen || (bb->outer && bb->to == Brush::WILDCARD_ID && !chosen_is_outer_wildcard)) {
+					chosen = bb.get();
 				}
 			}
 			if (chosen) {
-				input.default_autoborder = chosen->tiles;
-				input.extra_border_count = (non_null_borders > 1) ? (non_null_borders - 1) : 0;
+				input.default_autoborder = chosen->autoborder->tiles;
+				input.default_autoborder_outer = chosen->outer;
 			}
 			if (const AutoBorder* opt = gb->getOptionalBorder()) {
 				input.optional_border = opt->tiles;
@@ -367,6 +625,7 @@ namespace PaletteTooltip {
 								.item_id = id,
 								.span_x = span_x,
 								.span_y = span_y,
+								.z = pos.z,
 							});
 						}
 					}
@@ -387,17 +646,39 @@ namespace PaletteTooltip {
 			}
 		}
 
-		// Collect flag facts strictly from the brush's own item ids (doors are intentionally
-		// excluded from WallBrush flag union so an impassable door doesn't alter wall flags if absent).
+		// Collect primary item flags separately from variant items so differing or conflicting traits
+		// surface cleanly in "Main brush" vs "Others" (doors remain excluded from WallBrush flags).
+		if (input.primary_item_id != 0) {
+			if (const ItemDefinitionView def = g_item_definitions.get(input.primary_item_id)) {
+				input.primary_flags = FlagFactsOf(def);
+			}
+		}
 		input.flag_items.reserve(input.variant_ids.size());
 		for (const uint32_t item_id : input.variant_ids) {
+			if (item_id == input.primary_item_id) {
+				continue;
+			}
 			if (const ItemDefinitionView def = g_item_definitions.get(item_id)) {
 				input.flag_items.push_back(FlagFactsOf(def));
 			}
 		}
-		if (input.flag_items.empty() && input.primary_item_id != 0) {
-			if (const ItemDefinitionView def = g_item_definitions.get(input.primary_item_id)) {
-				input.flag_items.push_back(FlagFactsOf(def));
+		PopulateVisualFacts(input.primary_item_id, input.primary_client_id, input.visual);
+		CollectRotateChain(input.primary_item_id, input.rotate_to_ids);
+		if (input.rotate_to_ids.empty()) {
+			for (const uint32_t vid : input.variant_ids) {
+				CollectRotateChain(vid, input.rotate_to_ids);
+				if (!input.rotate_to_ids.empty()) {
+					break;
+				}
+			}
+		}
+		CollectDecayChain(input.primary_item_id, input.decay);
+		if (input.decay.status == DecayStatus::None) {
+			for (const uint32_t vid : input.variant_ids) {
+				CollectDecayChain(vid, input.decay);
+				if (input.decay.status != DecayStatus::None) {
+					break;
+				}
 			}
 		}
 		return input;
@@ -410,19 +691,11 @@ namespace PaletteTooltip {
 		if (!def) {
 			return input;
 		}
-		input.client_id = def.clientId();
 		input.name = std::string(def.name());
 		input.flags = FlagFactsOf(def);
-		input.volume = static_cast<int>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::Volume)));
-		input.speed = static_cast<int>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::WaySpeed)));
-		input.armor = static_cast<int>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::Armor)));
-		input.attack = static_cast<int>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::Attack)));
-		input.defense = static_cast<int>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::Defense)));
-		input.charges = static_cast<uint32_t>(std::max<int64_t>(0, def.attribute(ItemAttributeKey::Charges)));
-		const int64_t raw_weight = def.attribute(ItemAttributeKey::Weight);
-		if (raw_weight > 0) {
-			input.weight_oz = static_cast<float>(raw_weight) / 100.0f;
-		}
+		PopulateVisualFacts(item_id, input.client_id, input.visual);
+		CollectRotateChain(item_id, input.rotate_to_ids);
+		CollectDecayChain(item_id, input.decay);
 		return input;
 	}
 
@@ -467,6 +740,17 @@ namespace PaletteTooltip {
 		};
 		const CardLayout layout = ComputeLayout(card_, measure, dpi_scale, LayoutOptions { .tile_size = tile_size_ });
 		return wxSize(static_cast<int>(std::ceil(layout.width)), static_cast<int>(std::ceil(layout.height)));
+	}
+
+	uint32_t BrushTooltipCardRenderer::AnimationIntervalMs() const {
+		const bool has_animated = std::ranges::any_of(card_.spatial_grids, [](const SpatialGrid& sg) {
+			return sg.animated_frames.size() > 1;
+		});
+		return has_animated ? kDecayAnimIntervalMs : 0u;
+	}
+
+	void BrushTooltipCardRenderer::SetAnimationStep(uint32_t step) {
+		anim_step_ = step;
 	}
 
 	void BrushTooltipCardRenderer::Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const {
@@ -561,58 +845,72 @@ namespace PaletteTooltip {
 		// Horizontal header divider
 		DrawSunkenDividerLine(vg, layout.padding, layout.divider_y, w - layout.padding * 2.0f);
 
-		// Left column: flag pills
-		const float k = layout.typo.ui_scale;
-		for (const auto& badge : layout.flag_badges) {
-			const bool negative = (badge.label == "Unpassable" || badge.label == "Unmovable");
-			const bool positive = (badge.label == "Walkable" || badge.label == "Moveable");
-			NVGcolor pill_bg = ThemeNv(Theme::Role::TooltipSlotBg);
-			NVGcolor pill_border = ThemeNv(Theme::Role::TooltipDividerLight);
-			NVGcolor pill_text = ThemeNv(Theme::Role::TooltipBodyText);
-			if (negative) {
-				const wxColour err = Theme::Get(Theme::Role::Warning);
-				pill_bg = nvgRGBA(err.Red(), err.Green(), err.Blue(), 38);
-				pill_border = nvgRGBA(err.Red(), err.Green(), err.Blue(), 140);
-			} else if (positive) {
-				const wxColour ok = Theme::Get(Theme::Role::Success);
-				pill_bg = nvgRGBA(ok.Red(), ok.Green(), ok.Blue(), 34);
-				pill_border = nvgRGBA(ok.Red(), ok.Green(), ok.Blue(), 130);
-			}
-
-			nvgBeginPath(vg);
-			nvgRoundedRect(vg, badge.rect.x, badge.rect.y, badge.rect.w, badge.rect.h, 3.0f * k);
-			nvgFillColor(vg, pill_bg);
-			nvgFill(vg);
-			nvgStrokeColor(vg, pill_border);
-			nvgStrokeWidth(vg, 1.0f);
-			nvgStroke(vg);
-
-			nvgFontSize(vg, layout.typo.badge_font);
-			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			nvgFillColor(vg, pill_text);
-			nvgText(
-				vg,
-				badge.rect.x + badge.rect.w * 0.5f,
-				badge.rect.y + badge.rect.h * 0.5f,
-				badge.label.data(),
-				badge.label.data() + badge.label.size()
-			);
+		// Left column: Properties header + key-value table (Light / Minimap / Decays) + sunken divider + Attribute groups
+		if (layout.left_fields_header.has_value()) {
+			const PositionedLabel& hdr = *layout.left_fields_header;
+			DrawSectionTitle(vg, hdr.x, hdr.y, hdr.text, layout.typo.section_font);
 		}
-
-		// Decay & stat lines
-		if (layout.decay_line.has_value()) {
+		for (const auto& field : layout.left_fields) {
 			nvgFontSize(vg, layout.typo.body_font);
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-			nvgFillColor(vg, ThemeNv(Theme::Role::TooltipActionId));
-			const std::string& t = layout.decay_line->text;
-			nvgText(vg, layout.decay_line->x, layout.decay_line->y, t.data(), t.data() + t.size());
+			nvgFillColor(vg, ThemeNv(Theme::Role::TooltipLabel));
+			nvgText(vg, field.label_x, field.y, field.label.data(), field.label.data() + field.label.size());
+
+			if (field.swatch_rect.has_value() && field.swatch_color.has_value()) {
+				const RectF& sr = *field.swatch_rect;
+				const RgbColor& c = *field.swatch_color;
+				nvgBeginPath(vg);
+				nvgRect(vg, sr.x, sr.y, sr.w, sr.h);
+				nvgFillColor(vg, nvgRGBA(c.r, c.g, c.b, 255));
+				nvgFill(vg);
+				nvgStrokeColor(vg, ThemeNv(Theme::Role::TooltipDividerLight));
+				nvgStrokeWidth(vg, 1.0f);
+				nvgStroke(vg);
+			}
+
+			if (!field.value.empty()) {
+				const Theme::Role value_role = (field.tone == FieldTone::Accent)
+					? Theme::Role::TooltipActionId
+					: Theme::Role::TooltipTextValue;
+				nvgFillColor(vg, ThemeNv(value_role));
+				nvgText(vg, field.value_x, field.y, field.value.data(), field.value.data() + field.value.size());
+			}
 		}
 
-		nvgFontSize(vg, layout.typo.body_font);
-		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-		nvgFillColor(vg, ThemeNv(Theme::Role::TooltipSubtitleText));
-		for (const auto& stat : layout.stat_lines) {
-			nvgText(vg, stat.x, stat.y, stat.text.data(), stat.text.data() + stat.text.size());
+		if (layout.left_divider.has_value()) {
+			DrawSunkenDividerLine(vg, layout.left_divider->x, layout.left_divider->y, layout.left_divider->w);
+		}
+
+		for (const auto& group : layout.attribute_groups) {
+			DrawSectionTitle(vg, group.header.x, group.header.y, group.header.text, layout.typo.section_font);
+
+			for (const auto& attr : group.items) {
+				Theme::Role dot_role = Theme::Role::TooltipSubtitleText;
+				switch (attr.tone) {
+					case AttributeTone::Positive:
+						dot_role = Theme::Role::Success;
+						break;
+					case AttributeTone::Warning:
+						dot_role = Theme::Role::Warning;
+						break;
+					case AttributeTone::Accent:
+						dot_role = Theme::Role::TooltipTeleport;
+						break;
+					case AttributeTone::Neutral:
+					default:
+						dot_role = Theme::Role::TooltipSubtitleText;
+						break;
+				}
+				nvgBeginPath(vg);
+				nvgCircle(vg, attr.dot_cx, attr.dot_cy, attr.dot_r);
+				nvgFillColor(vg, ThemeNv(dot_role));
+				nvgFill(vg);
+
+				nvgFontSize(vg, layout.typo.body_font);
+				nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+				nvgFillColor(vg, ThemeNv(Theme::Role::TooltipBodyText));
+				nvgText(vg, attr.text_x, attr.y, attr.label.data(), attr.label.data() + attr.label.size());
+			}
 		}
 
 		// Right column (auto-detected variants & spatial autoborder grids)
@@ -633,82 +931,22 @@ namespace PaletteTooltip {
 			nvgStroke(vg);
 
 			for (const auto& sec : layout.right_sections) {
-				nvgFontSize(vg, layout.typo.section_font);
-				nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-				nvgFillColor(vg, ThemeNv(Theme::Role::TooltipTitleText));
-				nvgText(vg, sec.title_x, sec.title_y, sec.title.data(), sec.title.data() + sec.title.size());
+				DrawSectionTitle(vg, sec.title_x, sec.title_y, sec.title, layout.typo.section_font);
 
 				for (const auto& frame : sec.group_frames) {
 					DrawSunkenBox(vg, frame.x, frame.y, frame.w, frame.h, ThemeNv(Theme::Role::TooltipSlotBg));
 				}
 
 				for (const auto& ps : sec.slots) {
-					if (!ps.flush_in_group) {
-						DrawSunkenBox(vg, ps.slot_rect.x, ps.slot_rect.y, ps.slot_rect.w, ps.slot_rect.h, ThemeNv(Theme::Role::TooltipSlotBg));
-					}
-					if (ps.slot.overflow_count > 0) {
-						const std::string plus = std::format("{}+", ps.slot.overflow_count);
-						nvgFontSize(vg, layout.typo.overflow_font);
-						nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-						nvgFillColor(vg, ThemeNv(Theme::Role::TooltipCountText));
-						nvgText(
-							vg,
-							ps.slot_rect.x + ps.slot_rect.w * 0.5f,
-							ps.slot_rect.y + ps.slot_rect.h * 0.5f,
-							plus.data(),
-							plus.data() + plus.size()
-						);
-						continue;
-					}
-					if (ps.slot.item_id == 0) {
-						continue;
-					}
-
-					DrawItemInSlot(
-						vg,
-						canvas,
-						ps.slot.item_id,
-						ps.slot_rect.x,
-						ps.slot_rect.y,
-						ps.slot_rect.w,
-						ps.slot_rect.h,
-						ps.flush_in_group ? 0.0f : 2.0f
-					);
-
-					if (!ps.slot.tag.empty()) {
-						const float tag_font = std::max(6.8f * s, ps.slot_rect.h * 0.23f);
-						const float mx = std::max(2.0f * s, ps.slot_rect.w * 0.06f);
-						const float my = std::max(1.5f * s, ps.slot_rect.h * 0.04f);
-						int align = NVG_ALIGN_LEFT | NVG_ALIGN_TOP;
-						float tx = ps.slot_rect.x + mx;
-						float ty = ps.slot_rect.y + my * 0.75f;
-						switch (ps.slot.tag_anchor) {
-							case TagAnchor::TopRight:
-								align = NVG_ALIGN_RIGHT | NVG_ALIGN_TOP;
-								tx = ps.slot_rect.x + ps.slot_rect.w - mx;
-								ty = ps.slot_rect.y + my;
-								break;
-							case TagAnchor::BottomLeft:
-								align = NVG_ALIGN_LEFT | NVG_ALIGN_BOTTOM;
-								tx = ps.slot_rect.x + mx;
-								ty = ps.slot_rect.y + ps.slot_rect.h - my;
-								break;
-							case TagAnchor::BottomRight:
-								align = NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM;
-								tx = ps.slot_rect.x + ps.slot_rect.w - mx;
-								ty = ps.slot_rect.y + ps.slot_rect.h - my;
-								break;
-							case TagAnchor::TopLeft:
-							default:
-								break;
-						}
-						const float shadow_off = std::max(1.0f * s, tag_font * 0.08f);
-						nvgFontSize(vg, tag_font);
-						nvgTextAlign(vg, align);
-						nvgFillColor(vg, nvgRGBA(0, 0, 0, 220));
-						nvgText(vg, tx + shadow_off, ty + shadow_off, ps.slot.tag.data(), ps.slot.tag.data() + ps.slot.tag.size());
-						nvgFillColor(vg, ThemeNv(Theme::Role::TooltipTextValue));
-						nvgText(vg, tx, ty, ps.slot.tag.data(), ps.slot.tag.data() + ps.slot.tag.size());
+					if (sec.animated_frames.size() > 1) {
+						const size_t frame_idx = SelectAnimatedFrameIndex(sec.animated_frames.size(), anim_step_);
+						TileSlot active = sec.animated_frames[frame_idx];
+						const std::string step_tag = std::format("{}/{}", frame_idx + 1, sec.animated_frames.size());
+						active.tag = step_tag;
+						active.tag_anchor = TagAnchor::BottomRight;
+						DrawSlotContents(vg, canvas, ps, active, layout.typo);
+					} else {
+						DrawSlotContents(vg, canvas, ps, ps.slot, layout.typo);
 					}
 				}
 			}

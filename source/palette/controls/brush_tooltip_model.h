@@ -30,6 +30,24 @@ namespace PaletteTooltip {
 		Carpet,
 	};
 
+	enum class AttributeTone : uint8_t {
+		Neutral = 0,
+		Positive,
+		Warning,
+		Accent,
+	};
+
+	enum class FieldTone : uint8_t {
+		Default = 0,
+		Accent,
+	};
+
+	struct RgbColor {
+		uint8_t r = 0;
+		uint8_t g = 0;
+		uint8_t b = 0;
+	};
+
 	struct ItemFlagFacts {
 		bool unpassable = false;
 		bool moveable = false;
@@ -37,8 +55,27 @@ namespace PaletteTooltip {
 		bool stackable = false;
 		bool block_missiles = false;
 		bool block_pathfinder = false;
-		bool has_elevation = false;
+		// Directional floor-change flags (general floor_change is only a fallback if none of these are set).
+		bool floor_change_down = false;
+		bool floor_change_north = false;
+		bool floor_change_south = false;
+		bool floor_change_east = false;
+		bool floor_change_west = false;
 		bool floor_change = false;
+		// Special object roles derived from ItemDefinitionView.
+		bool is_container = false;
+		bool is_teleport = false;
+		bool is_magic_field = false;
+		bool is_bed = false;
+		bool is_depot = false;
+		bool is_mailbox = false;
+		bool is_trash_holder = false;
+		bool is_fluid_container = false;
+		bool is_podium = false;
+		bool is_door = false;
+		bool is_key = false;
+		// Secondary behavior flags.
+		bool has_elevation = false;
 		bool full_tile = false;
 		bool readable = false;
 		bool writeable = false;
@@ -51,9 +88,39 @@ namespace PaletteTooltip {
 		bool decays = false;
 	};
 
-	// Flag names of one item in fixed priority order. Every item gets Walkable/Unpassable and
+	enum class DecayStatus : uint8_t {
+		None = 0,
+		Transforms,
+		Vanishes,
+		Loop,
+		Invalid,
+		Unknown,
+	};
+
+	struct DecaySummary {
+		DecayStatus status = DecayStatus::None;
+		uint32_t total_duration_seconds = 0;
+		std::vector<uint32_t> target_ids;
+		bool terminates_empty = false;
+		uint32_t source_item_id = 0;
+	};
+
+	struct ItemVisualFacts {
+		bool has_light = false;
+		uint8_t light_intensity = 0;
+		uint8_t light_color = 0;
+		std::optional<RgbColor> light_swatch;
+		bool has_minimap_color = false;
+		uint8_t minimap_color = 0;
+		std::optional<RgbColor> minimap_swatch;
+	};
+
+	// Attribute names of one item in fixed priority order. Every item gets Walkable/Unpassable and
 	// Moveable/Unmovable first.
 	[[nodiscard]] std::vector<std::string_view> DescribeFlags(const ItemFlagFacts& flags);
+	[[nodiscard]] AttributeTone ToneForAttribute(std::string_view label) noexcept;
+	[[nodiscard]] std::string FormatTypeSubtitle(std::string_view kind, uint32_t server_id, uint32_t client_id);
+	[[nodiscard]] std::string FormatCompactDuration(uint32_t seconds);
 
 	enum class TagAnchor : uint8_t {
 		TopLeft = 0,
@@ -65,12 +132,13 @@ namespace PaletteTooltip {
 	struct TileSlot {
 		uint32_t item_id = 0;
 		std::string_view tag;
+		std::string_view empty_label;
 		uint16_t overflow_count = 0;
 		bool render_empty_slot = false;
 		TagAnchor tag_anchor = TagAnchor::TopLeft;
 
 		[[nodiscard]] bool IsEmpty() const noexcept {
-			return item_id == 0 && overflow_count == 0 && !render_empty_slot;
+			return item_id == 0 && overflow_count == 0 && !render_empty_slot && empty_label.empty();
 		}
 	};
 
@@ -81,6 +149,7 @@ namespace PaletteTooltip {
 		// Client sprite grid footprint in 32x32 tiles; multi-tile items extend left/up from anchor (x, y).
 		int span_x = 1;
 		int span_y = 1;
+		int z = 0;
 	};
 
 	struct DoodadCompositeInput {
@@ -93,8 +162,11 @@ namespace PaletteTooltip {
 		int cols = 3;
 		int rows = 3;
 		bool dock_right_of_previous = false;
+		bool fit_to_previous_height = false;
 		// Row-major entries (size == cols * rows). Empty cells have IsEmpty() == true.
 		std::vector<TileSlot> slots;
+		// Optional animation sequence displayed inside a single-slot grid (e.g. "Decays to").
+		std::vector<TileSlot> animated_frames;
 	};
 
 	struct BrushFactsInput {
@@ -102,13 +174,18 @@ namespace PaletteTooltip {
 		std::string kind;
 		CardAccent accent = CardAccent::Default;
 		uint32_t primary_item_id = 0;
+		uint32_t primary_client_id = 0;
 		std::vector<uint32_t> variant_ids;
 		std::vector<uint32_t> doodad_single_ids;
 		std::vector<DoodadCompositeInput> doodad_composites;
+		std::optional<ItemFlagFacts> primary_flags;
 		std::vector<ItemFlagFacts> flag_items;
+		ItemVisualFacts visual {};
+		std::vector<uint32_t> rotate_to_ids;
+		DecaySummary decay {};
 		std::optional<std::array<uint32_t, 13>> default_autoborder;
+		bool default_autoborder_outer = true;
 		std::optional<std::array<uint32_t, 13>> optional_border;
-		size_t extra_border_count = 0;
 		std::array<uint32_t, 17> wall_alignments {};
 		std::vector<uint32_t> wall_doors;
 		std::array<uint32_t, 14> carpet_alignments {};
@@ -121,13 +198,21 @@ namespace PaletteTooltip {
 		std::string name;
 		std::string kind = "Item";
 		ItemFlagFacts flags {};
-		float weight_oz = 0.0f;
-		int attack = 0;
-		int defense = 0;
-		int armor = 0;
-		int volume = 0;
-		int speed = 0;
-		uint32_t charges = 0;
+		ItemVisualFacts visual {};
+		std::vector<uint32_t> rotate_to_ids;
+		DecaySummary decay {};
+	};
+
+	struct CardField {
+		std::string label;
+		std::string value;
+		FieldTone tone = FieldTone::Default;
+		std::optional<RgbColor> swatch;
+	};
+
+	struct AttributeGroup {
+		std::string title;
+		std::vector<std::string_view> flags;
 	};
 
 	struct CardData {
@@ -135,9 +220,8 @@ namespace PaletteTooltip {
 		std::string subtitle;
 		CardAccent accent = CardAccent::Default;
 		uint32_t header_item_id = 0;
-		std::vector<std::string_view> flags;
-		std::string decay_text;
-		std::vector<std::string> stat_lines;
+		std::vector<CardField> left_fields;
+		std::vector<AttributeGroup> attribute_groups;
 		std::string variants_title = "Tiles";
 		int variant_cols = 4;
 		std::vector<TileSlot> variant_slots;
@@ -166,9 +250,15 @@ namespace PaletteTooltip {
 		bool flush_in_group = false;
 	};
 
-	struct PositionedBadge {
-		RectF rect;
-		std::string_view label;
+	struct PositionedField {
+		std::string label;
+		std::string value;
+		float label_x = 0.0f;
+		float value_x = 0.0f;
+		float y = 0.0f;
+		FieldTone tone = FieldTone::Default;
+		std::optional<RectF> swatch_rect;
+		std::optional<RgbColor> swatch_color;
 	};
 
 	struct PositionedSection {
@@ -177,19 +267,34 @@ namespace PaletteTooltip {
 		float title_y = 0.0f;
 		std::vector<RectF> group_frames;
 		std::vector<PositionedSlot> slots;
+		std::vector<TileSlot> animated_frames;
 	};
 
-	struct PositionedText {
+	struct PositionedLabel {
 		float x = 0.0f;
 		float y = 0.0f;
 		std::string text;
+	};
+
+	struct PositionedAttribute {
+		float dot_cx = 0.0f;
+		float dot_cy = 0.0f;
+		float dot_r = 0.0f;
+		float text_x = 0.0f;
+		float y = 0.0f;
+		std::string_view label;
+		AttributeTone tone = AttributeTone::Neutral;
+	};
+
+	struct PositionedAttributeGroup {
+		PositionedLabel header;
+		std::vector<PositionedAttribute> items;
 	};
 
 	struct CardTypography {
 		float ui_scale = 1.0f; // dpi_scale * tile_scale
 		float title_font = 12.5f;
 		float subtitle_font = 10.5f;
-		float badge_font = 10.0f;
 		float body_font = 10.5f;
 		float section_font = 10.5f;
 		float overflow_font = 11.0f;
@@ -208,15 +313,18 @@ namespace PaletteTooltip {
 		float col_divider_x = 0.0f;
 		float col_divider_top = 0.0f;
 		float col_divider_bottom = 0.0f;
-		std::vector<PositionedBadge> flag_badges;
-		std::optional<PositionedText> decay_line;
-		std::vector<PositionedText> stat_lines;
+		std::optional<PositionedLabel> left_fields_header;
+		std::vector<PositionedField> left_fields;
+		std::optional<RectF> left_divider;
+		std::vector<PositionedAttributeGroup> attribute_groups;
 		std::vector<PositionedSection> right_sections;
 	};
 
 	struct LayoutOptions {
 		float tile_size = 32.0f;
 	};
+
+	[[nodiscard]] size_t SelectAnimatedFrameIndex(size_t frame_count, uint32_t step) noexcept;
 
 	[[nodiscard]] CardLayout ComputeLayout(
 		const CardData& card,

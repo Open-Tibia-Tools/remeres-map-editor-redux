@@ -10,6 +10,7 @@
 #include <wx/popupwin.h>
 #include <wx/timer.h>
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -34,6 +35,8 @@ namespace rme::ui::tooltip {
 
 		[[nodiscard]] virtual wxSize MeasurePrePaint(wxWindow* reference, float dpi_scale) const = 0;
 		[[nodiscard]] virtual wxSize MeasureWithNVG(NVGcontext* vg, float dpi_scale) const = 0;
+		[[nodiscard]] virtual uint32_t AnimationIntervalMs() const { return 0; }
+		virtual void SetAnimationStep(uint32_t /*step*/) { }
 		virtual void Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const = 0;
 	};
 
@@ -41,6 +44,7 @@ namespace rme::ui::tooltip {
 	class NanoVGTooltipPopup : public wxPopupWindow {
 	public:
 		explicit NanoVGTooltipPopup(wxWindow* parent);
+		~NanoVGTooltipPopup() override;
 
 		void ShowAt(std::unique_ptr<INanoVGTooltipRenderer> renderer, const wxPoint& screen_point);
 		void HideTip();
@@ -50,10 +54,25 @@ namespace rme::ui::tooltip {
 
 	private:
 		class InnerCanvas;
+		class AnimTimer final : public wxTimer {
+		public:
+			explicit AnimTimer(NanoVGTooltipPopup& popup) :
+				popup_(popup) { }
+			void Notify() override {
+				popup_.OnAnimTimer();
+			}
+
+		private:
+			NanoVGTooltipPopup& popup_;
+		};
+
+		void OnAnimTimer();
 
 		InnerCanvas* canvas_ = nullptr;
 		std::unique_ptr<INanoVGTooltipRenderer> renderer_;
 		wxPoint anchor_point_;
+		AnimTimer anim_timer_ { *this };
+		uint32_t anim_step_ = 0;
 	};
 
 	// Reusable hover-delay & lifecycle controller driving a NanoVGTooltipPopup for any grid/control.

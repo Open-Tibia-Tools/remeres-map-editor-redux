@@ -107,12 +107,19 @@ namespace rme::ui::tooltip {
 		SetSizer(sizer);
 	}
 
+	NanoVGTooltipPopup::~NanoVGTooltipPopup() {
+		anim_timer_.Stop();
+	}
+
 	void NanoVGTooltipPopup::ShowAt(std::unique_ptr<INanoVGTooltipRenderer> renderer, const wxPoint& screen_point) {
 		if (!renderer) {
 			HideTip();
 			return;
 		}
+		anim_timer_.Stop();
+		anim_step_ = 0;
 		renderer_ = std::move(renderer);
+		renderer_->SetAnimationStep(0);
 		anchor_point_ = screen_point;
 		canvas_->SetRenderer(renderer_.get());
 
@@ -135,6 +142,10 @@ namespace rme::ui::tooltip {
 			Show();
 		}
 		canvas_->Refresh(false);
+		const uint32_t anim_interval_ms = renderer_->AnimationIntervalMs();
+		if (anim_interval_ms > 0) {
+			anim_timer_.Start(static_cast<int>(anim_interval_ms));
+		}
 	}
 
 	void NanoVGTooltipPopup::SyncLayoutFromPaint(const wxSize& measured_size) {
@@ -162,6 +173,8 @@ namespace rme::ui::tooltip {
 	}
 
 	void NanoVGTooltipPopup::HideTip() {
+		anim_timer_.Stop();
+		anim_step_ = 0;
 		if (IsShown()) {
 			Hide();
 		}
@@ -169,6 +182,16 @@ namespace rme::ui::tooltip {
 			canvas_->SetRenderer(nullptr);
 		}
 		renderer_.reset();
+	}
+
+	void NanoVGTooltipPopup::OnAnimTimer() {
+		if (!IsShown() || !renderer_ || !canvas_) {
+			anim_timer_.Stop();
+			return;
+		}
+		++anim_step_;
+		renderer_->SetAnimationStep(anim_step_);
+		canvas_->Refresh(false);
 	}
 
 	NanoVGTooltipController::NanoVGTooltipController(wxWindow* owner, HitTestFn hit_test, BuildRendererFn build_renderer) :

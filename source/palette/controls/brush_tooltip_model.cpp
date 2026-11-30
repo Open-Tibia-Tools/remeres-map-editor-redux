@@ -16,20 +16,134 @@ namespace PaletteTooltip {
 		constexpr size_t kMaxDoodadVariantSlots = 16; // 2 rows x 8 columns max
 		constexpr size_t kMaxDoodadComposites = 12;
 		constexpr size_t kMaxDoorSlots = 4;
+		constexpr size_t kMaxRotateSlots = 8;
 		constexpr size_t kMaxFlags = 14;
 
-		void AppendUniqueFlagUnion(std::span<const ItemFlagFacts> items, std::vector<std::string_view>& out, size_t& out_decaying) {
-			out.clear();
+		[[nodiscard]] std::string_view DecayStatusLabel(DecayStatus status) noexcept {
+			switch (status) {
+				case DecayStatus::Transforms: return "Transforms";
+				case DecayStatus::Vanishes: return "Vanishes";
+				case DecayStatus::Loop: return "Loop";
+				case DecayStatus::Invalid: return "Invalid";
+				case DecayStatus::Unknown:
+				case DecayStatus::None:
+				default:
+					return {};
+			}
+		}
+
+		[[nodiscard]] std::string FormatDecayFieldValue(
+			const DecaySummary& decay,
+			size_t decaying_count,
+			size_t total_flag_items
+		) {
+			const std::string_view status_text = DecayStatusLabel(decay.status);
+			const std::string duration = FormatCompactDuration(decay.total_duration_seconds);
+			if (!status_text.empty()) {
+				if (total_flag_items > 1 && decaying_count > 0 && decaying_count < total_flag_items) {
+					return std::format("{} ({}/{})", status_text, decaying_count, total_flag_items);
+				}
+				if (!duration.empty()) {
+					return std::format("{} ({})", status_text, duration);
+				}
+				return std::string(status_text);
+			}
+			if (total_flag_items <= 1) {
+				return duration.empty() ? std::string("Yes") : duration;
+			}
+			return std::format("{} of {}", decaying_count, total_flag_items);
+		}
+
+		void AppendVisualAndDecayFields(
+			const ItemVisualFacts& visual,
+			const DecaySummary& decay,
+			size_t decaying_count,
+			size_t total_flag_items,
+			std::vector<CardField>& out
+		) {
+			if (visual.has_light) {
+				out.push_back(CardField {
+					.label = "Light",
+					.value = visual.light_swatch.has_value() ? std::string {} : std::format("Lvl {}", visual.light_intensity),
+					.tone = FieldTone::Default,
+					.swatch = visual.light_swatch,
+				});
+			}
+			if (visual.has_minimap_color && visual.minimap_color != 0) {
+				out.push_back(CardField {
+					.label = "Minimap",
+					.value = visual.minimap_swatch.has_value() ? std::string {} : std::format("#{}", visual.minimap_color),
+					.tone = FieldTone::Default,
+					.swatch = visual.minimap_swatch,
+				});
+			}
+			if (decay.status != DecayStatus::None || decaying_count > 0) {
+				out.push_back(CardField {
+					.label = "Decays",
+					.value = FormatDecayFieldValue(decay, decaying_count, total_flag_items),
+					.tone = FieldTone::Accent,
+				});
+			}
+		}
+
+		void BuildBrushAttributeGroups(
+			const std::optional<ItemFlagFacts>& primary_flags,
+			std::span<const ItemFlagFacts> flag_items,
+			std::vector<AttributeGroup>& out_groups,
+			size_t& out_decaying,
+			size_t& out_total_items
+		) {
+			out_groups.clear();
 			out_decaying = 0;
-			for (const ItemFlagFacts& item : items) {
+			out_total_items = 0;
+
+			const ItemFlagFacts* main_src = nullptr;
+			std::span<const ItemFlagFacts> other_srcs {};
+			if (primary_flags.has_value()) {
+				main_src = &*primary_flags;
+				other_srcs = flag_items;
+			} else if (!flag_items.empty()) {
+				main_src = &flag_items.front();
+				other_srcs = flag_items.subspan(1);
+			} else {
+				return;
+			}
+
+			out_total_items = 1 + other_srcs.size();
+			out_decaying = main_src->decays ? 1 : 0;
+
+			const std::vector<std::string_view> all_main = DescribeFlags(*main_src);
+			std::vector<std::string_view> main_capped = all_main;
+			if (main_capped.size() > kMaxFlags) {
+				main_capped.resize(kMaxFlags);
+			}
+
+			std::vector<std::string_view> other_flags;
+			for (const ItemFlagFacts& item : other_srcs) {
+				out_decaying += item.decays ? 1 : 0;
 				for (const std::string_view name : DescribeFlags(item)) {
-					if (std::ranges::find(out, name) == out.end()) {
-						if (out.size() < kMaxFlags) {
-							out.push_back(name);
-						}
+					if (std::ranges::find(all_main, name) == all_main.end()
+						&& std::ranges::find(other_flags, name) == other_flags.end()
+						&& other_flags.size() < kMaxFlags) {
+						other_flags.push_back(name);
 					}
 				}
-				out_decaying += item.decays ? 1 : 0;
+			}
+
+			if (other_flags.empty()) {
+				out_groups.push_back(AttributeGroup {
+					.title = "Attributes",
+					.flags = std::move(main_capped),
+				});
+			} else {
+				out_groups.push_back(AttributeGroup {
+					.title = "Main brush",
+					.flags = std::move(main_capped),
+				});
+				out_groups.push_back(AttributeGroup {
+					.title = "Others",
+					.flags = std::move(other_flags),
+				});
 			}
 		}
 
@@ -55,6 +169,52 @@ namespace PaletteTooltip {
 				out.push_back(TileSlot { .item_id = ids[i] });
 			}
 			out.push_back(TileSlot { .overflow_count = static_cast<uint16_t>(ids.size() - shown) });
+		}
+
+		[[nodiscard]] std::optional<SpatialGrid> FinalizeLinearGrid(std::string title, std::vector<TileSlot> slots) {
+			if (slots.empty()) {
+				return std::nullopt;
+			}
+			SpatialGrid grid;
+			grid.title = std::move(title);
+			grid.slots = std::move(slots);
+			grid.cols = static_cast<int>(std::min<size_t>(grid.slots.size(), 4));
+			grid.rows = (static_cast<int>(grid.slots.size()) + grid.cols - 1) / grid.cols;
+			return grid;
+		}
+
+		[[nodiscard]] std::optional<SpatialGrid> BuildRotateToGrid(std::span<const uint32_t> rotate_to_ids) {
+			if (rotate_to_ids.empty()) {
+				return std::nullopt;
+			}
+			std::vector<TileSlot> slots;
+			AppendCappedSlots(rotate_to_ids, kMaxRotateSlots, slots);
+			return FinalizeLinearGrid("Rotate to", std::move(slots));
+		}
+
+		[[nodiscard]] std::optional<SpatialGrid> BuildDecayToGrid(const DecaySummary& decay) {
+			const size_t target_count = decay.target_ids.size() + (decay.terminates_empty ? 1 : 0);
+			if (target_count == 0) {
+				return std::nullopt;
+			}
+			std::vector<TileSlot> frames;
+			frames.reserve(target_count + (decay.source_item_id != 0 ? 1 : 0));
+			if (decay.source_item_id != 0) {
+				frames.push_back(TileSlot { .item_id = decay.source_item_id });
+			}
+			for (const uint32_t id : decay.target_ids) {
+				frames.push_back(TileSlot { .item_id = id });
+			}
+			if (decay.terminates_empty) {
+				frames.push_back(TileSlot { .empty_label = "empty" });
+			}
+			std::vector<TileSlot> preview_slot;
+			preview_slot.push_back(frames.front());
+			std::optional<SpatialGrid> grid = FinalizeLinearGrid("Decays to", std::move(preview_slot));
+			if (grid) {
+				grid->animated_frames = std::move(frames);
+			}
+			return grid;
 		}
 
 		void AppendGroundVariantsRow(std::span<const uint32_t> ids, std::vector<TileSlot>& out) {
@@ -144,8 +304,11 @@ namespace PaletteTooltip {
 				}
 				const int sx = std::max(1, c.span_x);
 				const int sy = std::max(1, c.span_y);
-				const int left = c.x - (sx - 1);
-				const int top = c.y - (sy - 1);
+				// Upper floors (z < 0) project upward-left by (-z, -z) in Tibia screen space.
+				const int proj_x = c.x + c.z;
+				const int proj_y = c.y + c.z;
+				const int left = proj_x - (sx - 1);
+				const int top = proj_y - (sy - 1);
 				if (!has_valid) {
 					min_x = left;
 					min_y = top;
@@ -162,20 +325,28 @@ namespace PaletteTooltip {
 			for (const CompositeCell& c : comp.cells) {
 				if (c.item_id != 0) {
 					norm.cells.push_back(CompositeCell {
-						.x = c.x - min_x,
-						.y = c.y - min_y,
+						.x = (c.x + c.z) - min_x,
+						.y = (c.y + c.z) - min_y,
 						.item_id = c.item_id,
 						.span_x = std::max(1, c.span_x),
 						.span_y = std::max(1, c.span_y),
+						.z = c.z,
 					});
 				}
 			}
-			// Preserve NW-to-SE Painter's draw order (diagonal x+y, then y, x) and same-tile stack order.
+			// Draw lower floors (larger z) first, then NW-to-SE Painter's diagonal order within each floor.
 			std::ranges::stable_sort(norm.cells, [](const CompositeCell& a, const CompositeCell& b) {
+				if (a.z != b.z) {
+					return a.z > b.z;
+				}
 				const int da = a.x + a.y;
 				const int db = b.x + b.y;
-				if (da != db) return da < db;
-				if (a.y != b.y) return a.y < b.y;
+				if (da != db) {
+					return da < db;
+				}
+				if (a.y != b.y) {
+					return a.y < b.y;
+				}
 				return a.x < b.x;
 			});
 			return norm;
@@ -193,77 +364,119 @@ namespace PaletteTooltip {
 			return tiles[5] != 0 || tiles[6] != 0 || tiles[7] != 0 || tiles[8] != 0;
 		}
 
+		[[nodiscard]] TileSlot MakeBorderSlot(uint32_t item_id, std::string_view tag, TagAnchor anchor, bool render_empty = true) noexcept {
+			if (item_id == 0) {
+				return TileSlot { .render_empty_slot = render_empty };
+			}
+			return TileSlot { .item_id = item_id, .tag = tag, .tag_anchor = anchor };
+		}
+
 		SpatialGrid Build3x3BorderGrid(
 			std::string title,
 			const std::array<uint32_t, 13>& tiles,
 			uint32_t center_item_id,
-			std::string_view center_tag
+			std::string_view center_tag,
+			bool render_empty_center,
+			bool prefer_inner_corners,
+			bool align_outer = true
 		) {
-			const bool fallback_to_inner = !HasDiagCorners(tiles) && HasInnerCorners(tiles);
-			const TileSlot nw = fallback_to_inner
-				? TileSlot { .item_id = tiles[5], .tag = "CNW", .tag_anchor = TagAnchor::BottomRight }
-				: TileSlot { .item_id = tiles[9], .tag = "NW" };
-			const TileSlot ne = fallback_to_inner
-				? TileSlot { .item_id = tiles[6], .tag = "CNE", .tag_anchor = TagAnchor::BottomLeft }
-				: TileSlot { .item_id = tiles[10], .tag = "NE" };
-			const TileSlot sw = fallback_to_inner
-				? TileSlot { .item_id = tiles[7], .tag = "CSW", .tag_anchor = TagAnchor::TopRight }
-				: TileSlot { .item_id = tiles[12], .tag = "SW" };
-			const TileSlot se = fallback_to_inner
-				? TileSlot { .item_id = tiles[8], .tag = "CSE", .tag_anchor = TagAnchor::TopLeft }
-				: TileSlot { .item_id = tiles[11], .tag = "SE" };
-
 			SpatialGrid grid;
 			grid.title = std::move(title);
 			grid.cols = 3;
 			grid.rows = 3;
+			const TileSlot center_slot = MakeBorderSlot(
+				center_item_id,
+				center_item_id != 0 ? center_tag : std::string_view {},
+				TagAnchor::TopLeft,
+				render_empty_center
+			);
+
+			if (!align_outer) {
+				// Inner borders (align="inner") sit along the brush island's own perimeter: [NW,N,NE / W,Base,E / SW,S,SE].
+				const bool use_inner = !HasDiagCorners(tiles) && HasInnerCorners(tiles);
+				grid.slots = {
+					use_inner ? MakeBorderSlot(tiles[5], "CNW", TagAnchor::TopLeft) : MakeBorderSlot(tiles[9], "NW", TagAnchor::TopLeft),
+					MakeBorderSlot(tiles[1], "N", TagAnchor::TopLeft),
+					use_inner ? MakeBorderSlot(tiles[6], "CNE", TagAnchor::TopRight) : MakeBorderSlot(tiles[10], "NE", TagAnchor::TopRight),
+					MakeBorderSlot(tiles[4], "W", TagAnchor::TopLeft),
+					center_slot,
+					MakeBorderSlot(tiles[2], "E", TagAnchor::TopRight),
+					use_inner ? MakeBorderSlot(tiles[7], "CSW", TagAnchor::BottomLeft) : MakeBorderSlot(tiles[12], "SW", TagAnchor::BottomLeft),
+					MakeBorderSlot(tiles[3], "S", TagAnchor::BottomLeft),
+					use_inner ? MakeBorderSlot(tiles[8], "CSE", TagAnchor::BottomRight) : MakeBorderSlot(tiles[11], "SE", TagAnchor::BottomRight),
+				};
+				return grid;
+			}
+
+			// Outer borders (align="outer") extend onto neighbor tiles facing Base (SE/S/SW on top, E/Base/W middle, NE/N/NW bottom).
+			// For ground/carpet brushes, C** corners form the compact rounded perimeter; Optional Border prefers D** diagonals.
+			const bool use_inner = prefer_inner_corners
+				? (HasInnerCorners(tiles) || !HasDiagCorners(tiles))
+				: (!HasDiagCorners(tiles) && HasInnerCorners(tiles));
+			const TileSlot tl = use_inner
+				? MakeBorderSlot(tiles[8], "CSE", TagAnchor::TopLeft)
+				: MakeBorderSlot(tiles[11], "SE", TagAnchor::TopLeft);
+			const TileSlot tr = use_inner
+				? MakeBorderSlot(tiles[7], "CSW", TagAnchor::TopRight)
+				: MakeBorderSlot(tiles[12], "SW", TagAnchor::TopRight);
+			const TileSlot bl = use_inner
+				? MakeBorderSlot(tiles[6], "CNE", TagAnchor::BottomLeft)
+				: MakeBorderSlot(tiles[10], "NE", TagAnchor::BottomLeft);
+			const TileSlot br = use_inner
+				? MakeBorderSlot(tiles[5], "CNW", TagAnchor::BottomRight)
+				: MakeBorderSlot(tiles[9], "NW", TagAnchor::BottomRight);
+
 			grid.slots = {
-				nw,
-				TileSlot { .item_id = tiles[1], .tag = "N" },
-				ne,
-				TileSlot { .item_id = tiles[4], .tag = "W" },
-				TileSlot { .item_id = center_item_id, .tag = center_item_id != 0 ? center_tag : std::string_view {} },
-				TileSlot { .item_id = tiles[2], .tag = "E" },
-				sw,
-				TileSlot { .item_id = tiles[3], .tag = "S" },
-				se,
+				tl,
+				MakeBorderSlot(tiles[3], "S", TagAnchor::TopLeft),
+				tr,
+				MakeBorderSlot(tiles[2], "E", TagAnchor::TopLeft),
+				center_slot,
+				MakeBorderSlot(tiles[4], "W", TagAnchor::TopRight),
+				bl,
+				MakeBorderSlot(tiles[1], "N", TagAnchor::BottomLeft),
+				br,
 			};
 			return grid;
 		}
 
-		std::optional<SpatialGrid> BuildInnerCornersGrid(const std::array<uint32_t, 13>& tiles) {
+		std::optional<SpatialGrid> BuildSideCornersGrid(const std::array<uint32_t, 13>& tiles, bool align_outer = true) {
 			struct CornerSpec {
 				size_t index;
 				std::string_view tag;
 				TagAnchor anchor;
 			};
-			static constexpr std::array<CornerSpec, 4> corners { {
-				{ 5, "CNW", TagAnchor::BottomRight },
-				{ 6, "CNE", TagAnchor::BottomLeft },
-				{ 7, "CSW", TagAnchor::TopRight },
-				{ 8, "CSE", TagAnchor::TopLeft },
+			static constexpr std::array<CornerSpec, 4> diag_corners { {
+				{ 11, "SE", TagAnchor::TopLeft },
+				{ 12, "SW", TagAnchor::TopRight },
+				{ 10, "NE", TagAnchor::BottomLeft },
+				{ 9, "NW", TagAnchor::BottomRight },
+			} };
+			static constexpr std::array<CornerSpec, 4> inner_corners { {
+				{ 5, "CNW", TagAnchor::TopLeft },
+				{ 6, "CNE", TagAnchor::TopRight },
+				{ 7, "CSW", TagAnchor::BottomLeft },
+				{ 8, "CSE", TagAnchor::BottomRight },
 			} };
 			if (!HasInnerCorners(tiles)) {
 				return std::nullopt;
 			}
 
 			SpatialGrid grid;
-			grid.title = "Corners";
 			grid.cols = 1;
+			grid.rows = 4;
 			grid.dock_right_of_previous = true;
+			grid.fit_to_previous_height = true;
 			if (!HasDiagCorners(tiles)) {
-				// Single-corner carpets/borders promote CNW..CSE into the 3x3 grid and leave 4 empty slots here.
+				// Only C** corners exist and already sit in the 3x3 perimeter; show 4 empty wells in the side column.
 				grid.slots.assign(4, TileSlot { .render_empty_slot = true });
-				grid.rows = 4;
 				return grid;
 			}
 
-			for (const auto& c : corners) {
-				if (tiles[c.index] != 0) {
-					grid.slots.push_back(TileSlot { .item_id = tiles[c.index], .tag = c.tag, .tag_anchor = c.anchor });
-				}
+			const auto& specs = align_outer ? diag_corners : inner_corners;
+			for (const auto& c : specs) {
+				grid.slots.push_back(MakeBorderSlot(tiles[c.index], c.tag, c.anchor));
 			}
-			grid.rows = static_cast<int>(grid.slots.size());
 			return grid;
 		}
 
@@ -272,39 +485,27 @@ namespace PaletteTooltip {
 				size_t index;
 				std::string_view tag;
 			};
-			static constexpr std::array<AlignmentSpec, 17> kOrder { {
+			static constexpr std::array<AlignmentSpec, 4> kCore { {
+				{ 0, "Pole" },
 				{ 6, "H" },
 				{ 9, "V" },
-				{ 0, "Pole" },
-				{ 8, "N" },
-				{ 2, "E" },
-				{ 1, "S" },
-				{ 4, "W" },
 				{ 3, "NW" },
-				{ 5, "NE" },
-				{ 10, "SW" },
-				{ 12, "SE" },
-				{ 14, "NT" },
-				{ 11, "ET" },
-				{ 7, "ST" },
-				{ 13, "WT" },
-				{ 15, "+" },
-				{ 16, "U" },
 			} };
+
+			const bool has_core = std::ranges::any_of(kCore, [&](const AlignmentSpec& s) {
+				return wall_alignments[s.index] != 0;
+			});
+			if (!has_core) {
+				return std::nullopt;
+			}
 
 			SpatialGrid grid;
 			grid.title = "Wall Pieces";
-			for (const auto& spec : kOrder) {
-				if (wall_alignments[spec.index] != 0) {
-					grid.slots.push_back(TileSlot { .item_id = wall_alignments[spec.index], .tag = spec.tag });
-				}
+			grid.cols = 2;
+			grid.rows = 2;
+			for (const auto& spec : kCore) {
+				grid.slots.push_back(MakeBorderSlot(wall_alignments[spec.index], spec.tag, TagAnchor::TopLeft));
 			}
-			if (grid.slots.empty()) {
-				return std::nullopt;
-			}
-			grid.cols = std::min(4, static_cast<int>(grid.slots.size()));
-			grid.rows = (static_cast<int>(grid.slots.size()) + grid.cols - 1) / grid.cols;
-			grid.slots.resize(static_cast<size_t>(grid.cols * grid.rows));
 			return grid;
 		}
 
@@ -314,71 +515,158 @@ namespace PaletteTooltip {
 			}
 			std::array<uint32_t, 13> border_part {};
 			std::copy_n(carpet.begin(), 13, border_part.begin());
-			return Build3x3BorderGrid("Carpet Layout", border_part, carpet[13], "Ctr");
+
+			const bool has_ns = (carpet[1] != 0 || carpet[3] != 0);
+			const bool has_ew = (carpet[2] != 0 || carpet[4] != 0);
+			if (!HasDiagCorners(border_part) && HasInnerCorners(border_part)) {
+				if (has_ns && !has_ew) {
+					// Horizontal 3x2 strip carpet (e.g. horizontal table-carpets) without dummy center.
+					SpatialGrid grid;
+					grid.title = "Carpet Layout";
+					grid.cols = 3;
+					grid.rows = 2;
+					grid.slots = {
+						MakeBorderSlot(carpet[8], "CSE", TagAnchor::TopLeft),  MakeBorderSlot(carpet[3], "S", TagAnchor::TopLeft),
+						MakeBorderSlot(carpet[7], "CSW", TagAnchor::TopRight), MakeBorderSlot(carpet[6], "CNE", TagAnchor::BottomLeft),
+						MakeBorderSlot(carpet[1], "N", TagAnchor::BottomLeft), MakeBorderSlot(carpet[5], "CNW", TagAnchor::BottomRight),
+					};
+					return grid;
+				}
+				if (has_ew && !has_ns) {
+					// Vertical 2x3 strip carpet (e.g. vertical table-carpets) without dummy center.
+					SpatialGrid grid;
+					grid.title = "Carpet Layout";
+					grid.cols = 2;
+					grid.rows = 3;
+					grid.slots = {
+						MakeBorderSlot(carpet[8], "CSE", TagAnchor::TopLeft),    MakeBorderSlot(carpet[7], "CSW", TagAnchor::TopRight),
+						MakeBorderSlot(carpet[2], "E", TagAnchor::TopLeft),      MakeBorderSlot(carpet[4], "W", TagAnchor::TopRight),
+						MakeBorderSlot(carpet[6], "CNE", TagAnchor::BottomLeft), MakeBorderSlot(carpet[5], "CNW", TagAnchor::BottomRight),
+					};
+					return grid;
+				}
+			}
+			return Build3x3BorderGrid("Carpet Layout", border_part, carpet[13], "Ctr", true, true);
 		}
 
-		std::optional<SpatialGrid> BuildTableCrossGrid(const std::array<uint32_t, 7>& table) {
-			if (!AnyNonZero(table)) {
+		std::optional<SpatialGrid> BuildTableHorizontalGrid(const std::array<uint32_t, 7>& table) {
+			if (table[3] == 0 && table[4] == 0 && table[2] == 0) {
 				return std::nullopt;
 			}
 			SpatialGrid grid;
 			grid.title = "Table Layout";
 			grid.cols = 3;
-			grid.rows = 3;
-			grid.slots = {
-				TileSlot {},
-				TileSlot { .item_id = table[0], .tag = "N" },
-				TileSlot {},
-				TileSlot { .item_id = table[3], .tag = "W" },
-				TileSlot { .item_id = table[4], .tag = "H" },
-				TileSlot { .item_id = table[2], .tag = "E" },
-				TileSlot {},
-				TileSlot { .item_id = table[1], .tag = "S" },
-				TileSlot {},
-			};
-			// Avoid blank cross if only Vertical/Alone exist.
-			const bool has_cross = std::ranges::any_of(grid.slots, [](const TileSlot& s) { return !s.IsEmpty(); });
-			if (!has_cross) {
-				return std::nullopt;
-			}
-			return grid;
-		}
-
-		std::optional<SpatialGrid> BuildTableExtrasGrid(const std::array<uint32_t, 7>& table) {
-			SpatialGrid grid;
-			grid.title = "Vertical & Alone";
-			if (table[5] != 0) {
-				grid.slots.push_back(TileSlot { .item_id = table[5], .tag = "V" });
-			}
-			if (table[6] != 0) {
-				grid.slots.push_back(TileSlot { .item_id = table[6], .tag = "Alone" });
-			}
-			if (grid.slots.empty()) {
-				return std::nullopt;
-			}
-			grid.cols = static_cast<int>(grid.slots.size());
 			grid.rows = 1;
+			grid.slots = {
+				MakeBorderSlot(table[3], "W", TagAnchor::TopLeft),
+				MakeBorderSlot(table[4], "H", TagAnchor::TopLeft),
+				MakeBorderSlot(table[2], "E", TagAnchor::TopLeft),
+			};
 			return grid;
 		}
 
-		float MeasureBadgeWidth(std::string_view label, const TextMeasureFn& measure_text, float font_size, float pad_x) {
-			return measure_text(label, font_size) + pad_x * 2.0f;
+		std::optional<SpatialGrid> BuildTableVerticalGrid(const std::array<uint32_t, 7>& table, bool dock_right) {
+			if (table[0] == 0 && table[5] == 0 && table[1] == 0) {
+				return std::nullopt;
+			}
+			SpatialGrid grid;
+			if (!dock_right) {
+				grid.title = "Table Layout";
+			}
+			grid.cols = 1;
+			grid.rows = 3;
+			grid.dock_right_of_previous = dock_right;
+			grid.fit_to_previous_height = false;
+			grid.slots = {
+				MakeBorderSlot(table[0], "N", TagAnchor::TopLeft),
+				MakeBorderSlot(table[5], "V", TagAnchor::TopLeft),
+				MakeBorderSlot(table[1], "S", TagAnchor::TopLeft),
+			};
+			return grid;
 		}
 
 	} // namespace
 
+	std::string FormatCompactDuration(uint32_t seconds) {
+		if (seconds == 0) {
+			return {};
+		}
+		if (seconds < 60) {
+			return std::format("{}s", seconds);
+		}
+		if (seconds < 3600) {
+			const uint32_t mins = seconds / 60;
+			const uint32_t rem_s = seconds % 60;
+			return (rem_s == 0) ? std::format("{}m", mins) : std::format("{}m {}s", mins, rem_s);
+		}
+		const uint32_t hours = seconds / 3600;
+		const uint32_t rem_m = (seconds % 3600) / 60;
+		return (rem_m == 0) ? std::format("{}h", hours) : std::format("{}h {}m", hours, rem_m);
+	}
+
+	std::string FormatTypeSubtitle(std::string_view kind, uint32_t server_id, uint32_t client_id) {
+		std::string id_part;
+		if (server_id != 0 && client_id != 0) {
+			id_part = std::format("SID {} / CID {}", server_id, client_id);
+		} else if (server_id != 0) {
+			id_part = std::format("#{}", server_id);
+		} else if (client_id != 0) {
+			id_part = std::format("CID {}", client_id);
+		}
+		if (!kind.empty() && !id_part.empty()) {
+			return std::format("{}  |  {}", kind, id_part);
+		}
+		if (!kind.empty()) {
+			return std::string(kind);
+		}
+		return id_part;
+	}
+
+	AttributeTone ToneForAttribute(std::string_view label) noexcept {
+		if (label == "Walkable" || label == "Moveable") {
+			return AttributeTone::Positive;
+		}
+		if (label == "Unpassable" || label == "Unmovable" || label == "Blocks missiles" || label == "Blocks pathfinder") {
+			return AttributeTone::Warning;
+		}
+		if (label.starts_with("Floor change") || label == "Teleport" || label == "Magic field" || label == "Depot"
+			|| label == "Mailbox" || label == "Trash holder" || label == "Bed" || label == "Door"
+			|| label == "Podium" || label == "Fluid container" || label == "Container" || label == "Key") {
+			return AttributeTone::Accent;
+		}
+		return AttributeTone::Neutral;
+	}
+
 	std::vector<std::string_view> DescribeFlags(const ItemFlagFacts& flags) {
 		std::vector<std::string_view> names;
-		names.reserve(16);
+		names.reserve(20);
 		names.push_back(flags.unpassable ? "Unpassable" : "Walkable");
 		names.push_back(flags.moveable ? "Moveable" : "Unmovable");
-		const std::pair<bool, std::string_view> optional_flags[] = {
+		const bool has_directional_floor_change = flags.floor_change_down || flags.floor_change_north
+			|| flags.floor_change_south || flags.floor_change_east || flags.floor_change_west;
+		const std::pair<bool, std::string_view> prioritized_flags[] = {
 			{ flags.pickupable, "Pickupable" },
 			{ flags.stackable, "Stackable" },
 			{ flags.block_missiles, "Blocks missiles" },
 			{ flags.block_pathfinder, "Blocks pathfinder" },
+			{ flags.floor_change_down, "Floor change: Down" },
+			{ flags.floor_change_north, "Floor change: North" },
+			{ flags.floor_change_south, "Floor change: South" },
+			{ flags.floor_change_east, "Floor change: East" },
+			{ flags.floor_change_west, "Floor change: West" },
+			{ !has_directional_floor_change && flags.floor_change, "Floor change" },
+			{ flags.is_teleport, "Teleport" },
+			{ flags.is_magic_field, "Magic field" },
+			{ flags.is_depot, "Depot" },
+			{ flags.is_mailbox, "Mailbox" },
+			{ flags.is_trash_holder, "Trash holder" },
+			{ flags.is_bed, "Bed" },
+			{ flags.is_door, "Door" },
+			{ flags.is_podium, "Podium" },
+			{ flags.is_fluid_container, "Fluid container" },
+			{ flags.is_container, "Container" },
+			{ flags.is_key, "Key" },
 			{ flags.has_elevation, "Has elevation" },
-			{ flags.floor_change, "Floor change" },
 			{ flags.full_tile, "Full tile" },
 			{ flags.readable, "Readable" },
 			{ flags.writeable, "Writeable" },
@@ -389,7 +677,7 @@ namespace PaletteTooltip {
 			{ flags.hook_south, "Hook south" },
 			{ flags.hook_east, "Hook east" },
 		};
-		for (const auto& [set, name] : optional_flags) {
+		for (const auto& [set, name] : prioritized_flags) {
 			if (set) {
 				names.push_back(name);
 			}
@@ -402,32 +690,24 @@ namespace PaletteTooltip {
 		card.title = input.name;
 		card.accent = input.accent;
 		card.header_item_id = input.primary_item_id;
-
-		if (!input.kind.empty() && input.primary_item_id != 0) {
-			card.subtitle = std::format("{}  |  #{}", input.kind, input.primary_item_id);
-		} else if (!input.kind.empty()) {
-			card.subtitle = input.kind;
-		} else if (input.primary_item_id != 0) {
-			card.subtitle = std::format("#{}", input.primary_item_id);
-		}
+		card.subtitle = FormatTypeSubtitle(input.kind, input.primary_item_id, input.primary_client_id);
 
 		size_t decaying = 0;
-		AppendUniqueFlagUnion(input.flag_items, card.flags, decaying);
-		if (decaying > 0) {
-			card.decay_text = input.flag_items.size() <= 1
-				? std::string("Decays")
-				: std::format("Decays: {} of {} items", decaying, input.flag_items.size());
-		}
+		size_t total_items = 0;
+		BuildBrushAttributeGroups(input.primary_flags, input.flag_items, card.attribute_groups, decaying, total_items);
+		AppendVisualAndDecayFields(input.visual, input.decay, decaying, total_items, card.left_fields);
 
 		// Spatial grids (auto-detected by populated directional arrays).
 		if (input.default_autoborder.has_value()) {
-			card.spatial_grids.push_back(Build3x3BorderGrid("Default Autoborder", *input.default_autoborder, input.primary_item_id, "Base"));
-			if (auto corners = BuildInnerCornersGrid(*input.default_autoborder)) {
+			card.spatial_grids.push_back(Build3x3BorderGrid(
+				"Default Autoborder", *input.default_autoborder, input.primary_item_id, "Base", true, true, input.default_autoborder_outer
+			));
+			if (auto corners = BuildSideCornersGrid(*input.default_autoborder, input.default_autoborder_outer)) {
 				card.spatial_grids.push_back(std::move(*corners));
 			}
 		}
 		if (input.optional_border.has_value() && AnyNonZero(*input.optional_border)) {
-			card.spatial_grids.push_back(Build3x3BorderGrid("Optional Border", *input.optional_border, 0, {}));
+			card.spatial_grids.push_back(Build3x3BorderGrid("Optional Border", *input.optional_border, 0, {}, false, false));
 		}
 		if (auto wall_grid = BuildWallAlignmentsGrid(input.wall_alignments)) {
 			card.spatial_grids.push_back(std::move(*wall_grid));
@@ -441,25 +721,30 @@ namespace PaletteTooltip {
 			card.spatial_grids.push_back(std::move(doors));
 		}
 		if (auto carpet_grid = BuildCarpetGrid(input.carpet_alignments)) {
+			const bool strip_carpet = (carpet_grid->cols != 3 || carpet_grid->rows != 3);
 			card.spatial_grids.push_back(std::move(*carpet_grid));
-			std::array<uint32_t, 13> carpet_corners {};
-			std::copy_n(input.carpet_alignments.begin(), 13, carpet_corners.begin());
-			if (auto corners = BuildInnerCornersGrid(carpet_corners)) {
-				card.spatial_grids.push_back(std::move(*corners));
+			if (!strip_carpet) {
+				std::array<uint32_t, 13> carpet_corners {};
+				std::copy_n(input.carpet_alignments.begin(), 13, carpet_corners.begin());
+				if (auto corners = BuildSideCornersGrid(carpet_corners)) {
+					card.spatial_grids.push_back(std::move(*corners));
+				}
 			}
 		}
-		if (auto table_cross = BuildTableCrossGrid(input.table_alignments)) {
-			card.spatial_grids.push_back(std::move(*table_cross));
+		auto table_h = BuildTableHorizontalGrid(input.table_alignments);
+		const bool has_table_h = table_h.has_value();
+		if (table_h) {
+			card.spatial_grids.push_back(std::move(*table_h));
 		}
-		if (auto table_extras = BuildTableExtrasGrid(input.table_alignments)) {
-			card.spatial_grids.push_back(std::move(*table_extras));
+		if (auto table_v = BuildTableVerticalGrid(input.table_alignments, has_table_h)) {
+			card.spatial_grids.push_back(std::move(*table_v));
 		}
 
 		// Variant & doodad composition tiles.
 		const bool has_directional_grids = !card.spatial_grids.empty();
 		if (has_directional_grids) {
 			if (input.variant_ids.size() > 1) {
-				card.variants_title = "Ground Variants";
+				card.variants_title = (input.accent == CardAccent::Ground) ? "Ground Variants" : "Variants";
 				AppendGroundVariantsRow(input.variant_ids, card.variant_slots);
 				card.variant_cols = 4;
 			}
@@ -477,13 +762,13 @@ namespace PaletteTooltip {
 					continue;
 				}
 				const bool seen = std::ranges::any_of(unique_comps, [&](const DoodadCompositeInput& existing) {
-					if (existing.cells.size() != norm.cells.size()) return false;
+					if (existing.cells.size() != norm.cells.size()) {
+						return false;
+					}
 					for (size_t i = 0; i < existing.cells.size(); ++i) {
-						if (existing.cells[i].x != norm.cells[i].x ||
-						    existing.cells[i].y != norm.cells[i].y ||
-						    existing.cells[i].item_id != norm.cells[i].item_id ||
-						    existing.cells[i].span_x != norm.cells[i].span_x ||
-						    existing.cells[i].span_y != norm.cells[i].span_y) {
+						if (existing.cells[i].x != norm.cells[i].x || existing.cells[i].y != norm.cells[i].y
+							|| existing.cells[i].z != norm.cells[i].z || existing.cells[i].item_id != norm.cells[i].item_id
+							|| existing.cells[i].span_x != norm.cells[i].span_x || existing.cells[i].span_y != norm.cells[i].span_y) {
 							return false;
 						}
 					}
@@ -508,22 +793,17 @@ namespace PaletteTooltip {
 			for (size_t i = 0; i < shown_comps; ++i) {
 				card.composites.push_back(std::move(unique_comps[i]));
 			}
-			if (total_comps > 1) {
-				card.stat_lines.push_back(std::format("Composites: {}", total_comps));
-			}
 		} else if (input.variant_ids.size() > 1 || (!input.variant_ids.empty() && input.variant_ids.front() != input.primary_item_id)) {
 			card.variants_title = "Items";
 			AppendDoodadItemsGrid(input.variant_ids, card.variant_cols, card.variant_slots);
 		}
 
-		if (input.variant_ids.size() > 1) {
-			card.stat_lines.push_back(std::format("Variants: {}", input.variant_ids.size()));
+		// Appended after variant/composite detection so it doesn't alter has_directional_grids.
+		if (auto rotate_grid = BuildRotateToGrid(input.rotate_to_ids)) {
+			card.spatial_grids.push_back(std::move(*rotate_grid));
 		}
-		if (input.extra_border_count > 0) {
-			card.stat_lines.push_back(std::format("Extra borders: +{}", input.extra_border_count));
-		}
-		if (!input.wall_doors.empty()) {
-			card.stat_lines.push_back(std::format("Linked doors: {}", input.wall_doors.size()));
+		if (auto decay_grid = BuildDecayToGrid(input.decay)) {
+			card.spatial_grids.push_back(std::move(*decay_grid));
 		}
 
 		card.two_column = !card.variant_slots.empty() || !card.spatial_grids.empty() || !card.composites.empty();
@@ -533,40 +813,34 @@ namespace PaletteTooltip {
 	CardData BuildItemCardData(const ItemFactsInput& input) {
 		CardData card;
 		card.title = input.name.empty() ? std::format("Item {}", input.server_id) : input.name;
-		card.subtitle = input.client_id != 0
-			? std::format("{}  |  SID {} / CID {}", input.kind, input.server_id, input.client_id)
-			: std::format("{}  |  SID {}", input.kind, input.server_id);
+		card.subtitle = FormatTypeSubtitle(input.kind, input.server_id, input.client_id);
 		card.header_item_id = input.server_id;
-		card.flags = DescribeFlags(input.flags);
-		if (card.flags.size() > kMaxFlags) {
-			card.flags.resize(kMaxFlags);
+		std::vector<std::string_view> flags = DescribeFlags(input.flags);
+		if (flags.size() > kMaxFlags) {
+			flags.resize(kMaxFlags);
 		}
-		if (input.flags.decays) {
-			card.decay_text = "Decays";
+		if (!flags.empty()) {
+			card.attribute_groups.push_back(AttributeGroup {
+				.title = "Attributes",
+				.flags = std::move(flags),
+			});
 		}
-		if (input.volume > 0) {
-			card.stat_lines.push_back(std::format("Capacity: {} slots", input.volume));
+		AppendVisualAndDecayFields(input.visual, input.decay, input.flags.decays ? 1u : 0u, 1u, card.left_fields);
+		if (auto rotate_grid = BuildRotateToGrid(input.rotate_to_ids)) {
+			card.spatial_grids.push_back(std::move(*rotate_grid));
 		}
-		if (input.speed > 0) {
-			card.stat_lines.push_back(std::format("Speed: {}", input.speed));
+		if (auto decay_grid = BuildDecayToGrid(input.decay)) {
+			card.spatial_grids.push_back(std::move(*decay_grid));
 		}
-		if (input.armor > 0) {
-			card.stat_lines.push_back(std::format("Armor: {}", input.armor));
-		}
-		if (input.attack > 0) {
-			card.stat_lines.push_back(std::format("Attack: {}", input.attack));
-		}
-		if (input.defense > 0) {
-			card.stat_lines.push_back(std::format("Defense: {}", input.defense));
-		}
-		if (input.charges > 0) {
-			card.stat_lines.push_back(std::format("Charges: {}", input.charges));
-		}
-		if (input.weight_oz > 0.0f) {
-			card.stat_lines.push_back(std::format("Weight: {:.2f} oz", input.weight_oz));
-		}
-		card.two_column = false;
+		card.two_column = !card.spatial_grids.empty();
 		return card;
+	}
+
+	size_t SelectAnimatedFrameIndex(size_t frame_count, uint32_t step) noexcept {
+		if (frame_count <= 1) {
+			return 0;
+		}
+		return static_cast<size_t>(step) % frame_count;
 	}
 
 	CardLayout ComputeLayout(
@@ -584,7 +858,6 @@ namespace PaletteTooltip {
 		typo.ui_scale = k;
 		typo.title_font = 12.5f * k;
 		typo.subtitle_font = 10.5f * k;
-		typo.badge_font = 10.0f * k;
 		typo.body_font = 10.5f * k;
 		typo.section_font = 10.5f * k;
 		typo.overflow_font = 11.0f * k;
@@ -593,11 +866,9 @@ namespace PaletteTooltip {
 		const float header_slot_sz = (tile_px + 2.0f) * s;
 		const float header_gap = 8.0f * k;
 
-		const float min_left_w = 210.0f * k;
-		const float max_left_w = std::max(270.0f * k, pad * 2.0f + header_slot_sz + header_gap + 160.0f * k);
 		const float slot_sz = (tile_px + 4.0f) * s;
-		const float slot_gap_x = 4.0f * k;
-		const float slot_gap_y = 4.5f * k;
+		const float slot_gap_x = 2.0f * k;
+		const float slot_gap_y = 2.0f * k;
 		const float tile_cell_h = slot_sz;
 
 		const float header_text_h = card.subtitle.empty() ? (16.0f * k) : (32.0f * k);
@@ -617,40 +888,84 @@ namespace PaletteTooltip {
 		const float sub_w = card.subtitle.empty() ? 0.0f : measure_text(card.subtitle, typo.subtitle_font);
 		const float header_w = pad + header_slot_sz + header_gap + std::max(title_w, sub_w) + pad;
 
-		const float left_col_w = std::clamp(std::max(min_left_w, header_w - pad * 2.0f), min_left_w, max_left_w);
+		const float swatch_sz = 10.0f * k;
+		const float swatch_gap = 5.0f * k;
+		const float field_col_gap = 10.0f * k;
+		float max_label_w = 0.0f;
+		for (const CardField& field : card.left_fields) {
+			max_label_w = std::max(max_label_w, measure_text(field.label, typo.body_font));
+		}
+		const float value_col_offset = max_label_w + field_col_gap;
+
+		float left_content_w = card.two_column ? 0.0f : std::max(0.0f, header_w - pad * 2.0f);
+		if (!card.left_fields.empty()) {
+			left_content_w = std::max(left_content_w, measure_text("Properties", typo.section_font));
+		}
+		for (const CardField& field : card.left_fields) {
+			const float swatch_w = field.swatch.has_value()
+				? (field.value.empty() ? swatch_sz : (swatch_sz + swatch_gap))
+				: 0.0f;
+			const float value_w = field.value.empty() ? 0.0f : measure_text(field.value, typo.body_font);
+			const float row_w = value_col_offset + swatch_w + value_w;
+			left_content_w = std::max(left_content_w, row_w);
+		}
+		const float dot_r = 2.5f * k;
+		const float attr_text_indent = 12.0f * k;
+		for (const AttributeGroup& group : card.attribute_groups) {
+			if (group.flags.empty()) {
+				continue;
+			}
+			left_content_w = std::max(left_content_w, measure_text(group.title, typo.section_font));
+			for (const std::string_view flag : group.flags) {
+				left_content_w = std::max(left_content_w, attr_text_indent + measure_text(flag, typo.body_font));
+			}
+		}
+
+		const float min_left_w = card.two_column ? (105.0f * k) : (135.0f * k);
+		const float max_left_w = std::max(270.0f * k, pad * 2.0f + header_slot_sz + header_gap + 160.0f * k);
+		const float left_col_w = std::clamp(left_content_w, min_left_w, max_left_w);
 		layout.divider_y = pad + header_band_h + 8.0f * k;
 
-		// Left column: flag pills + decay + stat lines
+		// Left Band 1: Properties header + key-value table (Light / Minimap / Decays)
 		float left_y = layout.divider_y + 8.0f * k;
-		const float badge_pad_x = 6.0f * k;
-		const float badge_h = 18.0f * k;
-		const float badge_gap = 4.0f * k;
-		float bx = pad;
-
-		for (const std::string_view flag : card.flags) {
-			const float bw = std::min(left_col_w, MeasureBadgeWidth(flag, measure_text, typo.badge_font, badge_pad_x));
-			if (bx > pad && (bx - pad + bw) > left_col_w) {
-				bx = pad;
-				left_y += badge_h + badge_gap;
-			}
-			layout.flag_badges.push_back(PositionedBadge {
-				.rect = RectF { bx, left_y, bw, badge_h },
-				.label = flag,
-			});
-			bx += bw + badge_gap;
-		}
-		if (!card.flags.empty()) {
-			left_y += badge_h + 6.0f * k;
-		}
-
-		if (!card.decay_text.empty()) {
-			layout.decay_line = PositionedText { .x = pad, .y = left_y, .text = card.decay_text };
+		const float value_start_x = pad + value_col_offset;
+		if (!card.left_fields.empty()) {
+			layout.left_fields_header = PositionedLabel {
+				.x = pad,
+				.y = left_y,
+				.text = "Properties",
+			};
 			left_y += 16.0f * k;
 		}
-		for (const std::string& stat : card.stat_lines) {
-			layout.stat_lines.push_back(PositionedText { .x = pad, .y = left_y, .text = stat });
-			left_y += 15.0f * k;
+		for (const CardField& field : card.left_fields) {
+			std::optional<RectF> swatch_rect;
+			float value_x = value_start_x;
+			if (field.swatch.has_value()) {
+				swatch_rect = RectF { value_start_x, left_y + 1.5f * k, swatch_sz, swatch_sz };
+				value_x = field.value.empty() ? value_start_x : (value_start_x + swatch_sz + swatch_gap);
+			}
+			layout.left_fields.push_back(PositionedField {
+				.label = field.label,
+				.value = field.value,
+				.label_x = pad,
+				.value_x = value_x,
+				.y = left_y,
+				.tone = field.tone,
+				.swatch_rect = swatch_rect,
+				.swatch_color = field.swatch,
+			});
+			left_y += 16.0f * k;
 		}
+
+		const float left_after_fields_y = left_y;
+		const bool has_nonempty_groups = std::ranges::any_of(card.attribute_groups, [](const AttributeGroup& g) {
+			return !g.flags.empty();
+		});
+		const float band1_left_bottom = card.left_fields.empty()
+			? left_after_fields_y
+			: (left_after_fields_y + 2.0f * k + 7.0f * k);
+		float left_divider_y = left_after_fields_y + 2.0f * k;
+		float attr_start_y = has_nonempty_groups ? band1_left_bottom : left_after_fields_y;
 
 		// Right column (auto-detected)
 		float right_col_w = 0.0f;
@@ -661,10 +976,15 @@ namespace PaletteTooltip {
 		bool has_prev_grid = false;
 		float prev_grid_title_y = 0.0f;
 		float prev_grid_top_y = 0.0f;
+		float prev_grid_w = 0.0f;
 		float prev_grid_h = 0.0f;
-		int prev_grid_cols = 0;
 
-		auto append_grid_section = [&](std::string title, int cols, std::span<const TileSlot> slots) {
+		auto append_grid_section = [&](
+			std::string title,
+			int cols,
+			std::span<const TileSlot> slots,
+			std::span<const TileSlot> animated_frames = {}
+		) {
 			if (cols <= 0 || slots.empty()) {
 				return;
 			}
@@ -672,14 +992,16 @@ namespace PaletteTooltip {
 			sec.title = std::move(title);
 			sec.title_x = right_x;
 			sec.title_y = right_y;
+			if (!animated_frames.empty()) {
+				sec.animated_frames.assign(animated_frames.begin(), animated_frames.end());
+			}
 			right_y += 16.0f * k;
 
-			const float title_needed_w = measure_text(sec.title, typo.section_font);
-			const float grid_w = cols * slot_sz + std::max(0, cols - 1) * slot_gap_x;
-			right_col_w = std::max({ right_col_w, title_needed_w, grid_w });
-
-			const float grid_top_y = right_y;
+			const float title_needed_w = sec.title.empty() ? 0.0f : measure_text(sec.title, typo.section_font);
 			const int rows = (static_cast<int>(slots.size()) + cols - 1) / cols;
+			const float grid_top_y = right_y;
+			const float grid_w = cols * slot_sz + std::max(0, cols - 1) * slot_gap_x;
+			const float grid_h = rows * tile_cell_h + std::max(0, rows - 1) * slot_gap_y;
 			for (size_t i = 0; i < slots.size(); ++i) {
 				if (slots[i].IsEmpty()) {
 					continue;
@@ -693,44 +1015,65 @@ namespace PaletteTooltip {
 					.slot = slots[i],
 				});
 			}
-			const float grid_h = rows * tile_cell_h + std::max(0, rows - 1) * slot_gap_y;
+			right_col_w = std::max({right_col_w, title_needed_w, grid_w});
+
 			has_prev_grid = true;
 			prev_grid_title_y = sec.title_y;
 			prev_grid_top_y = grid_top_y;
+			prev_grid_w = grid_w;
 			prev_grid_h = grid_h;
-			prev_grid_cols = cols;
 
 			right_y += grid_h + 8.0f * k;
 			layout.right_sections.push_back(std::move(sec));
 		};
 
-		auto append_docked_side_column = [&](std::string title, std::span<const TileSlot> slots) {
+		auto append_docked_side_column = [&](std::string title, std::span<const TileSlot> slots, bool fit_to_previous_height) {
 			if (slots.empty() || !has_prev_grid) {
 				append_grid_section(std::move(title), 1, slots);
 				return;
 			}
-			const float col4_x = right_x + prev_grid_cols * (slot_sz + slot_gap_x);
-			const float corner_gap = 3.0f * k;
-			const float corner_sz = std::max(12.0f * k, (prev_grid_h - 3.0f * corner_gap) * 0.25f);
-			const float corner_x = col4_x + std::max(0.0f, (slot_sz - corner_sz) * 0.5f);
+			const float side_gap = 6.0f * k;
+			const float col4_x = right_x + prev_grid_w + side_gap;
 
 			PositionedSection sec;
 			sec.title = std::move(title);
 			sec.title_x = col4_x;
 			sec.title_y = prev_grid_title_y;
+			const float title_needed_w = sec.title.empty() ? 0.0f : measure_text(sec.title, typo.section_font);
 
-			const float title_needed_w = measure_text(sec.title, typo.section_font);
-			right_col_w = std::max(right_col_w, (col4_x - right_x) + std::max(slot_sz, title_needed_w));
-
-			for (size_t i = 0; i < slots.size(); ++i) {
-				if (slots[i].IsEmpty()) {
-					continue;
+			if (fit_to_previous_height) {
+				const float corner_gap = 2.0f * k;
+				const float count_f = static_cast<float>(slots.size());
+				const float gaps_total = std::max(0.0f, count_f - 1.0f) * corner_gap;
+				const float corner_sz = std::max(12.0f * k, (prev_grid_h - gaps_total) / count_f);
+				for (size_t i = 0; i < slots.size(); ++i) {
+					if (slots[i].IsEmpty()) {
+						continue;
+					}
+					const float sy = prev_grid_top_y + static_cast<float>(i) * (corner_sz + corner_gap);
+					sec.slots.push_back(PositionedSlot {
+						.slot_rect = RectF { col4_x, sy, corner_sz, corner_sz },
+						.slot = slots[i],
+					});
 				}
-				const float sy = prev_grid_top_y + static_cast<float>(i) * (corner_sz + corner_gap);
-				sec.slots.push_back(PositionedSlot {
-					.slot_rect = RectF { corner_x, sy, corner_sz, corner_sz },
-					.slot = slots[i],
-				});
+				const float col_h = count_f * corner_sz + gaps_total;
+				right_col_w = std::max(right_col_w, (col4_x - right_x) + std::max(corner_sz, title_needed_w));
+				right_y = std::max(right_y, prev_grid_top_y + col_h + 8.0f * k);
+			} else {
+				for (size_t i = 0; i < slots.size(); ++i) {
+					if (slots[i].IsEmpty()) {
+						continue;
+					}
+					const float sy = prev_grid_top_y + static_cast<float>(i) * (tile_cell_h + slot_gap_y);
+					sec.slots.push_back(PositionedSlot {
+						.slot_rect = RectF { col4_x, sy, slot_sz, slot_sz },
+						.slot = slots[i],
+					});
+				}
+				const float count_f = static_cast<float>(slots.size());
+				const float col_h = count_f * tile_cell_h + std::max(0.0f, count_f - 1.0f) * slot_gap_y;
+				right_col_w = std::max(right_col_w, (col4_x - right_x) + std::max(slot_sz, title_needed_w));
+				right_y = std::max(right_y, prev_grid_top_y + col_h + 8.0f * k);
 			}
 			layout.right_sections.push_back(std::move(sec));
 		};
@@ -766,7 +1109,12 @@ namespace PaletteTooltip {
 				packed.push_back(PackedBox { .w = w, .h = h });
 			}
 
-			const int min_cols = (max_w >= 3 && comps.size() > 1) ? 6 : 4;
+			int min_cols = 4;
+			if (comps.size() >= 6 && max_w <= 2) {
+				min_cols = 8;
+			} else if ((comps.size() == 5 && max_w <= 2) || (max_w >= 3 && comps.size() > 1)) {
+				min_cols = 6;
+			}
 			const int pack_cols = std::max(max_w, std::clamp(std::max(min_cols, card.variant_cols), 4, 8));
 			std::vector<std::vector<bool>> occupied;
 			auto ensure_rows = [&](int needed) {
@@ -857,19 +1205,93 @@ namespace PaletteTooltip {
 			layout.col_divider_x = pad + left_col_w + col_gap * 0.5f;
 			layout.col_divider_top = layout.divider_y + 6.0f * k;
 
+			size_t sg_idx = 0;
+			bool band1_is_compact = false;
+			bool has_band2 = false;
+
 			if (!card.variant_slots.empty()) {
+				const int variant_rows = (card.variant_cols > 0)
+					? ((static_cast<int>(card.variant_slots.size()) + card.variant_cols - 1) / card.variant_cols)
+					: 0;
 				append_grid_section(card.variants_title, card.variant_cols, card.variant_slots);
-			}
-			for (const SpatialGrid& sg : card.spatial_grids) {
-				if (sg.dock_right_of_previous) {
-					append_docked_side_column(sg.title, sg.slots);
+				band1_is_compact = (variant_rows == 1);
+				has_band2 = !card.spatial_grids.empty() || !card.composites.empty();
+			} else if (!card.spatial_grids.empty()) {
+				const SpatialGrid& first = card.spatial_grids[sg_idx++];
+				if (first.dock_right_of_previous) {
+					append_docked_side_column(first.title, first.slots, first.fit_to_previous_height);
 				} else {
-					append_grid_section(sg.title, sg.cols, sg.slots);
+					append_grid_section(first.title, first.cols, first.slots, first.animated_frames);
+				}
+				int band1_max_rows = first.rows;
+				while (sg_idx < card.spatial_grids.size() && card.spatial_grids[sg_idx].dock_right_of_previous) {
+					const SpatialGrid& docked = card.spatial_grids[sg_idx++];
+					append_docked_side_column(docked.title, docked.slots, docked.fit_to_previous_height);
+					if (!docked.fit_to_previous_height && static_cast<int>(docked.slots.size()) > 1) {
+						band1_max_rows = std::max(band1_max_rows, static_cast<int>(docked.slots.size()));
+					}
+				}
+				band1_is_compact = (band1_max_rows == 1);
+				has_band2 = (sg_idx < card.spatial_grids.size() || !card.composites.empty());
+			}
+
+			// Align Band 2 headers across left (Attributes / Main brush) and right sections
+			// whenever both columns split after a compact single-row Band 1.
+			if (!card.left_fields.empty() && has_nonempty_groups && band1_is_compact && has_band2) {
+				const float band2_y = std::max(band1_left_bottom, right_y);
+				right_y = band2_y;
+				left_divider_y = band2_y - 7.0f * k;
+				attr_start_y = band2_y;
+			}
+
+			for (; sg_idx < card.spatial_grids.size(); ++sg_idx) {
+				const SpatialGrid& sg = card.spatial_grids[sg_idx];
+				if (sg.dock_right_of_previous) {
+					append_docked_side_column(sg.title, sg.slots, sg.fit_to_previous_height);
+				} else {
+					append_grid_section(sg.title, sg.cols, sg.slots, sg.animated_frames);
 				}
 			}
 			if (!card.composites.empty()) {
 				append_packed_composites(card.composites_title, card.composites);
 			}
+		}
+
+		// Left Band 2: sunken divider + Attribute groups (positioned after Band-2 alignment)
+		if (!card.left_fields.empty() && has_nonempty_groups) {
+			layout.left_divider = RectF { pad, left_divider_y, left_col_w, 1.0f };
+		}
+		left_y = attr_start_y;
+		for (size_t gi = 0; gi < card.attribute_groups.size(); ++gi) {
+			const AttributeGroup& group = card.attribute_groups[gi];
+			if (group.flags.empty()) {
+				continue;
+			}
+			if (gi > 0) {
+				left_y += 6.0f * k;
+			}
+			PositionedAttributeGroup positioned;
+			positioned.header = PositionedLabel {
+				.x = pad,
+				.y = left_y,
+				.text = group.title,
+			};
+			left_y += 16.0f * k;
+
+			positioned.items.reserve(group.flags.size());
+			for (const std::string_view flag : group.flags) {
+				positioned.items.push_back(PositionedAttribute {
+					.dot_cx = pad + 4.0f * k,
+					.dot_cy = left_y + 6.0f * k,
+					.dot_r = dot_r,
+					.text_x = pad + attr_text_indent,
+					.y = left_y,
+					.label = flag,
+					.tone = ToneForAttribute(flag),
+				});
+				left_y += 14.5f * k;
+			}
+			layout.attribute_groups.push_back(std::move(positioned));
 		}
 
 		const float body_bottom = card.two_column ? std::max(left_y, right_y) : left_y;
@@ -879,6 +1301,9 @@ namespace PaletteTooltip {
 			layout.width = std::max(header_w, pad + left_col_w + col_gap + right_col_w + pad);
 		} else {
 			layout.width = std::max(header_w, pad + left_col_w + pad);
+			if (layout.left_divider.has_value()) {
+				layout.left_divider->w = std::max(left_col_w, layout.width - pad * 2.0f);
+			}
 		}
 		layout.height = std::max(layout.divider_y + 12.0f * k, body_bottom + pad - 2.0f * k);
 		return layout;

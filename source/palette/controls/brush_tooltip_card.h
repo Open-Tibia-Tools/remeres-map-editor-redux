@@ -45,12 +45,15 @@ namespace PaletteTooltip {
 
 		[[nodiscard]] wxSize MeasurePrePaint(wxWindow* reference, float dpi_scale) const override;
 		[[nodiscard]] wxSize MeasureWithNVG(NVGcontext* vg, float dpi_scale) const override;
+		[[nodiscard]] uint32_t AnimationIntervalMs() const override;
+		void SetAnimationStep(uint32_t step) override;
 		void Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const override;
 
 	private:
 		CardData card_;
 		HeaderVisual header_visual_;
 		float tile_size_ = 32.0f;
+		uint32_t anim_step_ = 0;
 	};
 
 	[[nodiscard]] std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> MakeBrushTooltipRenderer(Brush& brush);
