@@ -274,6 +274,7 @@ void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) 
 	int texture = 0;
 	const auto badge = rme::rendering::TechnicalItemRegistry::GetBrushIndicatorType(brush);
 	if (badge == rme::rendering::TileIndicatorType::None) {
+		const HoverAnimation hover_animation(*this, hovered);
 		if (Sprite* sprite = brush->getSprite()) {
 			texture = GetOrCreateSpriteTexture(vg, sprite);
 		} else {

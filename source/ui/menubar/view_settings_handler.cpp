@@ -4,6 +4,7 @@
 #include "rendering/core/floor_visibility_mode.h"
 #include "ui/gui.h"
 #include "ui/main_menubar.h"
+#include "util/ui_tile_animation.h"
 #include <format>
 
 ViewSettingsHandler::ViewSettingsHandler(MainMenuBar* menuBar) :
@@ -87,7 +88,11 @@ void ViewSettingsHandler::LoadValues() {
 	menuBar->CheckItem(SHOW_PATHING, g_settings.getBoolean(Config::SHOW_BLOCKING));
 	menuBar->CheckItem(SHOW_TOOLTIPS, g_settings.getBoolean(Config::SHOW_TOOLTIPS));
 	menuBar->CheckItem(SHOW_PREVIEW, g_settings.getBoolean(Config::SHOW_PREVIEW));
-	menuBar->CheckItem(SHOW_UI_TILE_ANIMATIONS, g_settings.getBoolean(Config::SHOW_UI_TILE_ANIMATIONS));
+	using rme::ui::animation::Mode;
+	const Mode ui_animation = rme::ui::animation::CurrentMode();
+	menuBar->CheckItem(UI_TILE_ANIMATION_ALWAYS, ui_animation == Mode::Always);
+	menuBar->CheckItem(UI_TILE_ANIMATION_ON_HOVER, ui_animation == Mode::OnHover);
+	menuBar->CheckItem(UI_TILE_ANIMATION_OFF, ui_animation == Mode::Off);
 	menuBar->CheckItem(SHOW_WALL_HOOKS, g_settings.getBoolean(Config::SHOW_WALL_HOOKS));
 	menuBar->CheckItem(SHOW_TOWNS, g_settings.getBoolean(Config::SHOW_TOWNS));
 	menuBar->CheckItem(ALWAYS_SHOW_ZONES, g_settings.getBoolean(Config::ALWAYS_SHOW_ZONES));
@@ -163,14 +168,6 @@ void ViewSettingsHandler::OnChangeViewSettings(wxCommandEvent& event) {
 	g_settings.setInteger(Config::SHOW_BLOCKING, menuBar->IsItemChecked(SHOW_PATHING));
 	g_settings.setInteger(Config::SHOW_TOOLTIPS, menuBar->IsItemChecked(SHOW_TOOLTIPS));
 	g_settings.setInteger(Config::SHOW_PREVIEW, menuBar->IsItemChecked(SHOW_PREVIEW));
-	if (const bool animate_ui = menuBar->IsItemChecked(SHOW_UI_TILE_ANIMATIONS); animate_ui != g_settings.getBoolean(Config::SHOW_UI_TILE_ANIMATIONS)) {
-		g_settings.setInteger(Config::SHOW_UI_TILE_ANIMATIONS, animate_ui);
-		// Every palette, list and grid repaints, also in floating panes and other
-		// windows: animated tiles start, or settle on their first frame.
-		for (wxWindow* window : wxTopLevelWindows) {
-			window->Refresh(false);
-		}
-	}
 	g_settings.setInteger(Config::SHOW_WALL_HOOKS, menuBar->IsItemChecked(SHOW_WALL_HOOKS));
 	g_settings.setInteger(Config::SHOW_TOWNS, menuBar->IsItemChecked(SHOW_TOWNS));
 
@@ -256,6 +253,27 @@ void ViewSettingsHandler::OnSelectionMethodChange(wxCommandEvent& WXUNUSED(event
 	const bool pixel_perfect = menuBar->IsItemChecked(SELECT_METHOD_PIXEL_PERFECT);
 	g_settings.setInteger(Config::PIXEL_PERFECT_SELECTION, pixel_perfect ? 1 : 0);
 	g_gui.RefreshView();
+}
+
+void ViewSettingsHandler::OnUITileAnimationModeChange(wxCommandEvent& WXUNUSED(event)) {
+	using namespace MenuBar;
+	using rme::ui::animation::Mode;
+	// The three items form their own radio group; the checked one is the new mode.
+	Mode mode = Mode::OnHover;
+	if (menuBar->IsItemChecked(UI_TILE_ANIMATION_ALWAYS)) {
+		mode = Mode::Always;
+	} else if (menuBar->IsItemChecked(UI_TILE_ANIMATION_OFF)) {
+		mode = Mode::Off;
+	}
+	if (mode == rme::ui::animation::CurrentMode()) {
+		return;
+	}
+	g_settings.setInteger(Config::UI_TILE_ANIMATION_MODE, static_cast<int>(mode));
+	// Every palette, list and grid repaints, also in floating panes and other
+	// windows: animated tiles start, or settle on their first frame.
+	for (wxWindow* window : wxTopLevelWindows) {
+		window->Refresh(false);
+	}
 }
 
 void ViewSettingsHandler::OnMagicWandModeChange(wxCommandEvent& WXUNUSED(event)) {

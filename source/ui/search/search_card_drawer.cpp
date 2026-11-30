@@ -65,6 +65,8 @@ void SearchCardDrawer::DrawGroupHeader(
 	bool hovered
 ) {
 	const wxRect drawn = rme::ui::grid::DrawCardChrome(vg, rect, selected, hovered, 0.0f, false);
+	// Only the card under the pointer animates its items and creatures.
+	const NanoVGCanvas::HoverAnimation hover_animation(canvas, hovered);
 	const float center_y = static_cast<float>(drawn.y + drawn.height / 2);
 
 	const int dip_6 = canvas ? canvas->FromDIP(6) : 6;
@@ -256,6 +258,8 @@ void SearchCardDrawer::DrawContainerCard(
 	bool hovered
 ) {
 	const wxRect drawn = rme::ui::grid::DrawCardChrome(vg, rect, selected, hovered, 0.0f, false);
+	// Only the card under the pointer animates its items and creatures.
+	const NanoVGCanvas::HoverAnimation hover_animation(canvas, hovered);
 	const auto geo = CardGeometry::ForContainer(drawn, total_children, canvas);
 
 	const wxColour meta_wx = selected ? Theme::Get(Theme::Role::TextOnAccent) : Theme::Get(Theme::Role::TextSubtle);
@@ -373,6 +377,8 @@ void SearchCardDrawer::DrawChildCard(
 	bool hovered
 ) {
 	const wxRect drawn = rme::ui::grid::DrawCardChrome(vg, rect, selected, hovered, 0.0f, false);
+	// Only the card under the pointer animates its items and creatures.
+	const NanoVGCanvas::HoverAnimation hover_animation(canvas, hovered);
 	const auto geo = CardGeometry::ForChild(drawn, total_children, canvas);
 
 	const wxColour meta_wx = selected ? Theme::Get(Theme::Role::TextOnAccent) : Theme::Get(Theme::Role::TextSubtle);

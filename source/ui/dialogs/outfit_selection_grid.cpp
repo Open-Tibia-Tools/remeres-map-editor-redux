@@ -1,11 +1,11 @@
 #include "ui/dialogs/outfit_selection_grid.h"
 #include "ui/dialogs/outfit_chooser_dialog.h"
-#include "ui/icons/sprite_icon_service.h"
 #include "rendering/core/graphics.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
 #include "util/image_manager.h"
 #include "util/nvg_utils.h"
+#include "util/ui_tile_animation.h"
 
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -100,45 +100,15 @@ wxSize OutfitSelectionGrid::DoGetBestClientSize() const {
 }
 
 int OutfitSelectionGrid::GetOrCreateOutfitImage(NVGcontext* vg, int lookType, const Outfit& outfit) {
-	uint32_t cache_key = (static_cast<uint32_t>(lookType) << 16) | (outfit.getColorHash() & 0xFFFF);
-
-	int existing = GetCachedImage(cache_key);
-	if (existing > 0) {
-		return existing;
-	}
-
 	GameSprite* spr = g_gui.gfx.getCreatureSprite(lookType);
 	if (!spr) {
 		return 0;
 	}
 
-	wxBitmap bmp = SpriteIconService::Generate(spr, SPRITE_SIZE_64x64, outfit);
-	wxImage img = bmp.ConvertToImage();
+	// One entry per look, colours, addons and mount.
+	const uint64_t cache_key = rme::ui::animation::OutfitCacheKey({ lookType, outfit.lookHead, outfit.lookBody, outfit.lookLegs, outfit.lookFeet, outfit.lookAddon, outfit.lookMount, outfit.lookMountHead, outfit.lookMountBody, outfit.lookMountLegs, outfit.lookMountFeet });
 
-	if (!img.IsOk()) {
-		return 0;
-	}
-
-	// Convert to RGBA buffer for NanoVG
-	int w = img.GetWidth();
-	int h = img.GetHeight();
-	std::vector<uint8_t> rgba(w * h * 4);
-
-	const uint8_t* data = img.GetData();
-	const uint8_t* alpha = img.GetAlpha();
-
-	for (int i = 0; i < w * h; ++i) {
-		rgba[i * 4 + 0] = data[i * 3 + 0];
-		rgba[i * 4 + 1] = data[i * 3 + 1];
-		rgba[i * 4 + 2] = data[i * 3 + 2];
-		if (alpha) {
-			rgba[i * 4 + 3] = alpha[i];
-		} else {
-			rgba[i * 4 + 3] = 255;
-		}
-	}
-
-	return GetOrCreateImage(cache_key, rgba.data(), w, h);
+	return GetOrCreateOutfitTexture(cache_key, *spr, outfit);
 }
 
 void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
@@ -209,6 +179,8 @@ void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			outfit.lookType = lookType;
 		}
 
+		// Only the outfit under the pointer animates.
+		const HoverAnimation hover_animation(*this, i == hover_index);
 		int imgId = GetOrCreateOutfitImage(vg, lookType, outfit);
 		if (imgId > 0) {
 			int ix = rect.x + (rect.width - 64) / 2;

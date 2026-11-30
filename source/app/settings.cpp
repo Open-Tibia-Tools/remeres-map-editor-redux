@@ -374,7 +374,7 @@ bool Settings::IO(IOMode mode)
 	Bool(SHOW_ONLY_TILEFLAGS, false);
 	Bool(SHOW_ONLY_MODIFIED_TILES, false);
 	Bool(SHOW_PREVIEW, true);
-	Bool(SHOW_UI_TILE_ANIMATIONS, true);
+	Int(UI_TILE_ANIMATION_MODE, 1); // rme::ui::animation::Mode::OnHover
 	Bool(SHOW_AUTOBORDER_PREVIEW, false);
 	Bool(DRAW_ON_FLOOR_BELOW, false);
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_X, -1);

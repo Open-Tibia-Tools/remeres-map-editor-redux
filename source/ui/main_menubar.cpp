@@ -411,6 +411,10 @@ void MainMenuBar::OnMagicWandModeChange(wxCommandEvent& event) {
 	viewSettingsHandler->OnMagicWandModeChange(event);
 }
 
+void MainMenuBar::OnUITileAnimationModeChange(wxCommandEvent& event) {
+	viewSettingsHandler->OnUITileAnimationModeChange(event);
+}
+
 void MainMenuBar::OnCopy(wxCommandEvent& WXUNUSED(event)) {
 	g_gui.DoCopy();
 }

@@ -149,6 +149,8 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	if (editor_icon) {
 		tex = GetOrCreateEditorIconTexture(vg, editor_icon, sprite_sz);
 	} else if (sprite) {
+		// The whole button is one cell: it animates while the pointer is on it.
+		const HoverAnimation hover_animation(*this, true);
 		tex = GetOrCreateSpriteTexture(vg, sprite);
 	}
 

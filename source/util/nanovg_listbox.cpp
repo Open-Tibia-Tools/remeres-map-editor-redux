@@ -229,6 +229,8 @@ void NanoVGListBox::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			nvgFill(vg);
 		}
 
+		// Only the row under the pointer animates its items.
+		const HoverAnimation hover_animation(*this, hover);
 		OnDrawItem(vg, rect, i);
 	}
 }

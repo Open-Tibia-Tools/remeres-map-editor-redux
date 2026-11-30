@@ -323,6 +323,7 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					!m_large
 				);
 			} else {
+				const HoverAnimation hover_animation(*this, is_hovered);
 				int tex = GetOrCreateItemImage(item->getID(), item->getSubtype());
 				if (tex <= 0) {
 					Sprite* sprite = g_gui.gfx.getSprite(item->getClientID());

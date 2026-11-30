@@ -210,7 +210,7 @@ void RuleBuilderRenderer::DrawSlot(const RenderContext& ctx, const wxRect& rect,
 
 	int texture = 0;
 	if (itemId != 0 && ctx.getItemTexture) {
-		texture = ctx.getItemTexture(itemId);
+		texture = ctx.getItemTexture(itemId, hovered);
 	}
 	rme::ui::grid::DrawCellIcon(vg, rme::ui::grid::IconRect(rect, ctx.iconSize), texture, rme::rendering::TileIndicatorType::None);
 
@@ -259,7 +259,7 @@ void RuleBuilderRenderer::DrawTargetSlot(
 
 	int texture = 0;
 	if (target.id != 0 && ctx.getItemTexture) {
-		texture = ctx.getItemTexture(target.id);
+		texture = ctx.getItemTexture(target.id, hovered && !ignored);
 	}
 	rme::ui::grid::DrawCellIcon(vg, rme::ui::grid::IconRect(tile, ctx.iconSize), texture, rme::rendering::TileIndicatorType::None);
 	if (ctx.showLabels && ctx.labelCache) {

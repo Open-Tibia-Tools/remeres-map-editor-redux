@@ -301,7 +301,7 @@ namespace Config {
         PALETTE_ACTIVE_PAGE,
         SHOW_LOAD_WARNINGS_DIALOG,
         SHOW_MISSING_GROUND,
-        SHOW_UI_TILE_ANIMATIONS,
+        UI_TILE_ANIMATION_MODE,
 
         LAST,
     };

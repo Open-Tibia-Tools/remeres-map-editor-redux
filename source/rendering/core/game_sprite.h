@@ -65,6 +65,9 @@ public:
 
 class Image;
 class TemplateImage;
+namespace rme::ui {
+	class OutfitComposer;
+}
 
 class GameSprite : public Sprite {
 public:
@@ -197,6 +200,7 @@ public:
 	friend class SpriteIconService;
 	friend class TooltipDrawer;
 	friend class SpritePreloader;
+	friend class rme::ui::OutfitComposer;
 
 	// Exposed for fast-path rendering (BlitItem)
 	const AtlasRegion* getCachedDefaultRegion() const {

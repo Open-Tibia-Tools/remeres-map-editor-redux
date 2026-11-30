@@ -15,19 +15,19 @@ namespace rme::ui::animation {
 		return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
 	}
 
-	bool Enabled() {
-		return g_settings.getBoolean(Config::SHOW_UI_TILE_ANIMATIONS);
+	Mode CurrentMode() {
+		return ModeFromSetting(g_settings.getInteger(Config::UI_TILE_ANIMATION_MODE));
 	}
 
 	int CurrentFrame(const GameSprite& sprite) {
-		if (!Enabled() || !sprite.isAnimated()) {
+		if (!sprite.isAnimated()) {
 			return 0;
 		}
 		return sprite.getAnimationFrame(ElapsedMs());
 	}
 
 	int RepaintDelayMs(const GameSprite& sprite) {
-		if (!Enabled() || !sprite.isAnimated()) {
+		if (!sprite.isAnimated()) {
 			return 0;
 		}
 		return NextFrameDelayMs(ElapsedMs(), sprite.getFrameStepMs());

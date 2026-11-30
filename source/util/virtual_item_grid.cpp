@@ -330,6 +330,7 @@ void VirtualItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 
 		int texture = 0;
 		if (badge == rme::rendering::TileIndicatorType::None) {
+			const HoverAnimation hover_animation(*this, isHovered);
 			texture = GetOrCreateItemTexture(vg, id);
 		}
 		const wxRect iconRect = rme::ui::grid::IconRect(drawn, m_iconSize);

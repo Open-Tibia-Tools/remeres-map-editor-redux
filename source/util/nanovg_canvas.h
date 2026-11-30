@@ -12,6 +12,7 @@
 #include <wx/timer.h>
 
 #include "rendering/core/graphics.h"
+#include "util/ui_tile_animation.h"
 
 struct NVGcontext;
 
@@ -115,6 +116,36 @@ public:
 	int GetOrCreateEditorIconTexture(NVGcontext* vg, int editor_icon_id, SpriteSize size = SPRITE_SIZE_32x32);
 	int GetOrCreateEditorIconTexture(NVGcontext* vg, class EditorIcon* icon, SpriteSize size = SPRITE_SIZE_32x32);
 
+	/**
+	 * @brief Marks the textures fetched while it lives as the cell under the pointer (or not).
+	 *
+	 * In the On Hover mode of Show > UI Tile Animation only textures fetched
+	 * inside a scope with hovered = true show the current frame; all others stay
+	 * on their first frame. Always animates every cell, Off none.
+	 */
+	class HoverAnimation {
+	public:
+		HoverAnimation(NanoVGCanvas* canvas, bool hovered) :
+			m_canvas(canvas), m_previous(canvas ? canvas->m_animateHovered : false) {
+			if (m_canvas) {
+				m_canvas->m_animateHovered = hovered;
+			}
+		}
+		HoverAnimation(NanoVGCanvas& canvas, bool hovered) :
+			HoverAnimation(&canvas, hovered) { }
+		~HoverAnimation() {
+			if (m_canvas) {
+				m_canvas->m_animateHovered = m_previous;
+			}
+		}
+		HoverAnimation(const HoverAnimation&) = delete;
+		HoverAnimation& operator=(const HoverAnimation&) = delete;
+
+	private:
+		NanoVGCanvas* m_canvas;
+		bool m_previous;
+	};
+
 protected:
 	/**
 	 * @brief Override this to implement your custom NanoVG drawing.
@@ -144,6 +175,15 @@ protected:
 	int GetOrCreateImage(uint64_t id, const uint8_t* data, int width, int height);
 	int CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt = std::nullopt, int frame = 0);
 	int CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uint64_t spriteId);
+
+	/**
+	 * @brief Gets or creates the texture of a creature outfit facing south.
+	 * @param key Cache key of this outfit (each animation frame gets its own entry)
+	 *
+	 * Inside a HoverAnimation scope for the hovered cell the body and the mount
+	 * show their current idle frames; elsewhere the still pose.
+	 */
+	int GetOrCreateOutfitTexture(uint64_t key, GameSprite& sprite, const Outfit& outfit);
 
 	/**
 	 * @brief Deletes a cached image.
@@ -197,21 +237,38 @@ private:
 	void OnEraseBackground(wxEraseEvent& evt);
 	void OnScroll(wxScrollWinEvent& evt);
 	void OnAnimationTimer(wxTimerEvent& evt);
+	void OnMouseEnter(wxMouseEvent& evt);
 
-	// Animated UI tiles: a paint that drew an animated sprite asks for the next
-	// repaint at its next frame (the soonest of all it drew).
+	// Animated UI tiles (Show > UI Tile Animation): every cell, only the cell under
+	// the pointer (HoverAnimation) or none. A paint that drew an animated frame asks
+	// for the next repaint at its next frame; a paint that drew none asks for none,
+	// so the timer stops once the pointer has left the hovered cell.
+	[[nodiscard]] bool CellAnimates() const;
+	[[nodiscard]] int AnimationFrameFor(const GameSprite& sprite);
+	int GetOrCreateCreatureTexture(CreatureSprite& creature);
+	[[nodiscard]] bool IsPointerOver() const;
 	void NoteAnimatedSprite(const GameSprite& sprite);
 	int m_animationDelayMs = 0;
+	size_t m_paintAnimatedFrames = 0;
+	bool m_animateHovered = false;
+	rme::ui::animation::Mode m_animationMode = rme::ui::animation::Mode::OnHover;
+	bool m_pointerOver = false;
 	wxTimer m_animationTimer;
 
 	std::unique_ptr<wxGLContext> m_glContext;
 	std::unique_ptr<NVGcontext, NVGDeleter> m_nvg;
 	bool m_glInitialized = false;
 
-	// Texture cache: ID -> NanoVG image handle
-	std::unordered_map<uint64_t, int> m_imageCache;
+	// Texture cache: ID -> NanoVG image handle and its place in the LRU list,
+	// so a hit moves to the front without walking the list.
+	struct CachedImage {
+		int handle = 0;
+		std::list<uint64_t>::iterator lru;
+	};
+	std::unordered_map<uint64_t, CachedImage> m_imageCache;
 	mutable std::list<uint64_t> m_lruList;
-	size_t m_maxCacheSize = 1024; // Default limit
+	// Grows with the animation frames a paint drew (rme::ui::animation::TextureCacheLimit).
+	size_t m_maxCacheSize = rme::ui::animation::kTextureCacheBase;
 
 	// Scroll state
 	int m_scrollPos = 0;

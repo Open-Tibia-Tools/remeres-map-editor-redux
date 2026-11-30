@@ -16,11 +16,13 @@
 #include <nanovg_gl.h>
 #include "rendering/core/graphics.h"
 #include "ui/icons/sprite_icon_service.h"
+#include "ui/icons/outfit_composite.h"
 #include "ui/icons/editor_icon.h"
 #include "ui/icons/editor_icon_registry.h"
 #include "ui/gui.h"
 
 #include <wx/dcclient.h>
+#include <wx/utils.h>
 #include <algorithm>
 #include <span>
 #include <ranges>
@@ -36,6 +38,7 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 	m_animationTimer(this) {
 	SetBackgroundStyle(wxBG_STYLE_PAINT);
 	Bind(wxEVT_TIMER, &NanoVGCanvas::OnAnimationTimer, this, m_animationTimer.GetId());
+	Bind(wxEVT_ENTER_WINDOW, &NanoVGCanvas::OnMouseEnter, this);
 
 	Bind(wxEVT_PAINT, &NanoVGCanvas::OnPaint, this);
 	Bind(wxEVT_SIZE, &NanoVGCanvas::OnSize, this);
@@ -134,6 +137,10 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 
 	// Call subclass implementation
 	m_animationDelayMs = 0;
+	m_paintAnimatedFrames = 0;
+	m_animateHovered = false;
+	m_animationMode = rme::ui::animation::CurrentMode();
+	m_pointerOver = m_animationMode == rme::ui::animation::Mode::OnHover && IsPointerOver();
 	OnNanoVGPaint(vg, w, h);
 
 	nvgRestore(vg);
@@ -141,30 +148,76 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 
 	SwapBuffers();
 
+	// Room for every frame of what this paint animates, so in Always mode a full
+	// palette does not evict and rebuild its frames at every step.
+	m_maxCacheSize = rme::ui::animation::TextureCacheLimit(m_paintAnimatedFrames);
 	if (m_animationDelayMs > 0) {
 		m_animationTimer.StartOnce(m_animationDelayMs);
 	}
 }
 
 void NanoVGCanvas::OnAnimationTimer(wxTimerEvent& WXUNUSED(evt)) {
-	// A hidden view stops here; it starts again with its next paint.
+	// A hidden view stops here; it starts again with its next paint. Otherwise the
+	// repaint shows the next frame or, with the pointer gone, the first frame and
+	// then asks for no more.
 	if (!IsShownOnScreen()) {
 		return;
 	}
-	// While another program is in front nothing is redrawn; the view only checks
-	// back now and then, so the animation goes on when the editor returns.
+	// Always animates without a pointer, so while another program is in front
+	// nothing is redrawn; the view checks back now and then and goes on when the
+	// editor returns.
 	constexpr int kInactiveCheckMs = 500;
-	if (wxTheApp && !wxTheApp->IsActive()) {
+	if (m_animationMode == rme::ui::animation::Mode::Always && wxTheApp && !wxTheApp->IsActive()) {
 		m_animationTimer.StartOnce(kInactiveCheckMs);
 		return;
 	}
 	Refresh(false);
 }
 
+void NanoVGCanvas::OnMouseEnter(wxMouseEvent& evt) {
+	// A view that does not repaint on hover still starts the cell under the pointer.
+	if (rme::ui::animation::CurrentMode() == rme::ui::animation::Mode::OnHover) {
+		Refresh(false);
+	}
+	evt.Skip();
+}
+
+bool NanoVGCanvas::IsPointerOver() const {
+	if (!IsShownOnScreen()) {
+		return false;
+	}
+	// The window at the pointer, so a dialog or another program on top counts as away.
+	return wxFindWindowAtPoint(wxGetMousePosition()) == static_cast<const wxWindow*>(this);
+}
+
+bool NanoVGCanvas::CellAnimates() const {
+	using rme::ui::animation::Mode;
+	switch (m_animationMode) {
+		case Mode::Always:
+			return true;
+		case Mode::OnHover:
+			return m_animateHovered && m_pointerOver;
+		case Mode::Off:
+		default:
+			return false;
+	}
+}
+
+int NanoVGCanvas::AnimationFrameFor(const GameSprite& sprite) {
+	if (!CellAnimates()) {
+		return 0;
+	}
+	NoteAnimatedSprite(sprite);
+	return rme::ui::animation::CurrentFrame(sprite);
+}
+
 void NanoVGCanvas::NoteAnimatedSprite(const GameSprite& sprite) {
 	const int delay = rme::ui::animation::RepaintDelayMs(sprite);
 	if (delay > 0 && (m_animationDelayMs == 0 || delay < m_animationDelayMs)) {
 		m_animationDelayMs = delay;
+	}
+	if (sprite.isAnimated()) {
+		m_paintAnimatedFrames += sprite.frames;
 	}
 }
 
@@ -228,11 +281,10 @@ int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> 
 	int frame = 0;
 	if (const auto definition = g_item_definitions.get(itemId)) {
 		if (const auto* gs = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(definition.clientId()))) {
-			frame = rme::ui::animation::CurrentFrame(*gs);
-			NoteAnimatedSprite(*gs);
+			frame = AnimationFrameFor(*gs);
 		}
 	}
-	// m_imageCache is shared with outfit (lookType << 16), icon and sprite pointer keys.
+	// m_imageCache is shared with outfit (bit 63), icon and sprite pointer keys.
 	// Tag item keys so their 26-bit range cannot overlap those spaces.
 	constexpr uint64_t kItemImageKeyTag = 1ULL << 62;
 	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(kItemImageKeyTag | slot.CacheKey(itemId), frame);
@@ -269,12 +321,14 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 		return 0;
 	}
 
-	GameSprite* gs = dynamic_cast<GameSprite*>(sprite);
-	int frame = 0;
-	if (gs) {
-		frame = rme::ui::animation::CurrentFrame(*gs);
-		NoteAnimatedSprite(*gs);
+	// A creature: its outfit from the shared composition (rme::ui::ComposeOutfit),
+	// with the body and the mount on their own idle frames.
+	if (auto* creature = dynamic_cast<CreatureSprite*>(sprite)) {
+		return GetOrCreateCreatureTexture(*creature);
 	}
+
+	GameSprite* gs = dynamic_cast<GameSprite*>(sprite);
+	const int frame = gs ? AnimationFrameFor(*gs) : 0;
 
 	// Use full pointer as unique ID for 64-bit systems; each animation frame has its own entry.
 	const uint64_t spriteId = rme::ui::animation::FrameCacheKey(reinterpret_cast<uint64_t>(sprite), frame);
@@ -299,6 +353,49 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 		return 0;
 	}
 
+	return tex;
+}
+
+int NanoVGCanvas::GetOrCreateCreatureTexture(CreatureSprite& creature) {
+	if (!creature.parent) {
+		return 0;
+	}
+	return GetOrCreateOutfitTexture(reinterpret_cast<uint64_t>(&creature), *creature.parent, creature.outfit);
+}
+
+int NanoVGCanvas::GetOrCreateOutfitTexture(uint64_t key, GameSprite& sprite, const Outfit& outfit) {
+	// Body and mount frames share the frame bits of the key; an outfit whose
+	// frames do not fit is shown still and asks for no repaint.
+	GameSprite* mount = rme::ui::OutfitMountSprite(outfit);
+	int body_frame = 0;
+	int mount_frame = 0;
+	int frame_token = 0;
+	if (CellAnimates()) {
+		const int body_now = rme::ui::animation::CurrentFrame(sprite);
+		const int mount_now = mount ? rme::ui::animation::CurrentFrame(*mount) : 0;
+		if (const auto token = rme::ui::animation::OutfitFrameToken(body_now, mount_now)) {
+			body_frame = body_now;
+			mount_frame = mount_now;
+			frame_token = *token;
+			NoteAnimatedSprite(sprite);
+			if (mount) {
+				NoteAnimatedSprite(*mount);
+			}
+		}
+	}
+	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(key, frame_token);
+
+	const int cached = GetCachedImage(imageKey);
+	if (cached != 0) {
+		return (cached > 0) ? cached : 0;
+	}
+
+	const auto composite = rme::ui::ComposeOutfit(sprite, outfit, SOUTH, body_frame, mount_frame);
+	const int tex = (composite && composite.visible) ? GetOrCreateImage(imageKey, composite.rgba.get(), composite.width, composite.height) : 0;
+	if (tex <= 0) {
+		AddCachedImage(imageKey, -1);
+		return 0;
+	}
 	return tex;
 }
 
@@ -464,10 +561,8 @@ int NanoVGCanvas::GetOrCreateImage(uint64_t id, const uint8_t* data, int width, 
 
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
-		// Update LRU
-		m_lruList.remove(id);
-		m_lruList.push_front(id);
-		return it->second;
+		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
+		return it->second.handle;
 	}
 
 	int tex = nvgCreateImageRGBA(m_nvg.get(), width, height, NVG_IMAGE_NEAREST, data);
@@ -485,11 +580,11 @@ void NanoVGCanvas::DeleteCachedImage(uint64_t id) {
 
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
-		if (it->second > 0) {
-			nvgDeleteImage(m_nvg.get(), it->second);
+		if (it->second.handle > 0) {
+			nvgDeleteImage(m_nvg.get(), it->second.handle);
 		}
+		m_lruList.erase(it->second.lru);
 		m_imageCache.erase(it);
-		m_lruList.remove(id);
 	}
 }
 
@@ -498,27 +593,28 @@ void NanoVGCanvas::AddCachedImage(uint64_t id, int imageHandle) {
 		ScopedGLContext ctx(this);
 		auto it = m_imageCache.find(id);
 		if (it != m_imageCache.end()) {
-			if (it->second > 0 && m_nvg) {
-				nvgDeleteImage(m_nvg.get(), it->second);
+			if (it->second.handle > 0 && m_nvg) {
+				nvgDeleteImage(m_nvg.get(), it->second.handle);
 			}
-			m_lruList.remove(id);
+			m_lruList.erase(it->second.lru);
+			m_imageCache.erase(it);
 		}
 
-		// Evict if over limit
-		if (m_imageCache.size() >= m_maxCacheSize && !m_lruList.empty()) {
+		// Evict while over the limit (it shrinks again once fewer frames animate)
+		while (m_imageCache.size() >= m_maxCacheSize && !m_lruList.empty()) {
 			uint64_t last = m_lruList.back();
 			auto lastIt = m_imageCache.find(last);
 			if (lastIt != m_imageCache.end()) {
-				if (lastIt->second > 0 && m_nvg) {
-					nvgDeleteImage(m_nvg.get(), lastIt->second);
+				if (lastIt->second.handle > 0 && m_nvg) {
+					nvgDeleteImage(m_nvg.get(), lastIt->second.handle);
 				}
 				m_imageCache.erase(lastIt);
 			}
 			m_lruList.pop_back();
 		}
 
-		m_imageCache[id] = imageHandle;
 		m_lruList.push_front(id);
+		m_imageCache[id] = CachedImage { imageHandle, m_lruList.begin() };
 	}
 }
 
@@ -528,9 +624,9 @@ void NanoVGCanvas::ClearImageCache() {
 		return;
 	}
 
-	for (const auto& [id, tex] : m_imageCache) {
-		if (tex > 0) {
-			nvgDeleteImage(m_nvg.get(), tex);
+	for (const auto& [id, entry] : m_imageCache) {
+		if (entry.handle > 0) {
+			nvgDeleteImage(m_nvg.get(), entry.handle);
 		}
 	}
 	m_imageCache.clear();
@@ -543,10 +639,8 @@ int NanoVGCanvas::GetCachedImage(uint64_t id) const {
 	// So it's fine.
 	auto it = m_imageCache.find(id);
 	if (it != m_imageCache.end()) {
-		// Update LRU
-		m_lruList.remove(id);
-		m_lruList.push_front(id);
-		return it->second;
+		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
+		return it->second.handle;
 	}
 	return 0;
 }

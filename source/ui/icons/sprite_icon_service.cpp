@@ -6,8 +6,8 @@
 #include "app/main.h"
 #include "app/settings.h"
 #include "rendering/core/graphics.h"
-#include "rendering/core/template_image.h"
 #include "ui/icons/editor_icon.h"
+#include "ui/icons/outfit_composite.h"
 #include "ui/icons/sprite_icon_bounds.h"
 #include "util/sprite_fit.h"
 #include <wx/dcmemory.h>
@@ -94,205 +94,77 @@ wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, bool r
 wxBitmap SpriteIconService::Generate(GameSprite* sprite, SpriteSize size, const Outfit& outfit, bool rescale, Direction direction) {
 	ASSERT(sprite->width >= 1 && sprite->height >= 1);
 
+	// The same composition the NanoVG views draw (rme::ui::ComposeOutfit),
+	// laid on the icon background and centred in the square icon.
+	const auto composite = rme::ui::ComposeOutfit(*sprite, outfit, direction);
+	if (!composite) {
+		return {};
+	}
+	const int image_size = ComputeBoundedIconDimension(composite.width, composite.height);
+	if (image_size <= 0) {
+		return {};
+	}
+	const int centre_x = rme::ui::CenteredOffset(composite.width, image_size);
+	const int centre_y = rme::ui::CenteredOffset(composite.height, image_size);
+
 	const int bgshade = g_settings.getInteger(Config::ICON_BACKGROUND);
+	const unsigned char r = (bgshade >> 16) & 0xFF;
+	const unsigned char g = (bgshade >> 8) & 0xFF;
+	const unsigned char b = bgshade & 0xFF;
 
-	int frame_index = 0;
-	if (sprite->pattern_x == 4) {
-		frame_index = direction;
+	wxImage image(image_size, image_size);
+	image.InitAlpha();
+	unsigned char* rawData = image.GetData();
+	unsigned char* rawAlpha = image.GetAlpha();
+	if (!rawData || !rawAlpha) {
+		return {};
 	}
-
-	int pattern_z = 0;
-	GameSprite* mountSpr = outfit.lookMount != 0 ? g_graphics.getCreatureSprite(outfit.lookMount) : nullptr;
-	if (mountSpr) {
-		pattern_z = std::min<int>(1, sprite->pattern_z - 1);
+	const int count = image_size * image_size;
+	std::span<unsigned char> rgb(rawData, static_cast<size_t>(count) * 3);
+	std::span<unsigned char> alpha(rawAlpha, static_cast<size_t>(count));
+	for (int i : std::views::iota(0, count)) {
+		rgb[i * 3 + 0] = r;
+		rgb[i * 3 + 1] = g;
+		rgb[i * 3 + 2] = b;
 	}
+	std::ranges::fill(alpha, 255);
 
-	int min_x = 0;
-	int min_y = 0;
-	int max_x = 0;
-	int max_y = 0;
-	const auto includeMetrics = [&](const GameSprite::SpriteLayoutMetrics& metrics, int offset_x = 0, int offset_y = 0) {
-		min_x = std::min(min_x, offset_x);
-		min_y = std::min(min_y, offset_y);
-		max_x = std::max(max_x, offset_x + metrics.total_width);
-		max_y = std::max(max_y, offset_y + metrics.total_height);
-	};
-
-	for (int selected_pattern = 0; selected_pattern < sprite->pattern_y; ++selected_pattern) {
-		if (selected_pattern > 0 && (selected_pattern - 1 >= 31 || !(outfit.lookAddon & (1 << (selected_pattern - 1))))) {
+	for (int y = 0; y < composite.height; ++y) {
+		const int dy = centre_y + y;
+		if (dy < 0 || dy >= image_size) {
 			continue;
 		}
-		includeMetrics(sprite->getOutfitLayoutMetrics(static_cast<int>(direction), selected_pattern, pattern_z, frame_index));
+		for (int x = 0; x < composite.width; ++x) {
+			const int dx = centre_x + x;
+			if (dx < 0 || dx >= image_size) {
+				continue;
+			}
+			const uint8_t* src = composite.rgba.get() + (static_cast<size_t>(y) * composite.width + x) * 4;
+			const float a = src[3] / 255.0f;
+			if (a <= 0.0f) {
+				continue;
+			}
+			unsigned char* dst = rawData + (static_cast<size_t>(dy) * image_size + dx) * 3;
+			dst[0] = static_cast<unsigned char>(src[0] * a + dst[0] * (1.0f - a));
+			dst[1] = static_cast<unsigned char>(src[1] * a + dst[1] * (1.0f - a));
+			dst[2] = static_cast<unsigned char>(src[2] * a + dst[2] * (1.0f - a));
+		}
 	}
-	if (mountSpr) {
-		const auto mount_metrics = mountSpr->getOutfitLayoutMetrics(static_cast<int>(direction), 0, 0, mountSpr->pattern_x == 4 ? direction : 0);
-		includeMetrics(mount_metrics, -mountSpr->getDrawOffset().first, -mountSpr->getDrawOffset().second);
+
+	// Now comes the resizing / antialiasing
+	if (rescale
+		&& (size == SPRITE_SIZE_16x16 || size == SPRITE_SIZE_64x64 || image.GetWidth() > SPRITE_PIXELS
+			|| image.GetHeight() > SPRITE_PIXELS)) {
+		int new_size = 32;
+		if (size == SPRITE_SIZE_16x16) {
+			new_size = 16;
+		} else if (size == SPRITE_SIZE_64x64) {
+			new_size = 64;
+		}
+		image.Rescale(new_size, new_size, wxIMAGE_QUALITY_HIGH);
 	}
-	const int image_width = max_x - min_x;
-	const int image_height = max_y - min_y;
-    const int image_size = ComputeBoundedIconDimension(image_width, image_height);
-    if (image_size <= 0) {
-        return {};
-    }
-    const int centre_x = rme::ui::CenteredOffset(image_width, image_size);
-    const int centre_y = rme::ui::CenteredOffset(image_height, image_size);
-    wxImage image(image_size, image_size);
-    image.Create(image_size, image_size);
-    image.InitAlpha();
 
-    unsigned char r = (bgshade >> 16) & 0xFF;
-    unsigned char g = (bgshade >> 8) & 0xFF;
-    unsigned char b = bgshade & 0xFF;
-    unsigned char* rawData = image.GetData();
-    unsigned char* rawAlpha = image.GetAlpha();
-    if (!rawData || !rawAlpha) {
-        return {};
-    }
-    int count = image_size * image_size;
-
-    std::span<unsigned char> bgData(rawData, static_cast<size_t>(count) * 3);
-    std::span<unsigned char> alphaData(rawAlpha, count);
-
-    for (int i : std::views::iota(0, count)) {
-        bgData[i * 3 + 0] = r;
-        bgData[i * 3 + 1] = g;
-        bgData[i * 3 + 2] = b;
-    }
-    std::ranges::fill(alphaData, 255);
-
-    // Mounts
-    if (mountSpr) {
-        Outfit mountOutfit;
-        mountOutfit.lookType = outfit.lookMount;
-        mountOutfit.lookHead = outfit.lookMountHead;
-        mountOutfit.lookBody = outfit.lookMountBody;
-        mountOutfit.lookLegs = outfit.lookMountLegs;
-        mountOutfit.lookFeet = outfit.lookMountFeet;
-
-        int mount_frame_index = 0;
-        if (mountSpr->pattern_x == 4) {
-            mount_frame_index = direction;
-        }
-
-        for (uint8_t l = 0; l < mountSpr->layers; l++) {
-            for (uint8_t w = 0; w < mountSpr->width; w++) {
-                for (uint8_t h = 0; h < mountSpr->height; h++) {
-                    std::unique_ptr<uint8_t[]> data = nullptr;
-                    ImageDimensions dimensions {};
-
-                    if (mountSpr->layers == 2) {
-                        if (l == 1) {
-                            continue;
-                        }
-
-                        auto* image_ptr = mountSpr->getTemplateImage(mountSpr->getIndex(w, h, 0, mount_frame_index, 0, 0, 0), mountOutfit);
-                        dimensions = image_ptr->getDimensions();
-                        data = image_ptr->getRGBData();
-                    } else {
-                        const int sprite_index = mountSpr->getIndex(w, h, l, mount_frame_index, 0, 0, 0);
-                        dimensions = mountSpr->spriteList[sprite_index]->getDimensions();
-                        data = mountSpr->spriteList[sprite_index]->getRGBData();
-                    }
-
-                    if (data) {
-                        wxImage img(dimensions.width, dimensions.height, data.get(), true);
-                        img.SetMaskColour(0xFF, 0x00, 0xFF);
-                        const auto mount_metrics = mountSpr->getOutfitLayoutMetrics(static_cast<int>(direction), 0, 0, mount_frame_index);
-                        int mount_x = 0;
-                        for (int column = w + 1; column < mount_metrics.num_columns; ++column) {
-                            mount_x += mount_metrics.column_widths[column];
-                        }
-                        int mount_y = 0;
-                        for (int row = h + 1; row < mount_metrics.num_rows; ++row) {
-                            mount_y += mount_metrics.row_heights[row];
-                        }
-                        mount_x -= mountSpr->getDrawOffset().first;
-                        mount_y -= mountSpr->getDrawOffset().second;
-                        mount_x -= min_x;
-                        mount_y -= min_y;
-                        image.Paste(img, centre_x + mount_x, centre_y + mount_y);
-                    }
-                }
-            }
-        }
-    }
-
-    for (int pattern_y = 0; pattern_y < sprite->pattern_y; pattern_y++) {
-        if (pattern_y > 0) {
-            if ((pattern_y - 1 >= 31) || !(outfit.lookAddon & (1 << (pattern_y - 1)))) {
-                continue;
-            }
-        }
-
-        for (uint8_t l = 0; l < sprite->layers; l++) {
-            for (uint8_t w = 0; w < sprite->width; w++) {
-                for (uint8_t h = 0; h < sprite->height; h++) {
-                    std::unique_ptr<uint8_t[]> data = nullptr;
-                    ImageDimensions dimensions {};
-
-                    if (sprite->layers == 2) {
-                        if (l == 1) {
-                            continue;
-                        }
-
-                        auto* image_ptr = sprite->getTemplateImage(sprite->getIndex(w, h, 0, frame_index, pattern_y, pattern_z, 0), outfit);
-                        dimensions = image_ptr->getDimensions();
-                        data = image_ptr->getRGBData();
-                    } else if (sprite->layers == 4) {
-                        if (l == 1 || l == 3) {
-                            continue;
-                        }
-                        if (l == 0) {
-                            auto* image_ptr
-                                = sprite->getTemplateImage(sprite->getIndex(w, h, 0, frame_index, pattern_y, pattern_z, 0), outfit);
-                            dimensions = image_ptr->getDimensions();
-                            data = image_ptr->getRGBData();
-                        }
-                        if (l == 2) {
-                            auto* image_ptr
-                                = sprite->getTemplateImage(sprite->getIndex(w, h, 2, frame_index, pattern_y, pattern_z, 0), outfit);
-                            dimensions = image_ptr->getDimensions();
-                            data = image_ptr->getRGBData();
-                        }
-                    } else {
-                        const int sprite_index = sprite->getIndex(w, h, l, frame_index, pattern_y, pattern_z, 0);
-                        dimensions = sprite->spriteList[sprite_index]->getDimensions();
-                        data = sprite->spriteList[sprite_index]->getRGBData();
-                    }
-
-                    if (data) {
-                        wxImage img(dimensions.width, dimensions.height, data.get(), true);
-                        img.SetMaskColour(0xFF, 0x00, 0xFF);
-                        const auto pattern_metrics = sprite->getOutfitLayoutMetrics(static_cast<int>(direction), pattern_y, pattern_z, 0);
-                        int x_offset = 0;
-                        for (int column = w + 1; column < pattern_metrics.num_columns; ++column) {
-                            x_offset += pattern_metrics.column_widths[column];
-                        }
-                        int y_offset = 0;
-                        for (int row = h + 1; row < pattern_metrics.num_rows; ++row) {
-                            y_offset += pattern_metrics.row_heights[row];
-                        }
-                        image.Paste(img, centre_x + x_offset - min_x, centre_y + y_offset - min_y);
-                    }
-                }
-            }
-        }
-    }
-
-    // Now comes the resizing / antialiasing
-    if (rescale
-        && (size == SPRITE_SIZE_16x16 || size == SPRITE_SIZE_64x64 || image.GetWidth() > SPRITE_PIXELS
-            || image.GetHeight() > SPRITE_PIXELS)) {
-        int new_size = 32;
-        if (size == SPRITE_SIZE_16x16) {
-            new_size = 16;
-        } else if (size == SPRITE_SIZE_64x64) {
-            new_size = 64;
-        }
-        image.Rescale(new_size, new_size, wxIMAGE_QUALITY_HIGH);
-    }
-
-    return wxBitmap(image);
+	return wxBitmap(image);
 }
 
 void SpriteIconService::DrawTo(EditorIcon* icon, wxDC* dc, SpriteSize sz, int start_x, int start_y, int width, int height) {

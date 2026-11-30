@@ -233,6 +233,7 @@ void BrushBottomCardWidget::OnNanoVGPaint(NVGcontext* vg, int width, int height)
 	int texture = 0;
 	const auto badge = rme::rendering::TechnicalItemRegistry::GetBrushIndicatorType(m_brush);
 	if (badge == rme::rendering::TileIndicatorType::None) {
+		const HoverAnimation hover_animation(*this, m_hovered);
 		if (Sprite* sprite = m_brush->getSprite()) {
 			texture = GetOrCreateSpriteTexture(vg, sprite);
 		} else {

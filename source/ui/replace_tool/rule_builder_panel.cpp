@@ -355,7 +355,10 @@ void RuleBuilderPanel::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	ctx.iconSize = m_iconSize;
 	ctx.showLabels = m_showLabels;
 	ctx.labelCache = &m_labelCache;
-	ctx.getItemTexture = [this](uint16_t id) { return GetOrCreateItemImage(id); };
+	ctx.getItemTexture = [this](uint16_t id, bool hovered) {
+		const HoverAnimation hover_animation(*this, hovered);
+		return GetOrCreateItemImage(id);
+	};
 	ctx.getCachedTexture = [this](uint64_t key) { return GetCachedImage(key); };
 	ctx.createTexture = [this](uint64_t key, const unsigned char* data, int w, int h) {
 		return GetOrCreateImage(key, data, w, h);
