@@ -14,12 +14,14 @@
 #include "item_definitions/core/item_definition_types.h"
 #include "map/map.h"
 #include "map/tile.h"
+#include "map/tile_operations.h"
 #include "ui/ground_border_variant_picker.h"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,8 +31,13 @@ namespace {
 
 	constexpr ServerItemId kSand = 5100;
 	constexpr ServerItemId kGrass = 5101;
+	constexpr ServerItemId kMountain = 5102;
+	constexpr ServerItemId kCliff = 5103;
+	constexpr ServerItemId kCliffDefault = 5104;
 	constexpr ServerItemId kDefaultBorder = 5201;
 	constexpr ServerItemId kRockyBorder = 5202;
+	constexpr ServerItemId kMountainEdge = 5203;
+	constexpr ServerItemId kCliffEdge = 5204;
 
 	void Define(ServerItemId id, ItemGroup_t group) {
 		ResolvedItemDefinitionRow row;
@@ -55,12 +62,22 @@ namespace {
 			GroundBrush::init();
 			Define(kSand, ITEM_GROUP_GROUND);
 			Define(kGrass, ITEM_GROUP_GROUND);
+			Define(kMountain, ITEM_GROUP_GROUND);
+			Define(kCliff, ITEM_GROUP_GROUND);
+			Define(kCliffDefault, ITEM_GROUP_GROUND);
 			Define(kDefaultBorder, ITEM_GROUP_NONE);
 			Define(kRockyBorder, ITEM_GROUP_NONE);
+			Define(kMountainEdge, ITEM_GROUP_NONE);
+			Define(kCliffEdge, ITEM_GROUP_NONE);
 
 			std::vector<std::string> warnings;
 			Load(BorderXml(1, kDefaultBorder), [&](pugi::xml_node node) { REQUIRE(g_brushes.unserializeBorder(node, warnings)); });
 			Load(BorderXml(2, kRockyBorder), [&](pugi::xml_node node) { REQUIRE(g_brushes.unserializeBorder(node, warnings)); });
+			// type="optional" marks the pieces as optional (mountain) border items, as in borders.xml.
+			std::string mountain_edge = BorderXml(3, kMountainEdge);
+			mountain_edge.insert(mountain_edge.find('>'), " type=\"optional\"");
+			Load(mountain_edge, [&](pugi::xml_node node) { REQUIRE(g_brushes.unserializeBorder(node, warnings)); });
+			Load(BorderXml(4, kCliffEdge), [&](pugi::xml_node node) { REQUIRE(g_brushes.unserializeBorder(node, warnings)); });
 			Load("<brush z-order=\"0\"><item id=\"" + std::to_string(kSand) + "\" chance=\"1\"/></brush>", [&](pugi::xml_node node) {
 				REQUIRE(sand.load(node, warnings));
 			});
@@ -69,6 +86,17 @@ namespace {
 				 "<alternate_border name=\"rocky\"><border align=\"outer\" id=\"1\"/></alternate_border>"
 				 "<alternate_border name=\"default\"/></brush>",
 				 [&](pugi::xml_node node) { REQUIRE(grass.load(node, warnings)); });
+			// Mountain: only an optional border (no outer "to none" block in any set).
+			Load("<brush z-order=\"2\"><item id=\"" + std::to_string(kMountain) + "\" chance=\"1\"/><optional id=\"3\"/></brush>",
+				 [&](pugi::xml_node node) { REQUIRE(mountain.load(node, warnings)); });
+			// Cliff: an outer "to none" block only in a variant, which sets the brush-wide zilch flag.
+			Load("<brush z-order=\"3\"><item id=\"" + std::to_string(kCliff) + "\" chance=\"1\"/>"
+				 "<alternate_border name=\"edge\"><border align=\"outer\" to=\"none\" id=\"4\"/></alternate_border></brush>",
+				 [&](pugi::xml_node node) { REQUIRE(cliff.load(node, warnings)); });
+			// Cliff with the outer "to none" block in its default set.
+			Load("<brush z-order=\"4\"><item id=\"" + std::to_string(kCliffDefault)
+					 + "\" chance=\"1\"/><border align=\"outer\" to=\"none\" id=\"4\"/></brush>",
+				 [&](pugi::xml_node node) { REQUIRE(cliff_default.load(node, warnings)); });
 			load_warnings = warnings;
 		}
 
@@ -94,6 +122,9 @@ namespace {
 
 		GroundBrush sand;
 		GroundBrush grass;
+		GroundBrush mountain;
+		GroundBrush cliff;
+		GroundBrush cliff_default;
 		std::vector<std::string> load_warnings;
 		// Declared after the brushes, so it runs first on destruction, also when a load assertion in
 		// the constructor throws: the globals never keep pointers to destroyed brushes.
@@ -166,6 +197,51 @@ TEST_CASE("borders use the picked variant, the variant around the tile, or the d
 		GroundBorderCalculator::calculate(&editor.map, tile); // e.g. Borderize Selection
 		CHECK(VariantWorld::Has(tile, kRockyBorder));
 		CHECK_FALSE(VariantWorld::Has(tile, kDefaultBorder));
+	}
+}
+
+TEST_CASE("mountains on an empty tile next to outer-zilch grounds", "[ground_border_variants]") {
+	// An empty tile (no ground) at (10,10) that already shows a mountain piece, so it wants the
+	// optional border. Neighbours are scanned north (10,9) before east (11,10).
+	VariantWorld world;
+	CopyBuffer copybuffer;
+	MapVersion version;
+	const auto border_empty = [](Map& map, std::optional<ServerItemId> north, ServerItemId east) {
+		Tile* empty = map.createTile(10, 10, 7);
+		empty->items.push_back(std::make_unique<Item>(kMountainEdge, 0));
+		TileOperations::update(empty);
+		REQUIRE(empty->hasOptionalBorder());
+		if (north) {
+			Tile* tile = map.createTile(10, 9, 7);
+			tile->ground = std::make_unique<Item>(*north, 0);
+		}
+		Tile* tile = map.createTile(11, 10, 7);
+		tile->ground = std::make_unique<Item>(east, 0);
+		GroundBorderCalculator::calculate(&map, empty);
+		return empty;
+	};
+
+	SECTION("a ground with only an optional border keeps its mountain on the empty tile") {
+		// hasOuterZilchBorder counts the optional border, so the mountain path runs without a block.
+		Editor editor(copybuffer, version);
+		const Tile* empty = border_empty(editor.map, std::nullopt, kMountain);
+		CHECK(VariantWorld::Has(empty, kMountainEdge));
+	}
+
+	SECTION("a neighbour whose set in use has no \"to none\" block does not cancel a later mountain") {
+		// The cliff's "to none" block is only in a variant (brush-wide zilch flag, nothing resolved
+		// with the default set): it must not clear the optional-border state before the mountain.
+		Editor editor(copybuffer, version);
+		const Tile* empty = border_empty(editor.map, kCliff, kMountain);
+		CHECK(VariantWorld::Has(empty, kMountainEdge));
+		CHECK_FALSE(VariantWorld::Has(empty, kCliffEdge));
+	}
+
+	SECTION("a resolved \"to none\" block without an optional border still clears it, as before") {
+		Editor editor(copybuffer, version);
+		const Tile* empty = border_empty(editor.map, kCliffDefault, kMountain);
+		CHECK(VariantWorld::Has(empty, kCliffEdge));
+		CHECK_FALSE(VariantWorld::Has(empty, kMountainEdge));
 	}
 }
 

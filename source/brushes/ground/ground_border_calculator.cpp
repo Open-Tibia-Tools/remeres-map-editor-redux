@@ -290,19 +290,22 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 					if (!borderBlock->specific_cases.empty()) {
 						specificList.push_back(borderBlock);
 					}
+				}
 
-					// Add mountain if appropriate! The zilch flag is brush-wide (a variant may set it), so
-					// this runs only when the set in use has the outer "to none" block.
-					if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
-						GroundBrush::BorderCluster borderCluster;
-						borderCluster.alignment = tiledata;
-						borderCluster.z = 0x7FFFFFFF; // Above all other borders
-						borderCluster.border = other->optional_border;
+				// Add mountain if appropriate! A brush with only an optional border reaches this branch
+				// with no block (hasOuterZilchBorder counts the optional border), so this stays outside
+				// `if (borderBlock)`.
+				if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
+					GroundBrush::BorderCluster borderCluster;
+					borderCluster.alignment = tiledata;
+					borderCluster.z = 0x7FFFFFFF; // Above all other borders
+					borderCluster.border = other->optional_border;
 
-						borderList.push_back(borderCluster);
-					} else {
-						tile->setOptionalBorder(false);
-					}
+					borderList.push_back(borderCluster);
+				} else if (borderBlock) {
+					// The zilch flag is brush-wide (a variant may set it): clear the empty tile's optional
+					// border only when the set in use has the outer "to none" block.
+					tile->setOptionalBorder(false);
 				}
 			}
 		}
