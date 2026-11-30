@@ -923,11 +923,11 @@ void ChunkCacheManager::noteNextAnimationChange(const CachedChunk& chunk, long e
 		if (!entry.sprite || !entry.sprite->isAnimated()) {
 			continue;
 		}
-		const uint32_t delay = entry.sprite->getTimeToNextFrame(elapsed_time, entry.tile_x, entry.tile_y, entry.tile_z);
-		if (delay == 0) {
+		const std::optional<uint32_t> delay = entry.sprite->getTimeToNextFrame(elapsed_time, entry.tile_x, entry.tile_y, entry.tile_z);
+		if (!delay) {
 			continue;
 		}
-		const int64_t change_at = static_cast<int64_t>(elapsed_time) + delay;
+		const int64_t change_at = static_cast<int64_t>(elapsed_time) + *delay;
 		if (!next_animation_change_at_ || change_at < *next_animation_change_at_) {
 			next_animation_change_at_ = change_at;
 		}

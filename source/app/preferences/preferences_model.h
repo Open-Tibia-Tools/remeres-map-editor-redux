@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "app/preferences/overlay_defaults.h"
+#include "rendering/core/performance_mode.h"
 
 namespace rme::app::preferences {
 
@@ -52,7 +53,7 @@ namespace rme::app::preferences {
         OverlayDefaultsTable overlays = kOverlayDefaults;
 
         // Performance
-        int performanceMode = 1; // rme::rendering::PerformanceMode::Balanced
+        int performanceMode = static_cast<int>(rme::rendering::kDefaultPerformanceMode);
         // Interface
         int theme = 0;
         std::string paletteDynamicStyle = "32x32 px";

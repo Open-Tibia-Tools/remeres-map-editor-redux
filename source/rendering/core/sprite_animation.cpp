@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 
 namespace rme::rendering {
 
@@ -35,7 +36,7 @@ template <typename DurationAt>
 
 } // namespace
 
-uint32_t SpriteAnimation::getTimeToNextFrame(
+std::optional<uint32_t> SpriteAnimation::getTimeToNextFrame(
 	const SpriteAnimationData& data,
 	int64_t elapsed_ms,
 	int tile_x,
@@ -44,7 +45,7 @@ uint32_t SpriteAnimation::getTimeToNextFrame(
 ) noexcept {
 	const int frames = std::max<int>(1, static_cast<int>(data.frame_count));
 	if (frames <= 1) {
-		return 0;
+		return std::nullopt;
 	}
 
 	// getFrame() clamps a negative clock to zero, so nothing changes before zero.
@@ -52,8 +53,11 @@ uint32_t SpriteAnimation::getTimeToNextFrame(
 	if (elapsed_ms < 0) {
 		elapsed_ms = 0;
 	}
-	const auto result = [lead](int64_t delay) noexcept -> uint32_t {
-		return delay <= 0 ? 0u : static_cast<uint32_t>(std::min<int64_t>(delay + lead, UINT32_MAX));
+	const auto result = [lead](int64_t delay) noexcept -> std::optional<uint32_t> {
+		if (delay <= 0) {
+			return std::nullopt;
+		}
+		return static_cast<uint32_t>(std::min<int64_t>(delay + lead, UINT32_MAX));
 	};
 
 	const int tile_offset = data.is_async ? std::abs(tile_x * 17 + tile_y * 31 + tile_z * 7) : 0;
@@ -67,7 +71,7 @@ uint32_t SpriteAnimation::getTimeToNextFrame(
 		if (data.loop_count > 0) {
 			const int64_t hold_at = static_cast<int64_t>(data.loop_count) * frames * kUniformStepMs;
 			if (elapsed_ms >= hold_at) {
-				return 0;
+				return std::nullopt;
 			}
 		}
 		return result(kUniformStepMs - elapsed_ms % kUniformStepMs);
@@ -80,14 +84,14 @@ uint32_t SpriteAnimation::getTimeToNextFrame(
 
 	if (data.loop_count == -1) {
 		if (num_phases <= 1) {
-			return 0;
+			return std::nullopt;
 		}
 		int64_t cycle_length = data.total_duration_ms;
 		for (int i = num_phases - 2; i >= 1; --i) {
 			cycle_length += duration(i);
 		}
 		if (cycle_length <= 0) {
-			return 0;
+			return std::nullopt;
 		}
 		const int64_t time_offset = data.is_async ? static_cast<int64_t>(tile_offset) * kUniformStepMs : 0;
 		const int64_t position = static_cast<int>((elapsed_ms + time_offset) % cycle_length);
@@ -99,13 +103,13 @@ uint32_t SpriteAnimation::getTimeToNextFrame(
 
 	const int64_t total = data.total_duration_ms;
 	if (total <= 0) {
-		return 0;
+		return std::nullopt;
 	}
 	int64_t hold_delay = INT64_MAX;
 	if (data.loop_count > 0) {
 		const int64_t hold_at = static_cast<int64_t>(data.loop_count) * total;
 		if (elapsed_ms >= hold_at) {
-			return 0;
+			return std::nullopt;
 		}
 		hold_delay = hold_at - elapsed_ms;
 	}

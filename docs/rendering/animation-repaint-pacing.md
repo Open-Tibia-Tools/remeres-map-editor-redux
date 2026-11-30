@@ -1,7 +1,7 @@
 # Performance Modes and Paced Animation Repaint
 
 ## 1. Pattern & Key Files
-- `rendering/core/sprite_animation.{h,cpp}` — `SpriteAnimation::getTimeToNextFrame()`: pure, per tile, milliseconds until `getFrame()` can change (0 = never again).
+- `rendering/core/sprite_animation.{h,cpp}` — `SpriteAnimation::getTimeToNextFrame()`: pure, per tile, milliseconds until `getFrame()` can change, `std::nullopt` when it never changes again.
 - `rendering/core/chunk_cache_manager.{h,cpp}` — `noteNextAnimationChange()` takes the minimum over the visible, complete chunks' `animated_sprites`; `nextAnimationChangeAt()` returns it on the animation clock.
 - `rendering/core/animation_repaint_pacing.h` — `AnimationRepaintDelayMs()`: the timer delay (1 ms .. 1 s); `ShouldRestartAnimationRepaintTimer()`: when a running timer may be moved.
 - `rendering/core/animation_repaint_pacing.h` — `DecideAnimationRepaint()`: paced, continuous or no repaint for an idle view (pure; `MapCanvas::OnIdle` only gathers its inputs).

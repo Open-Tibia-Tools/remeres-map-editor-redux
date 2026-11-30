@@ -1,7 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cstdint>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,7 +44,7 @@ namespace {
 		int x, y, z;
 	};
 
-	constexpr Tile kTiles[] = { { 0, 0, 7 }, { 13, 5, 7 }, { 1000, 2000, 8 } };
+	constexpr std::array<Tile, 3> kTiles { { { 0, 0, 7 }, { 13, 5, 7 }, { 1000, 2000, 8 } } };
 
 	// First moment after `elapsed` at which getFrame() returns another frame, searched up to `limit` ms.
 	int64_t FirstChange(const SpriteAnimationData& data, int64_t elapsed, const Tile& tile, int64_t limit) {
@@ -65,17 +67,22 @@ namespace {
 		starts.insert(starts.end(), extra_starts);
 		for (const Tile& tile : kTiles) {
 			for (const int64_t elapsed : starts) {
-				const uint32_t delay = SpriteAnimation::getTimeToNextFrame(data, elapsed, tile.x, tile.y, tile.z);
+				const std::optional<uint32_t> delay = SpriteAnimation::getTimeToNextFrame(data, elapsed, tile.x, tile.y, tile.z);
 				const int64_t first = FirstChange(data, elapsed, tile, 20000);
-				INFO("elapsed " << elapsed << " tile " << tile.x << "," << tile.y << "," << tile.z << " delay " << delay << " first change " << first);
+				INFO("elapsed " << elapsed << " tile " << tile.x << "," << tile.y << "," << tile.z << " delay "
+								<< (delay ? std::to_string(*delay) : std::string("none")) << " first change " << first);
+				// A reported delay is never zero: "no change" is std::nullopt.
+				if (delay) {
+					REQUIRE(*delay > 0);
+				}
 				if (first == 0) {
-					// A frame that never changes again may still report a harmless boundary, but only a held one reports 0.
+					// A frame that never changes again may still report a harmless boundary, but only a held one reports none.
 					continue;
 				}
-				REQUIRE(delay > 0);
-				REQUIRE(delay <= first);
+				REQUIRE(delay.has_value());
+				REQUIRE(*delay <= first);
 				if (exact) {
-					REQUIRE(delay == first);
+					REQUIRE(*delay == first);
 				}
 			}
 		}
@@ -118,25 +125,25 @@ TEST_CASE("Next frame of a timed ping-pong loop", "[sprite_animation]") {
 TEST_CASE("Finite loops stop reporting changes once they hold their last frame", "[sprite_animation]") {
 	const SpriteAnimationData timed = Timed({ 100, 200 }, 2, false);
 	CheckTimeline(timed, false);
-	CHECK(SpriteAnimation::getTimeToNextFrame(timed, 600) == 0);
-	CHECK(SpriteAnimation::getTimeToNextFrame(timed, 5000) == 0);
+	CHECK_FALSE(SpriteAnimation::getTimeToNextFrame(timed, 600).has_value());
+	CHECK_FALSE(SpriteAnimation::getTimeToNextFrame(timed, 5000).has_value());
 
 	const SpriteAnimationData uniform = Uniform(3, 1, false);
 	CheckTimeline(uniform, false);
-	CHECK(SpriteAnimation::getTimeToNextFrame(uniform, 1500) == 0);
-	CHECK(SpriteAnimation::getTimeToNextFrame(uniform, 1499) == 1);
+	CHECK_FALSE(SpriteAnimation::getTimeToNextFrame(uniform, 1500).has_value());
+	CHECK(SpriteAnimation::getTimeToNextFrame(uniform, 1499) == std::optional<uint32_t> { 1 });
 }
 
 TEST_CASE("Static and empty timelines never ask for a repaint", "[sprite_animation]") {
-	CHECK(SpriteAnimation::getTimeToNextFrame(Uniform(1, 0, false), 1234) == 0);
+	CHECK_FALSE(SpriteAnimation::getTimeToNextFrame(Uniform(1, 0, false), 1234).has_value());
 	SpriteAnimationData empty = Timed({ 100, 100 }, 0, false);
 	empty.total_duration_ms = 0;
-	CHECK(SpriteAnimation::getTimeToNextFrame(empty, 50) == 0);
+	CHECK_FALSE(SpriteAnimation::getTimeToNextFrame(empty, 50).has_value());
 }
 
 TEST_CASE("A negative clock waits until the timeline starts", "[sprite_animation]") {
 	const SpriteAnimationData data = Uniform(4, 0, false);
-	CHECK(SpriteAnimation::getTimeToNextFrame(data, -200) == 700);
+	CHECK(SpriteAnimation::getTimeToNextFrame(data, -200) == std::optional<uint32_t> { 700 });
 	CHECK(SpriteAnimation::getFrame(data, -200 + 699) == SpriteAnimation::getFrame(data, -200));
 	CHECK(SpriteAnimation::getFrame(data, -200 + 700) != SpriteAnimation::getFrame(data, -200));
 }
