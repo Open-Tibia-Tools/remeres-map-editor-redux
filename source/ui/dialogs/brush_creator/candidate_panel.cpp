@@ -136,6 +136,9 @@ namespace {
 		return std::format("{} - {}  ({} items)", group.front(), group.back(), group.size());
 	}
 
+	// The longest pick text; the label is sized for it.
+	constexpr const char* kWallPickText = "Clicking an item adds it to the selected wall alignment.";
+
 	constexpr ServerItemId kFirstRealItem = 100; // below: meta items
 
 	constexpr std::array<BrushCreator::Grouping, 2> kGroupings { BrushCreator::Grouping::ConsecutiveIds, BrushCreator::Grouping::Name };
@@ -198,8 +201,10 @@ CandidatePanel::CandidatePanel(wxWindow* parent, Callbacks callbacks_) :
 	};
 	box->Add(grid, wxSizerFlags(1).Expand().Border(wxALL, gap));
 
-	pick_label = new wxStaticText(host, wxID_ANY, wxEmptyString);
-	box->Add(pick_label, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
+	// Sized once for the longest text and never resized: a label that grows with the active page would
+	// change the column's width and move the whole window on every page switch.
+	pick_label = new wxStaticText(host, wxID_ANY, kWallPickText, wxDefaultPosition, wxDefaultSize, wxST_NO_AUTORESIZE);
+	box->Add(pick_label, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT, gap));
 	pick_to_border = new wxRadioButton(host, wxID_ANY, "fills the selected border edge", wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
 	pick_to_ground = new wxRadioButton(host, wxID_ANY, "adds it to the ground brush");
 	box->Add(pick_to_border, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
@@ -276,7 +281,7 @@ void CandidatePanel::SetPickMode(PickMode mode) {
 			pick_label->SetLabel("Clicking an item:");
 			break;
 		case PickMode::Wall:
-			pick_label->SetLabel("Clicking an item adds it to the selected wall alignment.");
+			pick_label->SetLabel(kWallPickText);
 			break;
 		case PickMode::Doodad:
 			pick_label->SetLabel("Clicking an item adds it to the doodad brush.");
