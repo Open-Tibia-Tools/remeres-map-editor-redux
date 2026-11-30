@@ -32,6 +32,14 @@ TEST_CASE("content moving under a still pointer asks for a new hit test", "[canv
 	CHECK(HoverNeedsResync(before, State { 100, 1400 }, true, false));
 }
 
+// CodeRabbit on #1183: a width-only resize relaid the container slots at the same
+// offset and height, so the hovered slot and its tooltip kept the old item.
+TEST_CASE("a width-only resize asks for a new hit test", "[canvas_scroll]") {
+	const State before { 100, 1000, 400 };
+	CHECK(HoverNeedsResync(before, State { 100, 1000, 520 }, true, false));
+	CHECK_FALSE(HoverNeedsResync(before, State { 100, 1000, 520 }, false, false));
+}
+
 TEST_CASE("no new hit test when nothing moved, the pointer is away or one runs", "[canvas_scroll]") {
 	const State before { 100, 1000 };
 	CHECK_FALSE(HoverNeedsResync(before, before, true, false));

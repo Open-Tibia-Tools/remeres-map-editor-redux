@@ -235,7 +235,7 @@ void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
 }
 
 void NanoVGCanvas::ApplyScroll(int position) {
-	const rme::ui::scroll::State before { m_scrollPos, m_contentHeight };
+	const rme::ui::scroll::State before = ScrollState();
 	m_scrollPos = rme::ui::scroll::Clamp(position, m_contentHeight, GetClientSize().y);
 	UpdateScrollbar(m_contentHeight);
 	Refresh();
@@ -243,7 +243,7 @@ void NanoVGCanvas::ApplyScroll(int position) {
 }
 
 void NanoVGCanvas::SyncHoverAtPointer(rme::ui::scroll::State before) {
-	const rme::ui::scroll::State after { m_scrollPos, m_contentHeight };
+	const rme::ui::scroll::State after = ScrollState();
 	// The pointer test walks the windows, so it runs only once something moved.
 	if (before != after && rme::ui::scroll::HoverNeedsResync(before, after, IsPointerOver(), m_syncingHover)) {
 		SendMotionAtPointer();
@@ -251,7 +251,7 @@ void NanoVGCanvas::SyncHoverAtPointer(rme::ui::scroll::State before) {
 }
 
 void NanoVGCanvas::QueueHoverResync(rme::ui::scroll::State before) {
-	const rme::ui::scroll::State after { m_scrollPos, m_contentHeight };
+	const rme::ui::scroll::State after = ScrollState();
 	// A resync running now does not block this one: it runs after that one ends.
 	if (m_hoverResyncQueued || before == after || !rme::ui::scroll::HoverNeedsResync(before, after, IsPointerOver(), false)) {
 		return;
@@ -554,8 +554,9 @@ int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uin
 }
 
 void NanoVGCanvas::UpdateScrollbar(int contentHeight) {
-	const rme::ui::scroll::State before { m_scrollPos, m_contentHeight };
+	const rme::ui::scroll::State before = ScrollState();
 	m_contentHeight = contentHeight;
+	m_layoutWidth = GetClientSize().x;
 	const int h = GetClientSize().y;
 	m_scrollPos = rme::ui::scroll::Clamp(m_scrollPos, contentHeight, h);
 	SetScrollbar(wxVERTICAL, m_scrollPos, h, contentHeight);
@@ -597,6 +598,8 @@ void NanoVGCanvas::DeleteCachedImage(uint64_t id) {
 void NanoVGCanvas::AddCachedImage(uint64_t id, int imageHandle) {
 	if (imageHandle != 0) {
 		ScopedGLContext ctx(this);
+		// Owned before any allocation below can throw, so the image is never leaked.
+		NvgImageHandle image = imageHandle > 0 ? NvgImageHandle(m_nvg.get(), imageHandle) : NvgImageHandle {};
 		auto it = m_imageCache.find(id);
 		if (it != m_imageCache.end()) {
 			m_lruList.erase(it->second.lru);
@@ -610,12 +613,14 @@ void NanoVGCanvas::AddCachedImage(uint64_t id, int imageHandle) {
 		}
 
 		m_lruList.push_front(id);
-		CachedImage& entry = m_imageCache[id];
-		entry.lru = m_lruList.begin();
-		if (imageHandle > 0) {
-			entry.image = NvgImageHandle(m_nvg.get(), imageHandle);
-		} else {
-			entry.missing = true;
+		try {
+			CachedImage& entry = m_imageCache[id];
+			entry.lru = m_lruList.begin();
+			entry.missing = imageHandle < 0;
+			entry.image = std::move(image);
+		} catch (...) {
+			m_lruList.pop_front(); // no LRU entry without its cache entry
+			throw;
 		}
 	}
 }

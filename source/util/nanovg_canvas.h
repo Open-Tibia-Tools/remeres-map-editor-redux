@@ -298,6 +298,10 @@ private:
 	// Scroll state
 	int m_scrollPos = 0;
 	int m_contentHeight = 0;
+	int m_layoutWidth = 0; // client width at the last UpdateScrollbar
+	[[nodiscard]] rme::ui::scroll::State ScrollState() const noexcept {
+		return { m_scrollPos, m_contentHeight, m_layoutWidth };
+	}
 	int m_scrollStep = 40; // Pixels per wheel notch
 
 protected:
