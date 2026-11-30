@@ -19,6 +19,28 @@ TEST_CASE("a theme change the toolkit cannot follow waits for a restart", "[them
 	CHECK(DecideThemeSwitch(true, false, false) == ThemeSwitchOutcome::Unchanged);
 }
 
+// CodeRabbit on #1171: with the System theme on MSW, wx's System appearance (DarkMode_Auto) was
+// requested when Windows started light, so dialogs opened after an OS switch to dark came up dark
+// next to the light editor. System is resolved once where native windows cannot follow the OS.
+TEST_CASE("System is resolved once where native windows cannot follow the OS", "[theme_recolor]") {
+	CHECK(DecideToolkitAppearance(ThemeChoice::System, true, false) == ThemeChoice::Light);
+	CHECK(DecideToolkitAppearance(ThemeChoice::System, true, true) == ThemeChoice::Dark);
+}
+
+TEST_CASE("System stays System where native windows follow the OS live", "[theme_recolor]") {
+	CHECK(DecideToolkitAppearance(ThemeChoice::System, false, false) == ThemeChoice::System);
+	CHECK(DecideToolkitAppearance(ThemeChoice::System, false, true) == ThemeChoice::System);
+}
+
+TEST_CASE("an explicit theme is asked for as chosen", "[theme_recolor]") {
+	for (const bool resolved_once : { true, false }) {
+		for (const bool system_dark : { true, false }) {
+			CHECK(DecideToolkitAppearance(ThemeChoice::Dark, resolved_once, system_dark) == ThemeChoice::Dark);
+			CHECK(DecideToolkitAppearance(ThemeChoice::Light, resolved_once, system_dark) == ThemeChoice::Light);
+		}
+	}
+}
+
 TEST_CASE("a role's old colour becomes its new colour", "[theme_recolor]") {
 	const std::array<ThemeColourPair, 2> pairs { {
 		{ { 45, 45, 48 }, { 240, 240, 240 } }, // Surface

@@ -44,6 +44,13 @@ private:
 enum class ThemeSwitchOutcome { Applied, Unchanged, RestartRequired };
 [[nodiscard]] ThemeSwitchOutcome DecideThemeSwitch(bool can_switch_live, bool was_dark, bool now_dark) noexcept;
 
+// The appearance asked of the toolkit (wxApp::SetAppearance) for a chosen theme. Where native
+// windows cannot follow an OS switch (`system_resolved_once`, MSW), System is resolved to Dark or
+// Light: wx's System there is DarkMode_Auto, which lets windows created after an OS switch follow
+// it while the open ones stay as they are.
+enum class ThemeChoice { System, Dark, Light };
+[[nodiscard]] ThemeChoice DecideToolkitAppearance(ThemeChoice choice, bool system_resolved_once, bool system_dark) noexcept;
+
 // One entry per distinct old colour, in `pairs` order: the first pair for an old colour wins.
 // Callers list the roles a window most likely uses first (backgrounds for background colours,
 // text roles for text colours), so a shared colour such as the light theme's white follows the

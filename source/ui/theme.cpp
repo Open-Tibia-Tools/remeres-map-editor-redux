@@ -83,39 +83,6 @@ namespace {
 		}
 	}
 
-	// Returns whether the toolkit can follow the change in existing windows.
-	bool RequestAppearance(Theme::Type type, bool startup) {
-		if (!wxTheApp) {
-			return true;
-		}
-#if wxCHECK_VERSION(3, 3, 0)
-		wxApp::Appearance appearance = wxApp::Appearance::System;
-		if (type == Theme::Type::Dark) {
-			appearance = wxApp::Appearance::Dark;
-		} else if (type == Theme::Type::Light) {
-			appearance = wxApp::Appearance::Light;
-		}
-		const wxApp::AppearanceResult result = wxTheApp->SetAppearance(appearance);
-#ifdef __WXMSW__
-		// Only before any window exists: windows are created for one mode, and enabling dark
-		// mode later makes new dialogs dark next to light ones.
-		if (startup) {
-			// System resolves once: DarkMode_Auto would let dialogs created after an OS switch
-			// follow the OS while the open windows (which cannot switch live) stay as they are.
-			if (type == Theme::Type::Dark || (type == Theme::Type::System && wxSystemSettings::GetAppearance().IsDark())) {
-				wxTheApp->MSWEnableDarkMode(wxApp::DarkMode_Always);
-			}
-		}
-#endif
-		// Failure (e.g. GTK_THEME pinned to a light theme) leaves native windows as they are.
-		return result == wxApp::AppearanceResult::Ok;
-#else
-		(void)type;
-		(void)startup;
-		return true;
-#endif
-	}
-
 	// wxWidgets on MSW sends wxEVT_SYS_COLOUR_CHANGED but does not re-theme existing native
 	// windows when the OS switches between dark and light.
 #ifdef __WXMSW__
@@ -123,6 +90,46 @@ namespace {
 #else
 	constexpr bool kFollowsSystemLive = true;
 #endif
+
+	ThemeChoice ToChoice(Theme::Type type) {
+		switch (type) {
+			case Theme::Type::Dark:
+				return ThemeChoice::Dark;
+			case Theme::Type::Light:
+				return ThemeChoice::Light;
+			case Theme::Type::System:
+			default:
+				return ThemeChoice::System;
+		}
+	}
+
+	// The only place the editor asks the toolkit for an appearance. Returns whether the toolkit
+	// can follow the change in existing windows. On MSW this takes effect only before the first
+	// top-level window (later calls return CannotChange), so windows are created for one mode.
+	bool RequestAppearance(Theme::Type type) {
+		if (!wxTheApp) {
+			return true;
+		}
+#if wxCHECK_VERSION(3, 3, 0)
+		wxApp::Appearance appearance = wxApp::Appearance::System;
+		switch (DecideToolkitAppearance(ToChoice(type), !kFollowsSystemLive, wxSystemSettings::GetAppearance().IsDark())) {
+			case ThemeChoice::Dark:
+				appearance = wxApp::Appearance::Dark; // MSW: DarkMode_Always
+				break;
+			case ThemeChoice::Light:
+				appearance = wxApp::Appearance::Light; // MSW: dark mode stays off
+				break;
+			case ThemeChoice::System:
+				appearance = wxApp::Appearance::System;
+				break;
+		}
+		// Failure (e.g. GTK_THEME pinned to a light theme) leaves native windows as they are.
+		return wxTheApp->SetAppearance(appearance) == wxApp::AppearanceResult::Ok;
+#else
+		(void)type;
+		return true;
+#endif
+	}
 
 } // namespace
 
@@ -196,7 +203,7 @@ void Theme::OnSystemAppearanceChanged() {
 ThemeSwitchOutcome Theme::setType(Theme::Type type) {
 	const bool startup = !applied_known;
 	current_type = type;
-	const bool can_switch_live = RequestAppearance(type, startup);
+	const bool can_switch_live = RequestAppearance(type);
 	if (startup) {
 		// No window shows a theme yet.
 		applied_dark = ResolveDark(type);

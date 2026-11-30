@@ -17,6 +17,13 @@ ThemeSwitchOutcome DecideThemeSwitch(bool can_switch_live, bool was_dark, bool n
 	return can_switch_live ? ThemeSwitchOutcome::Applied : ThemeSwitchOutcome::RestartRequired;
 }
 
+ThemeChoice DecideToolkitAppearance(ThemeChoice choice, bool system_resolved_once, bool system_dark) noexcept {
+	if (choice != ThemeChoice::System || !system_resolved_once) {
+		return choice;
+	}
+	return system_dark ? ThemeChoice::Dark : ThemeChoice::Light;
+}
+
 std::optional<ThemeRgb> ThemeRecolorMap::Map(ThemeRgb colour) const {
 	for (const ThemeColourPair& entry : entries_) {
 		if (Same(entry.from, colour)) {

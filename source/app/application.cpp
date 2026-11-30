@@ -100,6 +100,7 @@ bool Application::OnInit() {
 	if (rawTheme >= static_cast<int>(Theme::Type::System) && rawTheme <= static_cast<int>(Theme::Type::Light)) {
 		theme = static_cast<Theme::Type>(rawTheme);
 	}
+	// Asks the toolkit for the appearance too (Theme's RequestAppearance), before any window exists.
 	Theme::setType(theme);
 	// With the System theme, an OS appearance change reaches the app once per window; Theme
 	// ignores the repeats.
@@ -107,46 +108,6 @@ bool Application::OnInit() {
 		event.Skip();
 		Theme::OnSystemAppearanceChanged();
 	});
-
-	// Enable modern appearance handling (wxWidgets 3.3+)
-#if wxCHECK_VERSION(3, 3, 0)
-	switch (theme) {
-		case Theme::Type::Dark:
-			SetAppearance(wxApp::Appearance::Dark);
-			break;
-		case Theme::Type::Light:
-			SetAppearance(wxApp::Appearance::Light);
-			break;
-		case Theme::Type::System:
-		default:
-			SetAppearance(wxApp::Appearance::System);
-			break;
-	}
-#endif
-
-#ifdef __WXMSW__
-	#if wxCHECK_VERSION(3, 3, 0)
-	// Enable dark mode support for Windows
-	// Note: SetAppearance() above handles this internally in newer versions,
-	// but explicit calls here ensure improved behavior on some system configurations.
-	switch (theme) {
-		case Theme::Type::Dark:
-			MSWEnableDarkMode(wxApp::DarkMode_Always);
-			break;
-		case Theme::Type::Light:
-			// "DarkMode_Never" is not available in wxWidgets 3.3.1 API.
-			// Light mode is the default on MSW, so no action is required here.
-			break;
-		case Theme::Type::System:
-		default:
-			// Resolved once, like the rest of the UI: see Theme's RequestAppearance.
-			if (wxSystemSettings::GetAppearance().IsDark()) {
-				MSWEnableDarkMode(wxApp::DarkMode_Always);
-			}
-			break;
-	}
-	#endif
-#endif
 
 	// Discover data directory
 	FileSystem::DiscoverDataDirectory("menubar.xml");

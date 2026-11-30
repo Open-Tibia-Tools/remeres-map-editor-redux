@@ -3,7 +3,7 @@
 ## 1. Pattern & Key Files
 
 - `source/ui/theme.{h,cpp}`: `Theme::setType` returns `ThemeSwitchOutcome` (Applied / Unchanged / RestartRequired). `Theme::Get` and `Theme::IsDark` follow the theme the open windows show (`applied_dark`), not the live system value. `EVT_THEME_CHANGED` is sent to every open window after a live switch.
-- `source/ui/theme_recolor.{h,cpp}`: pure. `DecideThemeSwitch`, `BuildThemeRecolorMap` (each role's old colour to its new colour; colours shared by roles that now differ are left alone).
+- `source/ui/theme_recolor.{h,cpp}`: pure. `DecideThemeSwitch`, `DecideToolkitAppearance`, `BuildThemeRecolorMap` (each role's old colour to its new colour; colours shared by roles that now differ are left alone).
 - `source/app/preferences/interface_page.cpp`: shows "The new theme will be used after restarting the editor." for RestartRequired.
 - `source/app/application.cpp`: forwards `wxEVT_SYS_COLOUR_CHANGED` to `Theme::OnSystemAppearanceChanged` (System theme).
 - Tests: `tests/test_theme_recolor.cpp`.
@@ -27,6 +27,7 @@ Bind(EVT_THEME_CHANGED, [this](wxCommandEvent& event) {
 ## 4. Invariants & Pitfalls
 
 - Never call `MSWEnableDarkMode` after the first window exists: windows created later would be dark next to light ones.
+- `Theme::setType` (its `RequestAppearance`) is the only caller of `wxApp::SetAppearance`. On MSW, System is resolved once to Dark or Light (`DecideToolkitAppearance`): wx's System there is `DarkMode_Auto`, and dialogs opened after an OS switch would follow the OS while the open windows do not.
 - Read colours through `Theme::Get` at paint time; a colour copied into a member is only fixed by the recolour map if it is set on a window.
 - A colour two roles share in one theme but not in the other cannot be mapped back to its role; give roles distinct colours or re-apply them in `EVT_THEME_CHANGED`.
 - Follow-ups from the #1165 audit: hardcoded `nvgRGBA` colours in palettes, indicators and drawers (106 call sites in 25 files on master) should move to `Theme::Role`s; per-HWND dark title bars would allow a live switch on MSW only if wxWidgets gains support for re-theming native controls.
