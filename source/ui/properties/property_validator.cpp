@@ -13,9 +13,11 @@
 #include "game/creature.h"
 #include "ui/tile_properties/tile_inspector_model.h"
 
+#include <array>
+
 bool PropertyValidator::validateItemProperties(wxWindow* parent, int uid, int aid, int tier) {
 	// Same rules as the Tile Properties inspector (tile_inspector_model.h).
-	const std::optional<std::string> errors[] = {
+	const std::array<std::optional<std::string>, 3> errors {
 		TileInspector::UniqueIdError(uid), TileInspector::ActionIdError(aid), TileInspector::TierError(tier)
 	};
 	for (const std::optional<std::string>& error : errors) {

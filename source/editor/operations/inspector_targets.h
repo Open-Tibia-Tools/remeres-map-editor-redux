@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 
 class Editor;
@@ -17,10 +18,11 @@ class Tile;
 
 // One item the Tile Properties inspector edits: where it is, its stack row (ground first) and
 // the id it had when the inspector listed it. Targets are resolved again on every edit, so an
-// item that moved or changed since is skipped instead of edited by mistake.
+// item that moved or changed since is skipped instead of edited by mistake. A target without
+// a row names nothing.
 struct InspectorItemTarget {
 	Position position;
-	int stack_row = -1;
+	std::optional<int> stack_row;
 	uint32_t id = 0;
 };
 

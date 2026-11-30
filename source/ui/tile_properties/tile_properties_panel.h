@@ -12,6 +12,7 @@
 #include <wx/timer.h>
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 class Tile;
@@ -65,8 +66,8 @@ protected:
 	// Several tiles: collects the selection into kinds (after a short pause, so dragging a
 	// selection does not rebuild on every mouse move).
 	void ShowAggregate(Editor& editor);
-	void OnGroupSelected(int group);
-	void OnGroupDelete(int group);
+	void OnGroupSelected(std::optional<std::size_t> group);
+	void OnGroupDelete(std::optional<std::size_t> group);
 	void OnSelectGroupOnMap();
 
 	wxTimer aggregate_timer;
@@ -74,7 +75,7 @@ protected:
 	bool aggregate_pending = false; // rows already cleared, waiting for the timer
 	std::vector<std::vector<InspectorItemTarget>> group_targets;
 	std::vector<uint32_t> group_ids;
-	int selected_group = -1;
+	std::optional<std::size_t> selected_group;
 	uint32_t selected_group_id = 0; // kept across rebuilds, so an edit keeps its kind picked
 	wxPanel* bulk_actions = nullptr;
 	wxButton* select_group_button = nullptr;

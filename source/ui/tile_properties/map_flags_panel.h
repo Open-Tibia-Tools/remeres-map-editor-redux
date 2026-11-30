@@ -11,6 +11,7 @@
 #include <wx/panel.h>
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 class Tile;
@@ -24,7 +25,7 @@ public:
 	void SetTile(Tile* tile, Map* map);
 	// Several tiles: each box shows "name n/total" and is mixed when only some tiles have the
 	// flag. Toggling a box sets or clears that one flag on every tile in one undoable action.
-	void SetTiles(const std::vector<Tile*>& tiles, Map* map);
+	void SetTiles(std::span<Tile* const> tiles, Map* map);
 
 protected:
 	void OnToggleFlag(wxCommandEvent& event);

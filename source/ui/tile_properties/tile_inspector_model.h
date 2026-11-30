@@ -50,7 +50,7 @@ namespace TileInspector {
 	inline constexpr int kRowActionSlots = 3;
 	// `distance_from_right` is how far the pointer is from the row's right edge.
 	[[nodiscard]] RowAction RowActionAt(int distance_from_right, int slot_width) noexcept;
-	[[nodiscard]] int RowActionSlot(RowAction action) noexcept; // 0 = rightmost, -1 for None
+	[[nodiscard]] std::optional<int> RowActionSlot(RowAction action) noexcept; // 0 = rightmost, none for None
 
 	// Value rules (same limits as the property dialogs). An error text when the value is not
 	// allowed, nothing when it is.

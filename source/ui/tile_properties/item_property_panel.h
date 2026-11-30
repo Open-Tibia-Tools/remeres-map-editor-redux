@@ -8,6 +8,7 @@
 #include "ui/tile_properties/custom_property_panel.h"
 #include "map/position.h"
 #include "editor/operations/inspector_targets.h"
+#include "ui/tile_properties/count_field_edit.h"
 #include <wx/spinctrl.h>
 #include <wx/textctrl.h>
 #include <wx/choice.h>
@@ -71,7 +72,7 @@ protected:
 	bool unique_id_edited = false;
 	bool action_id_mixed = false;
 	bool unique_id_mixed = false;
-	bool count_edited = false;
+	CountFieldEdit count_edit;
 	std::vector<InspectorItemTarget> targets;
 
 	wxStaticBoxSizer* count_sizer;

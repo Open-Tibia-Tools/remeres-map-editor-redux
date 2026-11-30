@@ -23,6 +23,7 @@
 #include <glad/glad.h>
 #include <nanovg.h>
 #include <wx/srchctrl.h>
+#include <array>
 #include <format>
 #include <string>
 #include <vector>
@@ -34,9 +35,6 @@ namespace {
 
 	constexpr int kIconSize = 32;
 	constexpr int kActionSlotWidth = 22;
-	// Row text: the name in the default Theme font size, the subtitle a step smaller.
-	constexpr float kNamePointSize = 9.0f;
-	constexpr float kSubtitlePointSize = 7.5f;
 
 	NVGcolor ToNvg(const wxColour& colour, int alpha = 255) {
 		return nvgRGBA(colour.Red(), colour.Green(), colour.Blue(), static_cast<unsigned char>(alpha));
@@ -113,8 +111,8 @@ public:
 	[[nodiscard]] bool IsAggregate() const {
 		return aggregate;
 	}
-	void SelectGroup(int group);
-	[[nodiscard]] int GroupAt(int index) const;
+	void SelectGroup(std::optional<std::size_t> group);
+	[[nodiscard]] std::optional<std::size_t> GroupAt(int index) const;
 	void SetFilter(std::string filter);
 	void SelectItem(Item* item);
 	void UpdateItems();
@@ -123,9 +121,9 @@ public:
 	int OnMeasureItem(size_t index) const override;
 	Item* GetItem(size_t index) const;
 
-	// The stack row (ground first) shown at a list index, or -1; and the reverse.
-	int StackRowAt(int index) const;
-	int IndexOfStackRow(int stack_row) const;
+	// The stack row (ground first) shown at a list index, if any; and the reverse.
+	[[nodiscard]] std::optional<int> StackRowAt(int index) const;
+	[[nodiscard]] std::optional<int> IndexOfStackRow(int stack_row) const;
 
 	int RowAtClientPoint(const wxPoint& point) const;
 	// Client point a context menu for `row` opens at: the left edge of the row, vertically centred.
@@ -149,9 +147,9 @@ public:
 protected:
 	struct RowEntry {
 		Item* item = nullptr;
-		int stack_row = -1;
-		int group = -1;
-		int key = -1; // what row actions address: stack_row, or group in aggregate mode
+		std::optional<int> stack_row; // set in stack mode
+		std::optional<std::size_t> group; // set in aggregate mode
+		int key = 0; // what row actions address: the stack row, or the group in aggregate mode
 		bool can_move_up = false;
 		bool can_move_down = false;
 		std::string name;
@@ -201,9 +199,9 @@ void TilePropertiesListBox::SetAggregate(std::vector<InspectorAggregateRow> sour
 	UpdateItems();
 }
 
-void TilePropertiesListBox::SelectGroup(int group) {
+void TilePropertiesListBox::SelectGroup(std::optional<std::size_t> group) {
 	for (size_t i = 0; i < rows.size(); ++i) {
-		if (group >= 0 && rows[i].group == group) {
+		if (group && rows[i].group == group) {
 			SetSelection(static_cast<int>(i));
 			return;
 		}
@@ -211,8 +209,8 @@ void TilePropertiesListBox::SelectGroup(int group) {
 	SetSelection(wxNOT_FOUND);
 }
 
-int TilePropertiesListBox::GroupAt(int index) const {
-	return (index >= 0 && static_cast<size_t>(index) < rows.size()) ? rows[index].group : -1;
+std::optional<std::size_t> TilePropertiesListBox::GroupAt(int index) const {
+	return (index >= 0 && static_cast<size_t>(index) < rows.size()) ? rows[index].group : std::nullopt;
 }
 
 void TilePropertiesListBox::SetFilter(std::string new_filter) {
@@ -252,7 +250,7 @@ void TilePropertiesListBox::UpdateItems() {
 			RowEntry row;
 			row.item = item;
 			row.group = source.group;
-			row.key = source.group;
+			row.key = static_cast<int>(source.group);
 			row.name = name.empty() ? std::string("(unnamed)") : name;
 			row.subtitle = TileInspector::RowSubtitle(item->getID(), TileInspector::KindLabel(KindFacts(*item)));
 			row.count = std::format("\xC3\x97{}", source.places);
@@ -328,8 +326,9 @@ void TilePropertiesListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_
 	const float actions_left = static_cast<float>(rect.GetRight()) - slot * TileInspector::kRowActionSlots;
 	const float text_left = static_cast<float>(rect.x + kIconSize + Theme::Grid(2));
 	float text_right = actions_left - static_cast<float>(Theme::Grid(1));
-	const float name_size = Theme::GetFontPixelSize(kNamePointSize);
-	const float subtitle_size = Theme::GetFontPixelSize(kSubtitlePointSize);
+	// Row text: the name in body text, the subtitle as a caption.
+	const float name_size = Theme::GetFontPixelSize(Theme::kBodyPointSize);
+	const float subtitle_size = Theme::GetFontPixelSize(Theme::kCaptionPointSize);
 
 	nvgSave(vg);
 	nvgFontFace(vg, "sans");
@@ -339,8 +338,8 @@ void TilePropertiesListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_
 		nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 		nvgFillColor(vg, ink);
 		nvgText(vg, text_right, rect.y + rect.height / 2.0f, row.count.c_str(), nullptr);
-		float bounds[4] = {};
-		nvgTextBounds(vg, 0, 0, row.count.c_str(), nullptr, bounds);
+		std::array<float, 4> bounds {};
+		nvgTextBounds(vg, 0, 0, row.count.c_str(), nullptr, bounds.data());
 		text_right -= (bounds[2] - bounds[0]) + static_cast<float>(Theme::Grid(3)) / 2.0f; // 6 px gap
 	}
 
@@ -356,7 +355,7 @@ void TilePropertiesListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_
 
 	nvgSave(vg);
 	for (const auto action : { TileInspector::RowAction::Delete, TileInspector::RowAction::MoveUp, TileInspector::RowAction::MoveDown }) {
-		const int slot_index = TileInspector::RowActionSlot(action);
+		const int slot_index = TileInspector::RowActionSlot(action).value_or(0); // never None here
 		const float cx = static_cast<float>(rect.GetRight()) - slot * (static_cast<float>(slot_index) + 0.5f);
 		NVGcolor colour = faint;
 		if (!IsActionEnabled(row, action)) {
@@ -375,17 +374,17 @@ Item* TilePropertiesListBox::GetItem(size_t index) const {
 	return index < rows.size() ? rows[index].item : nullptr;
 }
 
-int TilePropertiesListBox::StackRowAt(int index) const {
-	return (index >= 0 && static_cast<size_t>(index) < rows.size()) ? rows[index].stack_row : -1;
+std::optional<int> TilePropertiesListBox::StackRowAt(int index) const {
+	return (index >= 0 && static_cast<size_t>(index) < rows.size()) ? rows[index].stack_row : std::nullopt;
 }
 
-int TilePropertiesListBox::IndexOfStackRow(int stack_row) const {
+std::optional<int> TilePropertiesListBox::IndexOfStackRow(int stack_row) const {
 	for (size_t i = 0; i < rows.size(); ++i) {
 		if (rows[i].stack_row == stack_row) {
 			return static_cast<int>(i);
 		}
 	}
-	return wxNOT_FOUND;
+	return std::nullopt;
 }
 
 int TilePropertiesListBox::RowAtClientPoint(const wxPoint& point) const {
@@ -524,7 +523,7 @@ void BrowseFieldList::ShowAggregate(std::vector<InspectorAggregateRow> rows) {
 	item_list->SetAggregate(std::move(rows));
 }
 
-void BrowseFieldList::SelectGroup(int group) {
+void BrowseFieldList::SelectGroup(std::optional<std::size_t> group) {
 	item_list->SelectGroup(group);
 }
 
@@ -584,19 +583,21 @@ void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
 	// List indices differ from stack rows while the search hides rows, so both are mapped first.
 	const bool from_keyboard = event.GetPosition() == wxDefaultPosition;
 	const wxPoint click_point = from_keyboard ? wxDefaultPosition : item_list->ScreenToClient(event.GetPosition());
-	const int hit_row = from_keyboard ? -1 : item_list->StackRowAt(item_list->RowAtClientPoint(click_point));
-	const int selected_row = item_list->StackRowAt(item_list->GetSelection());
+	const std::optional<int> hit_row = from_keyboard ? std::nullopt : item_list->StackRowAt(item_list->RowAtClientPoint(click_point));
+	const std::optional<int> selected_row = item_list->StackRowAt(item_list->GetSelection());
 	const bool has_ground = current_tile->ground != nullptr;
+	// TileStackRows takes any out-of-range row, here -1, as no row.
 	const auto row = TileStackRows::ContextMenuRow(
-		from_keyboard, hit_row, selected_row, has_ground, current_tile->items.size()
+		from_keyboard, hit_row.value_or(-1), selected_row.value_or(-1), has_ground, current_tile->items.size()
 	);
 	if (!row) {
 		return;
 	}
-	const int list_index = item_list->IndexOfStackRow(*row);
-	if (list_index == wxNOT_FOUND) {
+	const std::optional<int> found_index = item_list->IndexOfStackRow(*row);
+	if (!found_index) {
 		return;
 	}
+	const int list_index = *found_index;
 
 	// Same mode switch as a right click on the map, so Copy works from the panel too.
 	if (g_gui.IsDrawingMode()) {
@@ -628,7 +629,7 @@ void BrowseFieldList::OnContextMenu(wxContextMenuEvent& event) {
 void BrowseFieldList::RunRowAction(int key, TileInspector::RowAction action) {
 	if (item_list->IsAggregate()) {
 		if (action == TileInspector::RowAction::Delete && on_group_delete_cb) {
-			on_group_delete_cb(key);
+			on_group_delete_cb(static_cast<std::size_t>(key));
 		}
 		return;
 	}

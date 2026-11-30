@@ -101,6 +101,24 @@ TEST_CASE("inspector skips a target whose row now holds another item", "[inspect
 	CHECK(a->items.front()->getActionID() == 0);
 }
 
+TEST_CASE("inspector target without a stack row names nothing", "[inspector_targets]") {
+	InspectorItems items;
+	CopyBuffer copybuffer;
+	MapVersion version;
+	Editor editor(copybuffer, version);
+
+	Tile* a = editor.map.createTile(10, 10, 7);
+	AddItem(a, kTorch);
+	// A default target has no row (it used to default to the sentinel -1).
+	InspectorItemTarget unset;
+	unset.position = Position(10, 10, 7);
+	unset.id = kTorch;
+	CHECK_FALSE(unset.stack_row.has_value());
+	CHECK(InspectorTargets::Resolve(a, unset) == nullptr);
+	CHECK_FALSE(InspectorTargets::Delete(editor, std::vector { unset }));
+	CHECK(a->items.size() == 1);
+}
+
 TEST_CASE("inspector deletes a kind from every place and keeps the rest", "[inspector_targets]") {
 	InspectorItems items;
 	CopyBuffer copybuffer;

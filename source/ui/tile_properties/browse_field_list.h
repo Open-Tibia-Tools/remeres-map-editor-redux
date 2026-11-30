@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <vector>
 
 class Tile;
@@ -25,7 +26,7 @@ class wxSearchCtrl;
 struct InspectorAggregateRow {
 	Item* sample = nullptr;
 	std::size_t places = 0;
-	int group = -1;
+	std::size_t group = 0; // index of the kind in the panel's groups
 };
 
 // The "Contents" section of the Tile Properties inspector: a search box and the tile's stack
@@ -41,14 +42,14 @@ public:
 	void SelectItem(Item* item);
 	// Several tiles: lists item kinds instead of a stack. Leaves the mode on the next SetTile.
 	void ShowAggregate(std::vector<InspectorAggregateRow> rows);
-	void SelectGroup(int group);
+	void SelectGroup(std::optional<std::size_t> group);
 	[[nodiscard]] bool IsAggregate() const;
 
-	// Aggregate mode: a row was picked (-1: none) or its delete glyph/Delete key was used.
-	void SetOnGroupSelectedCallback(std::function<void(int)> cb) {
+	// Aggregate mode: a row was picked (none: no row) or its delete glyph/Delete key was used.
+	void SetOnGroupSelectedCallback(std::function<void(std::optional<std::size_t>)> cb) {
 		on_group_selected_cb = std::move(cb);
 	}
-	void SetOnGroupDeleteCallback(std::function<void(int)> cb) {
+	void SetOnGroupDeleteCallback(std::function<void(std::size_t)> cb) {
 		on_group_delete_cb = std::move(cb);
 	}
 
@@ -77,8 +78,8 @@ protected:
 	Map* current_map;
 
 	std::function<void(Item*)> on_item_selected_cb;
-	std::function<void(int)> on_group_selected_cb;
-	std::function<void(int)> on_group_delete_cb;
+	std::function<void(std::optional<std::size_t>)> on_group_selected_cb;
+	std::function<void(std::size_t)> on_group_delete_cb;
 };
 
 #endif

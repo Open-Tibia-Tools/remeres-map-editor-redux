@@ -90,7 +90,7 @@ ItemPropertyPanel::ItemPropertyPanel(wxWindow* parent) :
 	// Typing reaches the control as text only: on MSW a typed value does not send the spin event,
 	// so it counts as an edit at once and Enter or focus loss writes it (CommitCount).
 	count_spin->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
-		count_edited = true;
+		count_edit.Typed();
 		event.Skip();
 	});
 	count_spin->Bind(wxEVT_KILL_FOCUS, [this](wxFocusEvent& event) {
@@ -115,7 +115,7 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	targets.clear();
 	action_id_mixed = false;
 	unique_id_mixed = false;
-	count_edited = false;
+	count_edit.Load(0);
 	action_id_field->SetHint(wxEmptyString);
 	unique_id_field->SetHint(wxEmptyString);
 	unique_id_field->UnsetToolTip();
@@ -216,7 +216,7 @@ void ItemPropertyPanel::SetItem(Item* item, Tile* tile, Map* map) {
 	// SetIntValue and SetValue send wxEVT_TEXT; loading an item is not an edit.
 	action_id_edited = false;
 	unique_id_edited = false;
-	count_edited = false;
+	count_edit.Load(count_spin->GetValue());
 	Layout();
 	GetParent()->Layout();
 }
@@ -278,7 +278,7 @@ void ItemPropertyPanel::SetTargets(Item* sample, std::vector<InspectorItemTarget
 	// The values above send wxEVT_TEXT (the count one in multi mode too); loading is not an edit.
 	action_id_edited = false;
 	unique_id_edited = false;
-	count_edited = false;
+	count_edit.Load(count_spin->GetValue());
 	Layout();
 	GetParent()->Layout();
 }
@@ -294,14 +294,19 @@ void ItemPropertyPanel::KeepMixedEmpty(NumberTextCtrl* field) {
 }
 
 void ItemPropertyPanel::CommitCount() {
-	if (!count_edited) {
-		return;
+	const std::optional<int> commit = count_edit.Commit(count_spin->GetTextValue().ToStdString(), count_spin->GetValue());
+	// The control normalises its text when focus leaves, after this handler, and reports
+	// that as a spin change. Once it has, a cleared field shows the kept count again.
+	CallAfter([this]() {
+		if (const std::optional<int> shown = count_edit.Settle()) {
+			count_spin->SetValue(*shown);
+		}
+	});
+	if (!commit) {
+		return; // nothing typed, or cleared: every place keeps its count
 	}
-	count_edited = false;
-	if (count_spin->GetTextValue().Trim().Trim(false).empty()) {
-		return; // cleared, not a number: every place keeps its count
-	}
-	const int value = count_spin->GetValue();
+	const int value = *commit;
+	count_edit.Load(value);
 	if (!IsMulti()) {
 		ApplySingleCount(value);
 		return;
@@ -431,13 +436,16 @@ void ItemPropertyPanel::CommitIds() {
 }
 
 void ItemPropertyPanel::OnCountChange(wxSpinEvent& event) {
+	if (!count_edit.Spun(count_spin->GetValue())) {
+		return; // the control normalised the field on focus loss: not an edit
+	}
 	if (IsMulti()) {
-		count_edited = true; // written on Enter or focus loss (CommitCount)
-		return;
+		return; // written on Enter or focus loss (CommitCount)
 	}
 	// The arrows write at once; this also covers a typed value the control normalized itself.
-	count_edited = false;
-	ApplySingleCount(count_spin->GetValue());
+	const int value = count_spin->GetValue();
+	count_edit.Load(value);
+	ApplySingleCount(value);
 }
 
 void ItemPropertyPanel::ApplySingleCount(int value) {

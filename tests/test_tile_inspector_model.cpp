@@ -46,7 +46,7 @@ TEST_CASE("inline row actions sit right to left: delete, up, down", "[tile_inspe
 	CHECK(RowActionAt(-1, 22) == RowAction::None);
 	CHECK(RowActionAt(5, 0) == RowAction::None);
 	CHECK(RowActionSlot(RowAction::MoveDown) == 2);
-	CHECK(RowActionSlot(RowAction::None) == -1);
+	CHECK_FALSE(RowActionSlot(RowAction::None).has_value());
 }
 
 TEST_CASE("action and unique ids follow the server ranges", "[tile_inspector]") {

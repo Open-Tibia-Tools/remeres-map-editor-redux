@@ -109,7 +109,7 @@ namespace TileInspector {
 		}
 	}
 
-	int RowActionSlot(RowAction action) noexcept {
+	std::optional<int> RowActionSlot(RowAction action) noexcept {
 		switch (action) {
 			case RowAction::Delete:
 				return 0;
@@ -120,7 +120,7 @@ namespace TileInspector {
 			case RowAction::None:
 				break;
 		}
-		return -1;
+		return std::nullopt;
 	}
 
 	std::optional<std::string> ActionIdError(long value) {

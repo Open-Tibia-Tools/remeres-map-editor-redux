@@ -46,7 +46,10 @@ namespace InspectorTargets {
 		if (!tile) {
 			return nullptr;
 		}
-		Item* item = ItemAtRow(*tile, target.stack_row);
+		if (!target.stack_row) {
+			return nullptr;
+		}
+		Item* item = ItemAtRow(*tile, *target.stack_row);
 		return (item && item->getID() == target.id) ? item : nullptr;
 	}
 

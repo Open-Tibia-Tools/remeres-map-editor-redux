@@ -80,7 +80,7 @@ void MapFlagsPanel::ResetLabels() {
 	}
 }
 
-void MapFlagsPanel::SetTiles(const std::vector<Tile*>& tiles, Map* map) {
+void MapFlagsPanel::SetTiles(std::span<Tile* const> tiles, Map* map) {
 	current_tile = nullptr;
 	current_map = map;
 	multi_positions.clear();
