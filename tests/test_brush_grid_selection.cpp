@@ -4,6 +4,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 #include <vector>
 
 // Brush is only used through pointers here; the test addresses stand in for brushes.
@@ -170,4 +171,47 @@ TEST_CASE("a pick committed on release keeps the primary until then", "[brush_gr
 	// The caller commits the pick on release.
 	f.selection.Reset(press.picked);
 	REQUIRE(f.selection.Primary() == f.at(4));
+}
+
+TEST_CASE("a release decides from where the button went down and up", "[brush_grid_selection]") {
+	using Decision = BrushGridSelection::ReleaseDecision;
+	const auto decide = [](bool dragged, bool search, std::optional<size_t> pressed, std::optional<size_t> released) {
+		const Decision d = BrushGridSelection::DecideRelease(dragged, search, pressed, released);
+		return std::pair { d.keep_selection, d.commit_search_pick };
+	};
+	// Tileset grid: a click collapses the group wherever it is released, a drag keeps it.
+	CHECK(decide(false, false, 2, 2) == std::pair { false, true });
+	CHECK(decide(false, false, 2, 4) == std::pair { false, false });
+	CHECK(decide(false, false, 2, std::nullopt) == std::pair { false, false });
+	CHECK(decide(true, false, 2, 2) == std::pair { true, false });
+	// Search grid: only a release on the pressed cell collapses and jumps.
+	CHECK(decide(false, true, 2, 2) == std::pair { false, true });
+	CHECK(decide(false, true, 2, 4) == std::pair { true, false });
+	CHECK(decide(false, true, 2, std::nullopt) == std::pair { true, false });
+	CHECK(decide(true, true, 2, 2) == std::pair { true, false });
+	// No press recorded (the press was on empty space): nothing to commit.
+	CHECK(decide(false, true, std::nullopt, std::nullopt) == std::pair { true, false });
+}
+
+// CodeRabbit on #1136: in a search grid, releasing outside the pressed cell collapsed the group
+// to the pressed brush although no jump followed, so the grid and the current brush disagreed.
+TEST_CASE("a search grid keeps the group when the release misses the pressed cell", "[brush_grid_selection]") {
+	Fixture f;
+	f.selection.Press(f.display, 1, Modifier::None);
+	f.selection.Press(f.display, 3, Modifier::Range);
+	f.selection.Press(f.display, 2, Modifier::None); // press inside the group
+
+	SECTION("released on another cell: the group stays and the primary brush is unchanged") {
+		const auto release = BrushGridSelection::DecideRelease(false, true, 2, 4);
+		REQUIRE(f.selection.Release(release.keep_selection) == nullptr);
+		REQUIRE(f.selected().size() == 3);
+		REQUIRE(f.selection.Primary() == f.at(1));
+		REQUIRE_FALSE(release.commit_search_pick);
+	}
+	SECTION("released on the pressed cell: the group collapses to it and the pick jumps") {
+		const auto release = BrushGridSelection::DecideRelease(false, true, 2, 2);
+		REQUIRE(f.selection.Release(release.keep_selection) == f.at(2));
+		REQUIRE(f.selected() == std::vector<Brush*> { f.at(2) });
+		REQUIRE(release.commit_search_pick);
+	}
 }

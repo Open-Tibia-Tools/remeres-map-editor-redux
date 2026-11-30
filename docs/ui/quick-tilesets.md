@@ -34,7 +34,7 @@ QuickTilesets::Apply([&](QuickTilesets::State& state) {
 ## 4. Invariants & Pitfalls
 
 - Every change saves synchronously: the file is re-read and only the current client version's section is replaced, then committed with `wxTempFile`. Other client versions in the file keep their data.
-- Each save holds `<file>.lock` (created exclusively, taken over after 10 s from a crashed instance) for its read-merge-write. When another instance changed this version's section since it was loaded or saved here, the save is refused, nothing is overwritten and later changes stay in memory (`SectionChangedElsewhere`).
+- Each save holds `<file>.lock` through `InterprocessFileLock` (an OS lock, kept while the owner runs and dropped when it exits or crashes; see `docs/editor/interprocess-file-lock.md`) for its read-merge-write. When another instance changed this version's section since it was loaded or saved here, the save is refused, nothing is overwritten and later changes stay in memory (`SectionChangedElsewhere`).
 - A file that cannot be read or parsed is never overwritten: the store is read-only and the error is shown once. A failed save also switches to read-only; later changes stay in memory.
 - References that the loaded data does not have are kept in the set and counted in the hint.
 - Lifetime: `EnsureWindow()` from `LayoutManager::LoadPerspective` (version loaded), `DestroyWindow()` in `VersionManager::LoadVersion`, `UnloadVersion` and `MainFrame::OnExit` before `aui_manager->UnInit`. Layout is `Config::QUICK_TILESETS_LAYOUT`.

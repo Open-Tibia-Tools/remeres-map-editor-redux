@@ -79,6 +79,22 @@ public:
 		return { .picked = hit, .can_drag = true };
 	}
 
+	// What a left-button release does, from where it was pressed and released (cells, or none for
+	// empty space). A search grid jumps to the picked brush's page only when the button goes up on
+	// the cell it went down on; a release elsewhere is a cancelled click and keeps the group, as a
+	// drag does in every grid.
+	struct ReleaseDecision {
+		bool keep_selection = false; // pass to Release()
+		bool commit_search_pick = false; // a pending search pick jumps to its page
+	};
+	[[nodiscard]] static ReleaseDecision DecideRelease(bool dragged, bool search_grid, std::optional<size_t> pressed, std::optional<size_t> released) noexcept {
+		const bool on_pressed = pressed.has_value() && released == pressed;
+		return ReleaseDecision {
+			.keep_selection = dragged || (search_grid && !on_pressed),
+			.commit_search_pick = !dragged && on_pressed,
+		};
+	}
+
 	// Left button released. Returns the brush picked by collapsing a group, or nullptr.
 	const Brush* Release(bool drag_started) {
 		const Brush* collapse = pending_collapse_;

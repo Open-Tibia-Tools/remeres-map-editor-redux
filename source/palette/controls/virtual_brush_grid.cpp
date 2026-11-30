@@ -438,13 +438,10 @@ void VirtualBrushGrid::OnMouseUp(wxMouseEvent& event) {
 	m_dragArmed = false;
 	m_dragStarted = false;
 
-	// A search result jumps only when the button is released on the cell it was pressed on; a
-	// release elsewhere also keeps the group selected, like a cancelled click.
-	const bool released_on_pressed = m_pressIndex && CellAt(event.GetX(), event.GetY()) == m_pressIndex;
+	const auto release = BrushGridSelection::DecideRelease(dragged, m_hasOverrideBrushes, m_pressIndex, CellAt(event.GetX(), event.GetY()));
 	m_pressIndex.reset();
-	const bool keep_selection = dragged || (m_hasOverrideBrushes && !released_on_pressed);
 
-	if (Brush* collapsed = const_cast<Brush*>(m_selection.Release(keep_selection))) {
+	if (Brush* collapsed = const_cast<Brush*>(m_selection.Release(release.keep_selection))) {
 		SyncSelection();
 		if (m_hasOverrideBrushes) {
 			m_pendingSearchPick = collapsed;
@@ -454,7 +451,7 @@ void VirtualBrushGrid::OnMouseUp(wxMouseEvent& event) {
 	}
 
 	Brush* const search_pick = std::exchange(m_pendingSearchPick, nullptr);
-	if (search_pick && !dragged && released_on_pressed) {
+	if (search_pick && release.commit_search_pick) {
 		CommitSearchPick(search_pick);
 		return; // the jump may have rebuilt or hidden this grid
 	}

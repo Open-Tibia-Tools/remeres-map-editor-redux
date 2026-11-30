@@ -362,6 +362,14 @@ target_link_libraries(test_quick_tileset_model PRIVATE nlohmann_json::nlohmann_j
 # --- Unit test for the brush grid multi-selection model ---
 rme_add_catch2_test(test_brush_grid_selection tests/test_brush_grid_selection.cpp)
 
+# --- Interprocess file lock: exclusive across processes, released when the owner exits or crashes ---
+add_executable(lock_probe tests/helpers/lock_probe.cpp source/util/interprocess_file_lock.cpp)
+set_target_properties(lock_probe PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON)
+target_include_directories(lock_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/source)
+rme_add_catch2_test(test_interprocess_file_lock tests/test_interprocess_file_lock.cpp source/util/interprocess_file_lock.cpp)
+target_compile_definitions(test_interprocess_file_lock PRIVATE RME_LOCK_PROBE="$<TARGET_FILE:lock_probe>")
+add_dependencies(test_interprocess_file_lock lock_probe)
+
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
