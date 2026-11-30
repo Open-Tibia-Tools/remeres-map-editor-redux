@@ -290,3 +290,11 @@ TEST_CASE("every click on a candidate picks it, also on the selected one", "[bru
 	// instead of being taken for a repeat of the old group's selection.
 	CHECK(DecideCandidateClick(size_t { 0 }, std::nullopt) == CandidateClick::Select);
 }
+
+TEST_CASE("only ids a brush can store are candidates", "[brush_creator]") {
+	CHECK(BrushItemId(100) == uint16_t { 100 });
+	CHECK(BrushItemId(65535) == uint16_t { 65535 });
+	// A wider server id would be cut to another item (65536 -> 0, 70000 -> 4464): it is left out.
+	CHECK_FALSE(BrushItemId(65536).has_value());
+	CHECK_FALSE(BrushItemId(70000).has_value());
+}

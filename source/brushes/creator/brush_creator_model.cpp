@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <format>
+#include <limits>
 #include <set>
 
 namespace BrushCreator {
@@ -288,6 +289,13 @@ namespace BrushCreator {
 			return CandidateClick::None;
 		}
 		return hit == selected ? CandidateClick::PickSelected : CandidateClick::Select;
+	}
+
+	std::optional<uint16_t> BrushItemId(uint32_t server_id) noexcept {
+		if (server_id > std::numeric_limits<uint16_t>::max()) {
+			return std::nullopt;
+		}
+		return static_cast<uint16_t>(server_id);
 	}
 
 	int ChanceForNewItem(bool first_item) noexcept {

@@ -95,13 +95,18 @@ private:
 namespace {
 
 	std::optional<BrushCreator::ItemFacts> FactsOf(ServerItemId id) {
+		// Brushes store 16-bit item ids; a wider id would be cut to another item.
+		const std::optional<uint16_t> brush_id = BrushCreator::BrushItemId(id);
+		if (!brush_id) {
+			return std::nullopt;
+		}
 		const auto definition = g_item_definitions.get(id);
 		if (!definition || definition.clientId() == 0) {
 			return std::nullopt; // no sprite to show
 		}
 		const ItemEditorData& editor = definition.editorData();
 		return BrushCreator::ItemFacts {
-			.id = static_cast<uint16_t>(id),
+			.id = *brush_id,
 			.ground = definition.isGroundTile(),
 			// The client's "ground border" flag: always on bottom with top order 1.
 			.border_like = definition.hasFlag(ItemFlag::AlwaysOnBottom) && definition.attribute(ItemAttributeKey::AlwaysOnTopOrder) == 1,

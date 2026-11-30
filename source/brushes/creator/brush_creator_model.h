@@ -102,6 +102,10 @@ namespace BrushCreator {
 	};
 	[[nodiscard]] CandidateClick DecideCandidateClick(std::optional<size_t> hit, std::optional<size_t> selected) noexcept;
 
+	// The id as a brush stores it: brush and border XML hold 16-bit item ids (the loaders read them with
+	// as_ushort), so a wider server id has no brush id and is not offered as a candidate.
+	[[nodiscard]] std::optional<uint16_t> BrushItemId(uint32_t server_id) noexcept;
+
 	// Fills the edges with the first 12 ids of `group` in edge order; a shorter group fills what it can.
 	[[nodiscard]] BorderDraft SuggestBorder(std::span<const uint16_t> group);
 
