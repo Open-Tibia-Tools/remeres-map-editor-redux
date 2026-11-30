@@ -109,14 +109,13 @@ bool BrushManager::SelectBrush(const Brush* whatbrush) {
 	return foundInPalette;
 }
 
-const GroundBorderZOrderContext* BrushManager::GetGroundBorderZOrder() {
+std::optional<GroundBorderZOrderContext> BrushManager::GetGroundBorderZOrder() const {
 	const GroundBrush* ground = current_brush ? current_brush->as<GroundBrush>() : nullptr;
 	const GroundBorderZOrder mode = GroundBorderZOrderFromSetting(g_settings.getInteger(Config::GROUND_BORDER_Z_ORDER));
 	if (!ground || mode == GroundBorderZOrder::Off) {
-		return nullptr;
+		return std::nullopt;
 	}
-	ground_border_z_order = { ground, mode };
-	return &ground_border_z_order;
+	return GroundBorderZOrderContext { ground, mode };
 }
 
 void BrushManager::SelectBrushInternal(Brush* brush) {

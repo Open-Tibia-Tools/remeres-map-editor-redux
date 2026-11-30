@@ -68,23 +68,30 @@ enum class GroundBorderZOrderRule : uint8_t {
 			// Only the painted tile takes the neighbour's border; the neighbour keeps its own.
 			return tile_is_painted ? GroundBorderZOrderRule::NeighbourOuterOnTile : GroundBorderZOrderRule::None;
 		case GroundBorderZOrder::Lower:
+			// Every neighbour wins: the painted tile takes the neighbour's outer border (never its own
+			// inner one towards that neighbour), and nothing goes onto the neighbour.
+			return tile_is_painted ? GroundBorderZOrderRule::NeighbourOuterOnTile : GroundBorderZOrderRule::None;
 		case GroundBorderZOrder::Off:
-			return GroundBorderZOrderRule::Regular; // Lower works through EffectiveZOrder
+			return GroundBorderZOrderRule::Regular;
 	}
 	return GroundBorderZOrderRule::Regular;
 }
 
+// Orders the border clusters on a tile. Wider than a brush z-order (int32), so the painted ground can
+// rank strictly above (Higher) or below (Lower) every brush, even one at the int32 limits.
+using GroundZOrderKey = int64_t;
+
+// The optional (mountain) border's cluster stays above everything, the painted ground included.
+inline constexpr GroundZOrderKey kOptionalBorderZOrderKey = std::numeric_limits<GroundZOrderKey>::max();
+
 // The z-order a ground counts with: the painted ground's is raised above (Higher) or put below
 // (Lower) every other; it also orders the border clusters on a tile.
-[[nodiscard]] constexpr int32_t EffectiveGroundZOrder(GroundBorderZOrder mode, bool is_painted, int32_t z) noexcept {
-	if (!is_painted) {
-		return z;
+[[nodiscard]] constexpr GroundZOrderKey EffectiveGroundZOrder(GroundBorderZOrder mode, bool is_painted, int32_t z) noexcept {
+	if (is_painted && mode == GroundBorderZOrder::Higher) {
+		return GroundZOrderKey { std::numeric_limits<int32_t>::max() } + 1;
 	}
-	if (mode == GroundBorderZOrder::Higher) {
-		return std::numeric_limits<int32_t>::max() - 1; // below the optional (mountain) border
-	}
-	if (mode == GroundBorderZOrder::Lower) {
-		return std::numeric_limits<int32_t>::min() + 1;
+	if (is_painted && mode == GroundBorderZOrder::Lower) {
+		return GroundZOrderKey { std::numeric_limits<int32_t>::min() } - 1;
 	}
 	return z;
 }

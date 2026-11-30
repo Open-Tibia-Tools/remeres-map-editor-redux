@@ -5,19 +5,22 @@
 #ifndef RME_TILE_OPERATIONS_H
 #define RME_TILE_OPERATIONS_H
 
+#include "brushes/ground/ground_border_z_order.h"
 #include "game/item.h"
 #include <memory>
+#include <optional>
 #include <vector>
 
 class Tile;
 class BaseMap;
 class WallBrush;
 class House;
-struct GroundBorderZOrderContext;
 
 namespace TileOperations {
 	// `z_order`: the z-order mode for the brush being painted (nullptr: the brush data decides).
 	void borderize(Tile* tile, BaseMap* map, const GroundBorderZOrderContext* z_order = nullptr);
+	// Same, for BrushManager::GetGroundBorderZOrder() (nothing: the brush data decides).
+	void borderize(Tile* tile, BaseMap* map, const std::optional<GroundBorderZOrderContext>& z_order);
 	void cleanBorders(Tile* tile);
 
 	void wallize(Tile* tile, BaseMap* map);

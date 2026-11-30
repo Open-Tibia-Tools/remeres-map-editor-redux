@@ -4,6 +4,7 @@
 
 #include "brushes/ground/ground_border_calculator.h"
 #include "brushes/ground/ground_brush.h"
+#include "brushes/ground/ground_border_z_order.h"
 #include "brushes/ground/auto_border.h"
 #include "map/basemap.h"
 #include "map/tile.h"
@@ -91,7 +92,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 						if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
 							GroundBrush::BorderCluster borderCluster;
 							borderCluster.alignment = tiledata;
-							borderCluster.z = 0x7FFFFFFF; // Above all other borders
+							borderCluster.z = kOptionalBorderZOrderKey; // Above all other borders
 							borderCluster.border = other->optional_border;
 
 							borderList.push_back(borderCluster);
@@ -259,7 +260,7 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile, const GroundBor
 				if (other->hasOptionalBorder() && tile->hasOptionalBorder()) {
 					GroundBrush::BorderCluster borderCluster;
 					borderCluster.alignment = tiledata;
-					borderCluster.z = 0x7FFFFFFF; // Above all other borders
+					borderCluster.z = kOptionalBorderZOrderKey; // Above all other borders
 					borderCluster.border = other->optional_border;
 
 					borderList.push_back(borderCluster);

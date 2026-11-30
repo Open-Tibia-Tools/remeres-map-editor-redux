@@ -1,9 +1,9 @@
 # Ground Border Z-order Modes
 
 ## 1. Pattern & Key Files
-- `source/brushes/ground/ground_border_z_order.h` — pure: `GroundBorderZOrder` (Off, Higher, BorderOnly, Lower), `GroundBorderZOrderContext` (mode + the painted brush), `DecideGroundBorderZOrder` (which border a tile gets from one neighbour), `EffectiveGroundZOrder` (the z-order a ground counts with) and the `Config::GROUND_BORDER_Z_ORDER` encoding.
+- `source/brushes/ground/ground_border_z_order.h` — pure: `GroundBorderZOrder` (Off, Higher, BorderOnly, Lower), `GroundBorderZOrderContext` (mode + the painted brush), `DecideGroundBorderZOrder` (which border a tile gets from one neighbour), `EffectiveGroundZOrder` (the `GroundZOrderKey` a ground counts with) and the `Config::GROUND_BORDER_Z_ORDER` encoding.
 - `source/brushes/ground/ground_brush.cpp` — `GroundBrush::getBrushTo(first, second, z_order)` applies the rule; `effectiveZOrder` also orders the border clusters in `GroundBorderCalculator::calculate`.
-- `source/brushes/managers/brush_manager.cpp` — `GetGroundBorderZOrder()`: the setting for the current ground brush, or nullptr.
+- `source/brushes/managers/brush_manager.cpp` — `GetGroundBorderZOrder() const`: the setting for the current ground brush by value, or `std::nullopt`.
 - `source/editor/operations/draw_operations.cpp`, `source/brushes/managers/autoborder_preview_manager.cpp` — painting and its preview pass the context to `TileOperations::borderize`.
 - UI: Tool Options > Other > "Z-order" (ground brushes). Tests: `tests/test_ground_border_z_order.cpp`.
 
@@ -26,6 +26,7 @@ TileOperations::borderize(tile, &map);
 
 ## 4. Invariants & Pitfalls
 - The mode only changes pairs where exactly one of the two grounds is the painted brush; empty neighbours keep the usual zilch borders, and friends still never border each other.
-- Higher ranks the painted ground's clusters just below the optional (mountain) border, Lower just above the lowest value.
+- Cluster order uses `GroundZOrderKey` (int64): Higher ranks the painted ground above every int32 z-order and below the optional (mountain) border (`kOptionalBorderZOrderKey`), Lower below every int32 z-order, so no brush at the limits ties with it.
+- Higher, Border only and Lower decide by rule, not by comparing z-orders: on the winning side the tile takes the other ground's outer border, never its own inner one.
 - Like BME, the result is ordinary border items: a later recalculation without the mode (Borderize, paste) goes back to the data's z-order.
 - The setting (`ground_border_z_order`, 0 off / 1 higher / 2 border only / 3 lower) is kept between sessions; unknown values mean Off.

@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include "brushes/ground/ground_brush.h"
+#include "brushes/ground/ground_border_z_order.h"
 #include "brushes/ground/auto_border.h"
 #include "brushes/ground/ground_brush_loader.h"
 #include "brushes/ground/ground_border_calculator.h"
@@ -86,7 +87,7 @@ void GroundBrush::draw(BaseMap* map, Tile* tile, void* parameter) {
 	TerrainPlacement::placeBrushItem(*tile, id);
 }
 
-int32_t GroundBrush::effectiveZOrder(const GroundBrush* brush, const GroundBorderZOrderContext* z_order) {
+int64_t GroundBrush::effectiveZOrder(const GroundBrush* brush, const GroundBorderZOrderContext* z_order) {
 	if (!brush) {
 		return 0;
 	}
