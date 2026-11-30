@@ -194,10 +194,12 @@ namespace MenuBar {
         return static_cast<int>(id);
     }
 
-    // FLOOR_0 .. FLOOR_15 for a floor number.
+    // FLOOR_0 .. FLOOR_15 for a floor number 0..15 (callers pass a valid floor).
     [[nodiscard]] constexpr ActionID FloorAction(int floor) noexcept {
         return static_cast<ActionID>(static_cast<int>(FLOOR_0) + floor);
     }
+    // FloorAction relies on the floor actions being consecutive.
+    static_assert(Offset(FLOOR_15) == Offset(FLOOR_0) + 15);
 }
 
 class MainFrame;

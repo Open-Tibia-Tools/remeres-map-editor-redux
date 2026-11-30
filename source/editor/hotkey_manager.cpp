@@ -92,25 +92,27 @@ const Hotkey& HotkeyManager::GetHotkey(int index) const {
 	return empty;
 }
 
-namespace {
-	// HOTKEY_0 .. HOTKEY_9 are consecutive keys.
-	static_assert(Config::Index(Config::HOTKEY_9) == Config::Index(Config::HOTKEY_0) + 9);
-	Config::Key HotkeyKey(int slot) {
-		return static_cast<Config::Key>(Config::Index(Config::HOTKEY_0) + static_cast<size_t>(slot));
+// HOTKEY_0 .. HOTKEY_9 are consecutive keys.
+static_assert(Config::Index(Config::HOTKEY_9) == Config::Index(Config::HOTKEY_0) + HotkeyManager::SLOT_COUNT - 1);
+
+std::optional<Config::Key> HotkeyManager::SettingsKey(int slot) noexcept {
+	if (slot < 0 || slot >= SLOT_COUNT) {
+		return std::nullopt;
 	}
+	return static_cast<Config::Key>(Config::Index(Config::HOTKEY_0) + static_cast<size_t>(slot));
 }
 
 void HotkeyManager::SaveHotkeys() const {
 	for (int i = 0; i < 10; ++i) {
 		std::ostringstream ss;
 		ss << hotkeys[i];
-		g_settings.setString(HotkeyKey(i), ss.str());
+		g_settings.setString(*SettingsKey(i), ss.str());
 	}
 }
 
 void HotkeyManager::LoadHotkeys() {
 	for (int i = 0; i < 10; ++i) {
-		std::string str = g_settings.getString(HotkeyKey(i));
+		std::string str = g_settings.getString(*SettingsKey(i));
 		if (!str.empty()) {
 			std::istringstream ss(str);
 			ss >> hotkeys[i];
