@@ -20,8 +20,9 @@ Show > UI Tile Animation picks the mode: **Always**, **On Hover** (default) or
 - Do fetch item and creature textures through the `NanoVGCanvas` methods above;
   they pick the frame and ask for the next repaint.
 - Don't start your own timer for sprite animation.
-- A scroll that moves content under a still pointer sends the view a motion
-  event at the pointer, so its hover index follows without extra code.
+- Content moving under a still pointer (scroll, new height in `UpdateScrollbar`)
+  sends a motion event at the pointer, so hover follows (`canvas_scroll.h`).
+- A card with several sprites gives each slot its own scope (`container_card_slots.h`).
 
 ## 3. Minimal Usage
 

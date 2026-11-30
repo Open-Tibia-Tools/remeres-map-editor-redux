@@ -13,6 +13,7 @@
 
 #include "game/creature.h"
 #include "rendering/core/graphics.h"
+#include "util/canvas_scroll.h"
 #include "util/ui_tile_animation.h"
 #include "ui/icons/sprite_frame_cache.h"
 #include "util/nvg_image_handle.h"
@@ -241,10 +242,18 @@ private:
 	void OnAnimationTimer(wxTimerEvent& evt);
 	void OnMouseEnter(wxMouseEvent& evt);
 
-	// After the content moved under a still pointer, the view gets a motion event
-	// at the pointer, so its hover state (highlight, tooltip, animation) follows.
-	void SyncHoverAfterScroll(int previous_scroll);
+	// Moves the view to `position` (clamped), updates the scrollbar and repaints.
+	void ApplyScroll(int position);
+
+	// After the content moved under a still pointer (rme::ui::scroll::HoverNeedsResync),
+	// the view gets a motion event at the pointer, so its hover state (highlight,
+	// tooltip, On Hover animation) follows. A scroll resyncs at once; a layout change
+	// (UpdateScrollbar) once the subclass has finished updating its data.
+	void SyncHoverAtPointer(rme::ui::scroll::State before);
+	void QueueHoverResync(rme::ui::scroll::State before);
+	void SendMotionAtPointer();
 	bool m_syncingHover = false;
+	bool m_hoverResyncQueued = false;
 
 	// Animated UI tiles (Show > UI Tile Animation): every cell, only the cell under
 	// the pointer (HoverAnimation) or none. A paint that drew an animated frame asks

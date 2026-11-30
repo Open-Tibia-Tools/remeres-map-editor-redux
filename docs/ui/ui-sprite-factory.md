@@ -11,7 +11,8 @@ renderer.
 - `source/ui/icons/sprite_frame_cache.h/.cpp`: `SpriteFrameCache`, RGBA frames
   by key, least recently used first past 64 MiB of pixels.
 - `source/ui/icons/outfit_composite.h/.cpp` and `source/util/nvg_utils.h`
-  (`CreateCompositeRGBA`): the compositions the factory runs.
+  (`CreateCompositeRGBA`): the compositions the factory runs. The outfit rules
+  (addons, colour masks, frames, bounds) are in `ui/icons/outfit_layers.h`.
 - `source/util/rgba_blend.h`: straight-alpha "source over" for every composition.
 - `source/ui/controls/outfit_view.h/.cpp`: one outfit in a NanoVG view.
 

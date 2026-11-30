@@ -255,18 +255,18 @@ void SearchCardDrawer::DrawContainerCard(
 	size_t child_idx,
 	size_t total_children,
 	bool selected,
-	bool hovered
+	bool hovered,
+	ContainerSlot hovered_slot
 ) {
 	const wxRect drawn = rme::ui::grid::DrawCardChrome(vg, rect, selected, hovered, 0.0f, false);
-	// Only the card under the pointer animates its items and creatures.
-	const NanoVGCanvas::HoverAnimation hover_animation(canvas, hovered);
 	const auto geo = CardGeometry::ForContainer(drawn, total_children, canvas);
+	// Only the slot under the pointer animates its item.
+	const ContainerSlotStrip strip = geo.SlotStrip(child.container_items.size());
 
 	const wxColour meta_wx = selected ? Theme::Get(Theme::Role::TextOnAccent) : Theme::Get(Theme::Role::TextSubtle);
 	const wxColour accent_wx = selected ? Theme::Get(Theme::Role::TextOnAccent) : Theme::Get(Theme::Role::Accent);
 	const int dip_8 = canvas ? canvas->FromDIP(8) : 8;
 	const int dip_10 = canvas ? canvas->FromDIP(10) : 10;
-	const int dip_44 = canvas ? canvas->FromDIP(44) : 44;
 
 	// 1. Child Index number (#1, #2, ...) on the left
 	std::array<char, 32> index_buf;
@@ -283,7 +283,11 @@ void SearchCardDrawer::DrawContainerCard(
 	const wxRect main_slot = geo.GetMainIconRect();
 	rme::ui::grid::DrawCardChrome(vg, main_slot, false, false, 0.0f, false);
 
-	const int main_tex = canvas ? canvas->GetOrCreateItemImage(child.item_id, child.subtype) : 0;
+	int main_tex = 0;
+	if (canvas) {
+		const NanoVGCanvas::HoverAnimation main_animation(canvas, hovered && hovered_slot.kind == ContainerSlot::Kind::Container);
+		main_tex = canvas->GetOrCreateItemImage(child.item_id, child.subtype);
+	}
 	rme::ui::grid::DrawCellIcon(vg, main_slot, main_tex, rme::rendering::TileIndicatorType::None);
 
 	// 3. Row 1: Horizontal strip of 32x32 contained items (or empty 32x32 box)
@@ -297,12 +301,12 @@ void SearchCardDrawer::DrawContainerCard(
 		nvgFillColor(vg, NvgUtils::ToNvColor(meta_wx));
 		nvgText(vg, static_cast<float>(geo.content_x + geo.icon_sz + dip_8), static_cast<float>(geo.container_icons_y + geo.icon_sz / 2), "(empty)", nullptr);
 	} else {
-		const int max_x = drawn.x + drawn.width - dip_44;
+		const size_t visible_items = strip.VisibleItems();
 		size_t drawn_count = 0;
 
 		for (size_t i = 0; i < child.container_items.size(); ++i) {
 			const wxRect slot_rect = geo.GetContainedSlotRect(i);
-			if (slot_rect.x + slot_rect.width > max_x) {
+			if (i >= visible_items) {
 				// Overflow badge slot (+N)
 				rme::ui::grid::DrawCardChrome(vg, slot_rect, false, false, 0.0f, false);
 
@@ -322,7 +326,11 @@ void SearchCardDrawer::DrawContainerCard(
 			rme::ui::grid::DrawCardChrome(vg, slot_rect, false, false, 0.0f, false);
 
 			const auto& contained = child.container_items[i];
-			const int ctex = canvas ? canvas->GetOrCreateItemImage(contained.item_id, contained.subtype) : 0;
+			int ctex = 0;
+			if (canvas) {
+				const NanoVGCanvas::HoverAnimation slot_animation(canvas, hovered && hovered_slot.IsItem(i));
+				ctex = canvas->GetOrCreateItemImage(contained.item_id, contained.subtype);
+			}
 			rme::ui::grid::DrawCellIcon(vg, slot_rect, ctex, rme::rendering::TileIndicatorType::None);
 
 			// Count badge if count > 1

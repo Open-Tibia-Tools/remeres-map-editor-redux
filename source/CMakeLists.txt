@@ -310,6 +310,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/fps_counter.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/light_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/outfit_composite.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/outfit_layers.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_frame_cache.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/ui_sprite_factory.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_icon_bounds.h
@@ -460,6 +461,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/visual_similarity_service.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/result_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_card_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/search/container_card_slots.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_card_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_result_model.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome_dialog.h
@@ -486,6 +488,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_canvas.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nvg_image_handle.h
     ${CMAKE_CURRENT_LIST_DIR}/util/rgba_blend.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/canvas_scroll.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_listbox.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_table_ctrl.h
     ${CMAKE_CURRENT_LIST_DIR}/util/phase_profiler.h

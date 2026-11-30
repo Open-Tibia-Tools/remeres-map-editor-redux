@@ -1,6 +1,8 @@
 #ifndef RME_UI_SEARCH_SEARCH_CARD_LAYOUT_H_
 #define RME_UI_SEARCH_SEARCH_CARD_LAYOUT_H_
 
+#include "ui/search/container_card_slots.h"
+
 #include <wx/gdicmn.h>
 #include <wx/window.h>
 #include <cstddef>
@@ -42,6 +44,7 @@ struct CardGeometry {
 	float bottom_y = 0.0f;
 
 	int container_icons_y = 0;
+	int slots_right = 0; ///< Container row slots must end before this x (room for "+N").
 
 	static CardGeometry ForChild(const wxRect& drawn, size_t total_children, const wxWindow* win) {
 		CardGeometry geo;
@@ -80,6 +83,7 @@ struct CardGeometry {
 		const int dip_8 = win ? win->FromDIP(8) : 8;
 		const int dip_48 = win ? win->FromDIP(48) : 48;
 		const int dip_64 = win ? win->FromDIP(64) : 64;
+		const int dip_44 = win ? win->FromDIP(44) : 44;
 
 		geo.index_w = win ? win->FromDIP(GetIndexColumnWidth(total_children)) : GetIndexColumnWidth(total_children);
 		geo.index_x = drawn.x + dip_6;
@@ -90,6 +94,7 @@ struct CardGeometry {
 
 		geo.content_x = geo.icon_x + geo.icon_sz + dip_8;
 		geo.container_icons_y = drawn.y + dip_6;
+		geo.slots_right = drawn.x + drawn.width - dip_44;
 		geo.top_y = static_cast<float>(drawn.y + dip_48);
 		geo.bottom_y = static_cast<float>(drawn.y + dip_64);
 
@@ -102,6 +107,11 @@ struct CardGeometry {
 
 	[[nodiscard]] wxRect GetContainedSlotRect(size_t index) const {
 		return wxRect(content_x + static_cast<int>(index) * kIconStep, container_icons_y, icon_sz, icon_sz);
+	}
+
+	/// The slots of a container card holding `item_count` items (ForContainer only).
+	[[nodiscard]] ContainerSlotStrip SlotStrip(size_t item_count) const {
+		return ContainerSlotStrip { icon_x, icon_y, content_x, container_icons_y, icon_sz, kIconStep, slots_right, item_count };
 	}
 };
 

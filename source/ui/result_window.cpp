@@ -94,8 +94,6 @@ protected:
 			return;
 		}
 
-		const int indent = FromDIP(rme::ui::search::kTreeIndent);
-		const int padding = rme::ui::grid::kPadding;
 		const int visible_top = scroll_pos;
 		const int visible_bottom = scroll_pos + height;
 
@@ -106,9 +104,7 @@ protected:
 			}
 
 			const bool is_group = (vrow.kind == rme::ui::search::RowKind::GroupHeader);
-			const int card_x = is_group ? padding : padding + indent;
-			const int card_w = is_group ? width - padding * 2 : width - padding * 2 - indent;
-			const wxRect card_rect(card_x, vrow.y, std::max(1, card_w), vrow.height);
+			const wxRect card_rect = CardRect(vrow, width);
 
 			const bool is_hovered = (static_cast<int>(i) == m_model.GetHoverRow());
 
@@ -122,7 +118,7 @@ protected:
 				const bool is_selected = (static_cast<int>(vrow.group_index) == m_model.GetSelectedGroup() && static_cast<int>(vrow.child_index) == m_model.GetSelectedChild());
 
 				if (vrow.kind == rme::ui::search::RowKind::Container) {
-					rme::ui::search::SearchCardDrawer::DrawContainerCard(vg, this, card_rect, child, vrow.child_index, group.children.size(), is_selected, is_hovered);
+					rme::ui::search::SearchCardDrawer::DrawContainerCard(vg, this, card_rect, child, vrow.child_index, group.children.size(), is_selected, is_hovered, is_hovered ? m_hoverSlot : rme::ui::search::ContainerSlot {});
 				} else {
 					rme::ui::search::SearchCardDrawer::DrawChildCard(vg, this, card_rect, child, vrow.child_index, group.children.size(), is_selected, is_hovered);
 				}
@@ -131,6 +127,25 @@ protected:
 	}
 
 private:
+	// Where a row's card is drawn in a canvas `width` wide; children are indented.
+	[[nodiscard]] wxRect CardRect(const rme::ui::search::FlatVisualRow& vrow, int width) const {
+		const int padding = rme::ui::grid::kPadding;
+		const int indent = vrow.kind == rme::ui::search::RowKind::GroupHeader ? 0 : FromDIP(rme::ui::search::kTreeIndent);
+		return wxRect(padding + indent, vrow.y, std::max(1, width - padding * 2 - indent), vrow.height);
+	}
+
+	// The container card slot at (x, content_y) in row `row`, if that row is a container card.
+	[[nodiscard]] rme::ui::search::ContainerSlot ContainerSlotAt(int row, int x, int content_y) const {
+		const auto& rows = m_model.GetVisibleRows();
+		if (row < 0 || row >= static_cast<int>(rows.size()) || rows[row].kind != rme::ui::search::RowKind::Container) {
+			return {};
+		}
+		const auto& vrow = rows[row];
+		const auto& group = m_model.GetGroups()[vrow.group_index];
+		const auto geo = rme::ui::search::CardGeometry::ForContainer(CardRect(vrow, GetClientSize().x), group.children.size(), this);
+		return rme::ui::search::ContainerSlotAt(geo.SlotStrip(group.children[vrow.child_index].container_items.size()), x, content_y);
+	}
+
 	void OnSize(wxSizeEvent& event) {
 		m_model.RebuildVisibleRows();
 		UpdateScrollbar(m_model.GetTotalContentHeight());
@@ -171,14 +186,17 @@ private:
 	void OnMouseMove(wxMouseEvent& event) {
 		const int content_y = event.GetY() + GetScrollPosition();
 		const int hit = m_model.HitTest(content_y);
-		if (hit != m_model.GetHoverRow()) {
+		const auto slot = ContainerSlotAt(hit, event.GetX(), content_y);
+		if (hit != m_model.GetHoverRow() || slot != m_hoverSlot) {
 			m_model.SetHoverRow(hit);
+			m_hoverSlot = slot;
 			Refresh();
 		}
 		HandleMouseHover(event.GetX(), event.GetY());
 	}
 
 	void OnMouseLeave(wxMouseEvent& WXUNUSED(event)) {
+		m_hoverSlot = {};
 		if (m_model.GetHoverRow() != -1) {
 			m_model.SetHoverRow(-1);
 			Refresh();
@@ -205,43 +223,25 @@ private:
 		const auto& child = group.children[vrow.child_index];
 
 		if (vrow.kind == rme::ui::search::RowKind::Container) {
-			const int indent = FromDIP(rme::ui::search::kTreeIndent);
-			const int padding = rme::ui::grid::kPadding;
-			const int card_x = padding + indent;
-			const int card_w = std::max(1, GetClientSize().x - padding * 2 - indent);
-			const wxRect card_rect(card_x, vrow.y, card_w, vrow.height);
-
-			const auto geo = rme::ui::search::CardGeometry::ForContainer(card_rect, group.children.size(), this);
-
-			// Check if mouse is over main container 32x32 icon on the left
-			if (geo.GetMainIconRect().Contains(mouse_x, content_y)) {
+			// The same slots the card draws and animates (ContainerSlotAt).
+			const auto slot = ContainerSlotAt(hit, mouse_x, content_y);
+			if (slot.kind == rme::ui::search::ContainerSlot::Kind::Container) {
 				const auto def = g_item_definitions.get(child.item_id);
-				const std::string item_name = def ? std::string(def.name()) : group.name;
-				SetToolTip(wxstr(item_name));
+				SetToolTip(wxstr(def ? std::string(def.name()) : group.name));
 				return;
 			}
-
-			// Check if mouse is over Row 1 (contained items)
-			if (content_y >= geo.container_icons_y && content_y < geo.container_icons_y + geo.icon_sz && mouse_x >= geo.content_x) {
-				if (child.container_items.empty()) {
-					if (mouse_x < geo.content_x + geo.icon_sz) {
-						SetToolTip("Empty container");
-						return;
-					}
-				} else {
-					for (size_t i = 0; i < child.container_items.size(); ++i) {
-						if (geo.GetContainedSlotRect(i).Contains(mouse_x, content_y)) {
-							const auto& item_entry = child.container_items[i];
-							const auto def = g_item_definitions.get(item_entry.item_id);
-							const std::string item_name = def ? std::string(def.name()) : std::format("Item #{}", item_entry.item_id);
-							if (item_entry.count > 1) {
-								SetToolTip(wxstr(std::format("{}x {}", item_entry.count, item_name)));
-							} else {
-								SetToolTip(wxstr(item_name));
-							}
-							return;
-						}
-					}
+			if (slot.kind == rme::ui::search::ContainerSlot::Kind::Item) {
+				const auto& item_entry = child.container_items[slot.index];
+				const auto def = g_item_definitions.get(item_entry.item_id);
+				const std::string item_name = def ? std::string(def.name()) : std::format("Item #{}", item_entry.item_id);
+				SetToolTip(wxstr(item_entry.count > 1 ? std::format("{}x {}", item_entry.count, item_name) : item_name));
+				return;
+			}
+			if (child.container_items.empty()) {
+				const auto geo = rme::ui::search::CardGeometry::ForContainer(CardRect(vrow, GetClientSize().x), group.children.size(), this);
+				if (geo.GetContainedSlotRect(0).Contains(mouse_x, content_y)) {
+					SetToolTip("Empty container");
+					return;
 				}
 			}
 		}
@@ -275,6 +275,7 @@ private:
 	}
 
 	rme::ui::search::SearchResultModel m_model;
+	rme::ui::search::ContainerSlot m_hoverSlot; // Slot under the pointer in the hovered container card
 };
 
 // ============================================================================

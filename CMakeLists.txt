@@ -400,3 +400,12 @@ rme_add_catch2_test(test_sprite_frame_cache tests/test_sprite_frame_cache.cpp so
 
 # --- Unit tests for straight-alpha pixel blending in UI compositions (#1174) ---
 rme_add_catch2_test(test_rgba_blend tests/test_rgba_blend.cpp)
+
+# --- Unit tests for NanoVGCanvas scroll clamping and hover resync after scrolling (#1174) ---
+rme_add_catch2_test(test_canvas_scroll tests/test_canvas_scroll.cpp)
+
+# --- Unit tests for the outfit composition rules: addons, layers, frames, bounds (#1174) ---
+rme_add_catch2_test(test_outfit_layers tests/test_outfit_layers.cpp)
+
+# --- Unit tests for container card slots in search results: overflow and hit-testing (#1174) ---
+rme_add_catch2_test(test_container_card_slots tests/test_container_card_slots.cpp)

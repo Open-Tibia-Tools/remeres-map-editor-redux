@@ -231,22 +231,42 @@ void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
 }
 
 void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
-	const int previous_scroll = m_scrollPos;
-	int rotation = evt.GetWheelRotation();
-	m_scrollPos -= (rotation / 120) * m_scrollStep;
-
-	int maxScroll = std::max(0, m_contentHeight - GetClientSize().y);
-	m_scrollPos = std::clamp(m_scrollPos, 0, maxScroll);
-
-	UpdateScrollbar(m_contentHeight);
-	Refresh();
-	SyncHoverAfterScroll(previous_scroll);
+	ApplyScroll(rme::ui::scroll::AfterWheel(m_scrollPos, evt.GetWheelRotation(), m_scrollStep, m_contentHeight, GetClientSize().y));
 }
 
-void NanoVGCanvas::SyncHoverAfterScroll(int previous_scroll) {
-	if (m_scrollPos == previous_scroll || m_syncingHover || !IsPointerOver()) {
+void NanoVGCanvas::ApplyScroll(int position) {
+	const rme::ui::scroll::State before { m_scrollPos, m_contentHeight };
+	m_scrollPos = rme::ui::scroll::Clamp(position, m_contentHeight, GetClientSize().y);
+	UpdateScrollbar(m_contentHeight);
+	Refresh();
+	SyncHoverAtPointer(before);
+}
+
+void NanoVGCanvas::SyncHoverAtPointer(rme::ui::scroll::State before) {
+	const rme::ui::scroll::State after { m_scrollPos, m_contentHeight };
+	// The pointer test walks the windows, so it runs only once something moved.
+	if (before != after && rme::ui::scroll::HoverNeedsResync(before, after, IsPointerOver(), m_syncingHover)) {
+		SendMotionAtPointer();
+	}
+}
+
+void NanoVGCanvas::QueueHoverResync(rme::ui::scroll::State before) {
+	const rme::ui::scroll::State after { m_scrollPos, m_contentHeight };
+	// A resync running now does not block this one: it runs after that one ends.
+	if (m_hoverResyncQueued || before == after || !rme::ui::scroll::HoverNeedsResync(before, after, IsPointerOver(), false)) {
 		return;
 	}
+	m_hoverResyncQueued = true;
+	// Pending calls die with the window, so `this` is valid when it runs.
+	CallAfter([this] {
+		m_hoverResyncQueued = false;
+		if (!m_syncingHover && IsPointerOver()) {
+			SendMotionAtPointer();
+		}
+	});
+}
+
+void NanoVGCanvas::SendMotionAtPointer() {
 	m_syncingHover = true;
 	wxMouseEvent motion(wxEVT_MOTION);
 	motion.SetState(wxGetMouseState());
@@ -262,41 +282,31 @@ void NanoVGCanvas::OnEraseBackground(wxEraseEvent&) {
 }
 
 void NanoVGCanvas::OnScroll(wxScrollWinEvent& evt) {
-	const int previous_scroll = m_scrollPos;
-	int h = GetClientSize().y;
-	int maxScroll = std::max(0, m_contentHeight - h);
-
-	wxEventType type = evt.GetEventType();
+	const int h = GetClientSize().y;
+	const wxEventType type = evt.GetEventType();
+	int position = m_scrollPos;
 
 	if (type == wxEVT_SCROLLWIN_TOP) {
-		m_scrollPos = 0;
+		position = 0;
 	} else if (type == wxEVT_SCROLLWIN_BOTTOM) {
-		m_scrollPos = maxScroll;
+		position = m_contentHeight;
 	} else if (type == wxEVT_SCROLLWIN_LINEUP) {
-		m_scrollPos = std::max(0, m_scrollPos - m_scrollStep);
+		position -= m_scrollStep;
 	} else if (type == wxEVT_SCROLLWIN_LINEDOWN) {
-		m_scrollPos = std::min(maxScroll, m_scrollPos + m_scrollStep);
+		position += m_scrollStep;
 	} else if (type == wxEVT_SCROLLWIN_PAGEUP) {
-		m_scrollPos = std::max(0, m_scrollPos - h);
+		position -= h;
 	} else if (type == wxEVT_SCROLLWIN_PAGEDOWN) {
-		m_scrollPos = std::min(maxScroll, m_scrollPos + h);
+		position += h;
 	} else if (type == wxEVT_SCROLLWIN_THUMBTRACK || type == wxEVT_SCROLLWIN_THUMBRELEASE) {
-		m_scrollPos = evt.GetPosition();
+		position = evt.GetPosition();
 	}
 
-	m_scrollPos = std::clamp(m_scrollPos, 0, maxScroll);
-	UpdateScrollbar(m_contentHeight);
-	Refresh();
-	SyncHoverAfterScroll(previous_scroll);
+	ApplyScroll(position);
 }
 
 void NanoVGCanvas::SetScrollPosition(int pos) {
-	const int previous_scroll = m_scrollPos;
-	int maxScroll = std::max(0, m_contentHeight - GetClientSize().y);
-	m_scrollPos = std::clamp(pos, 0, maxScroll);
-	UpdateScrollbar(m_contentHeight);
-	Refresh();
-	SyncHoverAfterScroll(previous_scroll);
+	ApplyScroll(pos);
 }
 
 int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
@@ -544,11 +554,12 @@ int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uin
 }
 
 void NanoVGCanvas::UpdateScrollbar(int contentHeight) {
+	const rme::ui::scroll::State before { m_scrollPos, m_contentHeight };
 	m_contentHeight = contentHeight;
-	int h = GetClientSize().y;
-	int maxScroll = std::max(0, contentHeight - h);
-	m_scrollPos = std::clamp(m_scrollPos, 0, maxScroll);
+	const int h = GetClientSize().y;
+	m_scrollPos = rme::ui::scroll::Clamp(m_scrollPos, contentHeight, h);
 	SetScrollbar(wxVERTICAL, m_scrollPos, h, contentHeight);
+	QueueHoverResync(before);
 }
 
 int NanoVGCanvas::GetOrCreateImage(uint64_t id, const uint8_t* data, int width, int height) {
