@@ -368,7 +368,21 @@ set_target_properties(lock_probe PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRE
 target_include_directories(lock_probe PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/source)
 rme_add_catch2_test(test_interprocess_file_lock tests/test_interprocess_file_lock.cpp source/util/interprocess_file_lock.cpp)
 target_compile_definitions(test_interprocess_file_lock PRIVATE RME_LOCK_PROBE="$<TARGET_FILE:lock_probe>")
+target_include_directories(test_interprocess_file_lock PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
 add_dependencies(test_interprocess_file_lock lock_probe)
+
+# --- Quick Tilesets Store::Save against another process holding (or crashed with) the save lock ---
+rme_add_catch2_test(test_quick_tileset_store tests/test_quick_tileset_store.cpp
+	source/palette/quick_tilesets/quick_tileset_store.cpp source/util/interprocess_file_lock.cpp)
+target_include_directories(test_quick_tileset_store PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+target_compile_definitions(test_quick_tileset_store PRIVATE RME_LOCK_PROBE="$<TARGET_FILE:lock_probe>")
+target_link_libraries(test_quick_tileset_store PRIVATE nlohmann_json::nlohmann_json)
+if(TARGET wxWidgets::wxWidgets)
+	target_link_libraries(test_quick_tileset_store PRIVATE wxWidgets::wxWidgets)
+else()
+	target_link_libraries(test_quick_tileset_store PRIVATE ${wxWidgets_LIBRARIES})
+endif()
+add_dependencies(test_quick_tileset_store lock_probe)
 
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)

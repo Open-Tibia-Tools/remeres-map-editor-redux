@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include <catch2/catch_test_macros.hpp>
 
+#include "helpers/run_lock_probe.h"
 #include "util/interprocess_file_lock.h"
 
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <string>
-
-#ifndef _WIN32
-	#include <sys/wait.h>
-#endif
 
 namespace {
 
@@ -22,18 +17,6 @@ namespace {
 		std::error_code error;
 		std::filesystem::remove(path, error);
 		return path;
-	}
-
-	// Runs the lock_probe helper (a separate process) and returns its exit code.
-	int RunProbe(const std::filesystem::path& path, const char* mode) {
-		std::string command = "\"" + std::string(RME_LOCK_PROBE) + "\" \"" + path.string() + "\" " + mode;
-#ifdef _WIN32
-		command = "\"" + command + "\""; // cmd /c strips one outer pair of quotes
-		return std::system(command.c_str());
-#else
-		const int status = std::system(command.c_str());
-		return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-#endif
 	}
 
 } // namespace
@@ -67,14 +50,14 @@ TEST_CASE("another process cannot take the lock while this one holds it", "[inte
 	{
 		auto owner = InterprocessFileLock::TryAcquire(path);
 		REQUIRE(owner.has_value());
-		CHECK(RunProbe(path, "try") == 3);
+		CHECK(RunLockProbe(path, "try") == 3);
 	}
-	CHECK(RunProbe(path, "try") == 0);
+	CHECK(RunLockProbe(path, "try") == 0);
 }
 
 TEST_CASE("the lock of a process that died without releasing it is free", "[interprocess_lock]") {
 	const auto path = LockPath("crash.lock");
-	REQUIRE(RunProbe(path, "crash") == 5);
+	REQUIRE(RunLockProbe(path, "crash") == 5);
 	CHECK(InterprocessFileLock::TryAcquire(path).has_value());
 }
 
