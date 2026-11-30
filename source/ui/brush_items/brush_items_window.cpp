@@ -331,6 +331,7 @@ void BrushItemsWindow::BuildUI() {
 	                       TilesetGridToolbar::Part_Labels |
 	                       TilesetGridToolbar::Part_Size |
 	                       TilesetGridToolbar::Part_Indicators |
+	                       TilesetGridToolbar::Part_DecayMarkers |
 	                       TilesetGridToolbar::Part_Spacing;
 	const bool initShowLabels = g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS);
 	const bool initDogEar = g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR);
@@ -408,7 +409,7 @@ void BrushItemsWindow::SetActiveBrush(const Brush* brush) {
 	m_lastSourceBrushName = brush->getName();
 
 	std::vector<uint16_t> items;
-	const_cast<Brush*>(brush)->getRelatedItems(items);
+	brush->getRelatedItems(items);
 
 	// Deduplicate preserving insertion order
 	std::vector<uint16_t> unique_items;

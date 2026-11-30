@@ -1,6 +1,7 @@
 #include "app/preferences/preferences_model.h"
 #include "app/settings.h"
 #include "app/main.h"
+#include "palette/controls/brush_decay_check.h"
 #include "palette/controls/tileset_grid_toolbar.h"
 #include "palette/controls/palette_search_ctrl.h"
 
@@ -60,6 +61,9 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	if (parts & Part_Indicators) {
 		m_toolbar->AddTool(TOOL_BRUSH_INDICATORS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_PAINTBRUSH, iconColor), "Brush indicator", wxITEM_CHECK);
 	}
+	if (parts & Part_DecayMarkers) {
+		m_toolbar->AddTool(TOOL_DECAY_MARKERS, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_HOURGLASS_HALF, iconColor), "Decay markers", wxITEM_CHECK);
+	}
 	if (parts & Part_Spacing) {
 		m_toolbar->AddTool(TOOL_GRID_SPACING, wxEmptyString, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor), "Grid spacing");
 	}
@@ -69,6 +73,16 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	m_toolbar->ToggleTool(TOOL_TOGGLE_LABELS, m_showLabels && (parts & Part_Labels));
 	if (parts & Part_Indicators) {
 		m_toolbar->ToggleTool(TOOL_BRUSH_INDICATORS, m_indicatorDogEar);
+	}
+	if (parts & Part_DecayMarkers) {
+		m_toolbar->ToggleTool(TOOL_DECAY_MARKERS, g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY));
+		m_toolbar->Bind(
+			wxEVT_UPDATE_UI,
+			[](wxUpdateUIEvent& evt) {
+				evt.Check(g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY));
+			},
+			TOOL_DECAY_MARKERS
+		);
 	}
 	m_toolbar->Realize();
 	m_toolbar->Bind(wxEVT_TOOL, &TilesetGridToolbar::OnToolClick, this);
@@ -213,6 +227,9 @@ void TilesetGridToolbar::ApplyTheme() {
 		if (hasTool(TOOL_BRUSH_INDICATORS)) {
 			m_toolbar->SetToolBitmap(TOOL_BRUSH_INDICATORS, IMAGE_MANAGER.GetBitmapBundle(ICON_PAINTBRUSH, iconColor));
 		}
+		if (hasTool(TOOL_DECAY_MARKERS)) {
+			m_toolbar->SetToolBitmap(TOOL_DECAY_MARKERS, IMAGE_MANAGER.GetBitmapBundle(ICON_HOURGLASS_HALF, iconColor));
+		}
 		if (hasTool(TOOL_GRID_SPACING)) {
 			m_toolbar->SetToolBitmap(TOOL_GRID_SPACING, IMAGE_MANAGER.GetBitmapBundle(ICON_TABLE_CELLS, iconColor));
 		}
@@ -262,6 +279,11 @@ void TilesetGridToolbar::OnToolClick(wxCommandEvent& event) {
 		if (m_actions.brush_indicators) {
 			m_actions.brush_indicators(m_indicatorDogEar);
 		}
+	} else if (id == TOOL_DECAY_MARKERS) {
+		const bool enabled = m_toolbar ? m_toolbar->GetToolToggled(TOOL_DECAY_MARKERS)
+		                               : !g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
+		g_settings.setInteger(Config::PALETTE_INDICATOR_DECAY, enabled ? 1 : 0);
+		rme::ui::palette::RefreshDecayIndicatorTargets();
 	} else if (id == TOOL_GRID_SPACING) {
 		OnSpacingButtonClick(id);
 	} else if (id == TOOL_FILTER_ALL) {

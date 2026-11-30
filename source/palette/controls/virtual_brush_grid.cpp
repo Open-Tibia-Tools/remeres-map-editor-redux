@@ -11,6 +11,7 @@
 
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/find_item_window_model.h"
+#include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 
 #include <algorithm>
@@ -61,9 +62,12 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 
 	RefreshBrushList();
 	UpdateLayout();
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
 }
 
-VirtualBrushGrid::~VirtualBrushGrid() = default;
+VirtualBrushGrid::~VirtualBrushGrid() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
+}
 
 void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 	if (display_mode != mode) {
@@ -267,12 +271,13 @@ void VirtualBrushGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	int endIdx = std::min(static_cast<int>(m_display_brushes.size()), endRow * columns);
 
 	// Draw visible items
+	const bool showDecayMarkers = g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
 	for (int i = startIdx; i < endIdx; ++i) {
-		DrawBrushItem(vg, i, GetItemRect(i));
+		DrawBrushItem(vg, i, GetItemRect(i), showDecayMarkers);
 	}
 }
 
-void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) {
+void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect, bool showDecayMarkers) {
 	Brush* brush = (i < static_cast<int>(m_display_brushes.size())) ? m_display_brushes[i] : nullptr;
 	if (!brush) {
 		return;
@@ -311,6 +316,9 @@ void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) 
 		const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);
 		const NVGcolor catNVG = rme::ui::grid::GetStandardCategoryColor(brush);
 		rme::ui::grid::DrawDogEarBadge(vg, iconRect, catNVG);
+	}
+	if (showDecayMarkers && rme::ui::palette::BrushHasDecay(*brush, m_decayScratch)) {
+		rme::ui::grid::DrawDecayBadge(vg, iconRect);
 	}
 
 	if (listMode) {

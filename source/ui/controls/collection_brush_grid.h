@@ -60,7 +60,7 @@ private:
 	int HitTest(int x, int y) const;
 	wxRect GetItemRect(int index) const;
 	void ApplyFilterAndSort();
-	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
+	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect, bool showDecayMarkers);
 
 	std::vector<Brush*> m_allBrushes;
 	std::vector<Brush*> m_filteredBrushes;
@@ -83,6 +83,7 @@ private:
 
 	wxTimer m_animTimer;
 	rme::ui::grid::LabelCache m_labelCache;
+	std::vector<uint16_t> m_decayScratch;
 	std::function<void(Brush*)> m_discardCallback;
 	std::unique_ptr<rme::ui::tooltip::NanoVGTooltipController> m_tooltipController;
 };

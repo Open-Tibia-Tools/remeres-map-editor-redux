@@ -83,7 +83,7 @@ protected:
 	void ApplySort();
 	int HitTest(int x, int y) const;
 	wxRect GetItemRect(int index) const;
-	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
+	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect, bool showDecayMarkers);
 
 	DisplayMode display_mode = DisplayMode::Grid;
 	int icon_size_px;
@@ -106,6 +106,7 @@ protected:
 
 	// Optimization: wrapped label cache shared with the item grids.
 	rme::ui::grid::LabelCache m_labelCache;
+	std::vector<uint16_t> m_decayScratch;
 
 	// Animation state
 	wxTimer m_animTimer;

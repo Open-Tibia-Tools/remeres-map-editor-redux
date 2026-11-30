@@ -284,7 +284,11 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const DynamicPaletteDefin
 			ApplyFilter();
 		};
 
-		gridToolbar = new TilesetGridToolbar(tmp_cb, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll);
+		gridToolbar = new TilesetGridToolbar(
+			tmp_cb,
+			std::move(actions),
+			TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll | TilesetGridToolbar::Part_DecayMarkers
+		);
 		gridToolbar->SetStacked(true);
 		gridToolbar->SetState(m_showLabels, m_tileSize, m_hasSort, m_sortKey, m_sortDir, m_filterAll, m_isListMode);
 		gridToolbar->SetIndicatorState(m_indicatorDogEar);

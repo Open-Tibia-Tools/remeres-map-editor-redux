@@ -2,6 +2,7 @@
 #include "util/virtual_item_grid.h"
 #include "util/common.h"
 #include "item_definitions/core/item_definition_store.h"
+#include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include <algorithm>
@@ -63,9 +64,11 @@ VirtualItemGrid::VirtualItemGrid(wxWindow* parent, wxWindowID id) :
 	Bind(wxEVT_MOUSEWHEEL, &VirtualItemGrid::OnWheel, this);
 	Bind(wxEVT_SHOW, &VirtualItemGrid::OnShow, this);
 	Bind(wxEVT_TIMER, &VirtualItemGrid::OnTimer, this, m_animTimer.GetId());
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
 }
 
 VirtualItemGrid::~VirtualItemGrid() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
 	m_animTimer.Stop();
 }
 
@@ -360,6 +363,7 @@ void VirtualItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	int startIdx = startRow * m_columns;
 	int endIdx = std::min(static_cast<int>(count), (endRow + 1) * m_columns);
 
+	const bool showDecayMarkers = g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
 	for (int i = startIdx; i < endIdx; ++i) {
 		if (i < 0) {
 			continue;
@@ -387,6 +391,9 @@ void VirtualItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);
 			const NVGcolor stdColor = rme::ui::grid::GetStandardCategoryColor(Theme::Role::BrushCategoryDefaultRaw);
 			rme::ui::grid::DrawDogEarBadge(vg, iconRect, stdColor);
+		}
+		if (showDecayMarkers && rme::ui::palette::ItemHasDecay(definition)) {
+			rme::ui::grid::DrawDecayBadge(vg, iconRect);
 		}
 
 		if (m_showLabels) {

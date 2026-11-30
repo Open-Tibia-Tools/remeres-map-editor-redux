@@ -99,6 +99,7 @@ namespace rme::ui::grid {
 	NVGcolor GetStandardCategoryColor(const Brush* brush);
 
 	void DrawDogEarBadge(NVGcontext* vg, const wxRect& iconRect, NVGcolor categoryColor);
+	void DrawDecayBadge(NVGcontext* vg, const wxRect& iconRect);
 
 	/**
 	 * Classic Inset 1px sunken well card chrome and selection treatment.

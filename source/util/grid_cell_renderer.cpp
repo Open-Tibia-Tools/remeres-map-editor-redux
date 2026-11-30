@@ -151,6 +151,51 @@ namespace rme::ui::grid {
 		nvgFill(vg);
 	}
 
+	void DrawDecayBadge(NVGcontext* vg, const wxRect& iconRect) {
+		nvgSave(vg);
+		const float scale = std::clamp(static_cast<float>(iconRect.width) / 32.0f, 1.0f, 2.5f);
+		const float badgeSz = std::round(12.0f * scale);
+		const float radius = badgeSz * 0.5f;
+		const float cx = static_cast<float>(iconRect.x + 1) + radius;
+		const float cy = static_cast<float>(iconRect.y + 1) + radius;
+
+		const NVGcolor amber = NvgColor(Theme::Role::Warning);
+
+		// Dark circular backdrop so the hourglass reads clearly over both light and dark sprites.
+		nvgBeginPath(vg);
+		nvgCircle(vg, cx, cy, radius);
+		nvgFillColor(vg, nvgRGBA(18, 20, 24, 220));
+		nvgFill(vg);
+		nvgStrokeColor(vg, nvgRGBAf(amber.r, amber.g, amber.b, 0.86f));
+		nvgStrokeWidth(vg, std::max(1.0f, 0.9f * scale));
+		nvgStroke(vg);
+
+		// Hourglass caps + top/bottom bulbs in one consistent colour.
+		const float hw = radius * 0.44f;
+		const float hh = radius * 0.50f;
+		nvgStrokeColor(vg, amber);
+		nvgFillColor(vg, amber);
+		nvgStrokeWidth(vg, std::max(1.0f, 1.0f * scale));
+		nvgLineCap(vg, NVG_ROUND);
+		nvgLineJoin(vg, NVG_ROUND);
+
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, cx - hw, cy - hh);
+		nvgLineTo(vg, cx + hw, cy - hh);
+		nvgMoveTo(vg, cx - hw, cy + hh);
+		nvgLineTo(vg, cx + hw, cy + hh);
+		nvgStroke(vg);
+
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, cx - hw * 0.85f, cy - hh);
+		nvgLineTo(vg, cx + hw * 0.85f, cy - hh);
+		nvgLineTo(vg, cx - hw * 0.85f, cy + hh);
+		nvgLineTo(vg, cx + hw * 0.85f, cy + hh);
+		nvgClosePath(vg);
+		nvgFill(vg);
+		nvgRestore(vg);
+	}
+
 	wxRect DrawCardChrome(
 		NVGcontext* vg,
 		const wxRect& cell,

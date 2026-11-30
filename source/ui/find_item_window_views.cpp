@@ -4,6 +4,7 @@
 #include "ui/find_item_window_views.h"
 
 #include "brushes/creature/creature_brush.h"
+#include "palette/controls/brush_decay_check.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
 
@@ -19,6 +20,11 @@ AdvancedFinderResultsView::AdvancedFinderResultsView(wxWindow* parent, wxWindowI
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	grid_spacing_ = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
 	bindEvents();
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
+}
+
+AdvancedFinderResultsView::~AdvancedFinderResultsView() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
 }
 
 void AdvancedFinderResultsView::bindEvents() {
