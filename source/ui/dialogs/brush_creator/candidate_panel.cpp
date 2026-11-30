@@ -65,10 +65,16 @@ public:
 protected:
 	void OnMouseDown(wxMouseEvent& event) override {
 		const int index = HitTest(event.GetX(), event.GetY());
-		if (index != -1 && index == GetSelection()) {
-			Pick(index); // SetSelection skips an unchanged index
-		} else if (index != -1) {
-			SetSelection(index); // picks through OnItemSelected
+		const auto as_slot = [](int value) { return value >= 0 ? std::optional<size_t>(static_cast<size_t>(value)) : std::nullopt; };
+		switch (BrushCreator::DecideCandidateClick(as_slot(index), as_slot(GetSelection()))) {
+			case BrushCreator::CandidateClick::PickSelected:
+				Pick(index); // SetSelection skips an unchanged index
+				break;
+			case BrushCreator::CandidateClick::Select:
+				SetSelection(index); // picks through OnItemSelected
+				break;
+			case BrushCreator::CandidateClick::None:
+				break;
 		}
 		event.Skip();
 	}
@@ -98,13 +104,18 @@ namespace {
 	}
 
 	std::optional<BrushCreator::ItemFacts> FactsOf(ServerItemId id) {
+		// Brushes store 16-bit item ids; a wider id would be cut to another item.
+		const std::optional<uint16_t> brush_id = BrushCreator::BrushItemId(id);
+		if (!brush_id) {
+			return std::nullopt;
+		}
 		const auto definition = g_item_definitions.get(id);
 		if (!definition || definition.clientId() == 0) {
 			return std::nullopt; // no sprite to show
 		}
 		const ItemEditorData& editor = definition.editorData();
 		return BrushCreator::ItemFacts {
-			.id = static_cast<uint16_t>(id),
+			.id = *brush_id,
 			.ground = definition.isGroundTile(),
 			// The client's "ground border" flag: always on bottom with top order 1.
 			.border_like = definition.hasFlag(ItemFlag::AlwaysOnBottom) && definition.attribute(ItemAttributeKey::AlwaysOnTopOrder) == 1,

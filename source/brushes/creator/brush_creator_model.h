@@ -115,6 +115,20 @@ namespace BrushCreator {
 		[[nodiscard]] bool empty() const noexcept;
 	};
 
+	// What a click in the candidate grid does. Every click on an item is a pick, also a second click on
+	// the item already selected (it can go into several edges): a selection change picks through the
+	// grid's selection event, an unchanged selection is picked directly.
+	enum class CandidateClick : uint8_t {
+		None, // the click hit no item
+		PickSelected, // the item is already selected: pick it again
+		Select, // select the item; the selection change picks it
+	};
+	[[nodiscard]] CandidateClick DecideCandidateClick(std::optional<size_t> hit, std::optional<size_t> selected) noexcept;
+
+	// The id as a brush stores it: brush and border XML hold 16-bit item ids (the loaders read them with
+	// as_ushort), so a wider server id has no brush id and is not offered as a candidate.
+	[[nodiscard]] std::optional<uint16_t> BrushItemId(uint32_t server_id) noexcept;
+
 	// Fills the edges with the first 12 ids of `group` in edge order; a shorter group fills what it can.
 	[[nodiscard]] BorderDraft SuggestBorder(std::span<const uint16_t> group);
 
