@@ -47,7 +47,7 @@ namespace rme::ui::dialogs {
         auto* scrollRow = new wxBoxSizer(wxHORIZONTAL);
         m_scrollSpeedSlider = new wxSlider(host, wxID_ANY, 35, 1, 100);
         m_scrollSpeedSlider->SetMinSize(host->FromDIP(wxSize(180, 26)));
-        scrollRow->Add(m_scrollSpeedSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, host->FromDIP(8)));
+        scrollRow->Add(m_scrollSpeedSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
         m_scrollSpeedLbl = new wxStaticText(host, wxID_ANY, "3.5x", wxDefaultPosition, wxDefaultSize, wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
         m_scrollSpeedLbl->SetMinSize(wxSize(host->FromDIP(46), -1));
         m_scrollSpeedLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
@@ -61,7 +61,7 @@ namespace rme::ui::dialogs {
         auto* zoomRow = new wxBoxSizer(wxHORIZONTAL);
         m_zoomSpeedSlider = new wxSlider(host, wxID_ANY, 14, 1, 100);
         m_zoomSpeedSlider->SetMinSize(host->FromDIP(wxSize(180, 26)));
-        zoomRow->Add(m_zoomSpeedSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, host->FromDIP(8)));
+        zoomRow->Add(m_zoomSpeedSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
         m_zoomSpeedLbl = new wxStaticText(host, wxID_ANY, "1.4x", wxDefaultPosition, wxDefaultSize, wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
         m_zoomSpeedLbl->SetMinSize(wxSize(host->FromDIP(46), -1));
         m_zoomSpeedLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));

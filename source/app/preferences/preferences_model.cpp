@@ -147,6 +147,27 @@ namespace rme::app::preferences {
         return "32x32 px";
     }
 
+    PreferenceDraft SanitizeLoadedDraft(PreferenceDraft draft) noexcept
+    {
+        draft.undoSize = std::clamp(draft.undoSize, 10, 50000);
+        draft.undoMemSize = std::clamp(draft.undoMemSize, 5, 65536);
+        draft.minimapUpdateDelay = std::clamp(draft.minimapUpdateDelay, 50, 5000);
+        draft.higherFloorShading = std::clamp(draft.higherFloorShading, 0, 100);
+        draft.borderizeDragThreshold = std::clamp(draft.borderizeDragThreshold, 0, 1000000);
+        draft.hardwareProfileMode = std::clamp(draft.hardwareProfileMode, 0, 3);
+        draft.theme = std::clamp(draft.theme, 0, 2);
+        if (draft.waypointStorageFormat < 0 || draft.waypointStorageFormat > 2) {
+            draft.waypointStorageFormat = 0;
+        }
+        return draft;
+    }
+
+    void NormalizePaletteForSave(PreferenceDraft& draft, int storedTileSize)
+    {
+        draft.paletteTileSize = TileSizeForPaletteStyle(draft.paletteDynamicStyle, storedTileSize);
+        draft.paletteDynamicStyle = ResolvePaletteStyleForPersistence(draft.paletteDynamicStyle, draft.paletteTileSize);
+    }
+
     PreferenceDraft MakeDefaultPreferenceDraft()
     {
         return PreferenceDraft {};

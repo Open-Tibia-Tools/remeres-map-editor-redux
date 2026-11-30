@@ -29,29 +29,29 @@ namespace rme::ui::dialogs {
         if (!tooltip.IsEmpty()) {
             m_swatch->SetToolTip(tooltip + " Click to choose RGB color.");
         }
-        sizer->Add(m_swatch, wxSizerFlags().CenterVertical().Border(wxRIGHT, host->FromDIP(10)));
+        sizer->Add(m_swatch, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
 
         m_opacityLabel = new wxStaticText(host, wxID_ANY, "Opacity:");
         m_opacityLabel->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
         m_opacityLabel->SetBackgroundColour(host->GetBackgroundColour());
-        sizer->Add(m_opacityLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, host->FromDIP(4)));
+        sizer->Add(m_opacityLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(1)));
 
         m_opacitySpin = new wxSpinCtrl(host, wxID_ANY, "50", wxDefaultPosition, host->FromDIP(wxSize(68, 28)), wxSP_ARROW_KEYS, 0, 100);
         m_opacitySpin->SetMinSize(host->FromDIP(wxSize(68, 28)));
         m_opacitySpin->SetBackgroundColour(Theme::Get(Theme::Role::Background));
         m_opacitySpin->SetForegroundColour(Theme::Get(Theme::Role::Text));
         m_opacitySpin->SetToolTip("Overlay opacity percentage (0% = invisible, 100% = solid).");
-        sizer->Add(m_opacitySpin, wxSizerFlags().CenterVertical().Border(wxRIGHT, host->FromDIP(3)));
+        sizer->Add(m_opacitySpin, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(1)));
 
         m_pctLabel = new wxStaticText(host, wxID_ANY, "%");
         m_pctLabel->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
         m_pctLabel->SetBackgroundColour(host->GetBackgroundColour());
-        sizer->Add(m_pctLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, host->FromDIP(10)));
+        sizer->Add(m_pctLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
 
         m_modeLabel = new wxStaticText(host, wxID_ANY, "Mode:");
         m_modeLabel->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
         m_modeLabel->SetBackgroundColour(host->GetBackgroundColour());
-        sizer->Add(m_modeLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, host->FromDIP(4)));
+        sizer->Add(m_modeLabel, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(1)));
 
         m_blendChoice = MakeChoice(host);
         m_blendChoice->Append("Alpha Blend");

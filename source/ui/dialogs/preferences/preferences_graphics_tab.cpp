@@ -86,7 +86,7 @@ namespace rme::ui::dialogs {
         auto* shadeRow = new wxBoxSizer(wxHORIZONTAL);
         m_higherFloorShadeSlider = new wxSlider(host, wxID_ANY, 50, 0, 100);
         m_higherFloorShadeSlider->SetMinSize(host->FromDIP(wxSize(180, 26)));
-        shadeRow->Add(m_higherFloorShadeSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, host->FromDIP(8)));
+        shadeRow->Add(m_higherFloorShadeSlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
         m_higherFloorShadeLbl = new wxStaticText(host, wxID_ANY, "50%", wxDefaultPosition, wxDefaultSize, wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
         m_higherFloorShadeLbl->SetMinSize(wxSize(host->FromDIP(46), -1));
         m_higherFloorShadeLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
@@ -182,7 +182,7 @@ namespace rme::ui::dialogs {
         );
         m_overlayRows.reserve(kOverlayRowSpecs.size());
         for (const OverlayRowSpec& spec : kOverlayRowSpecs) {
-            m_overlayRows.emplace_back(*zoneSec, spec.label, spec.tip);
+            m_overlayRows.push_back(BoundOverlayRow { OverlayColorRow(*zoneSec, spec.label, spec.tip), spec.member });
         }
         m_resetOverlaysBtn = new wxButton(zoneSec->Host(), wxID_ANY, "Reset Overlays to Defaults");
         m_resetOverlaysBtn->SetMinSize(wxSize(-1, zoneSec->Host()->FromDIP(28)));
@@ -236,8 +236,8 @@ namespace rme::ui::dialogs {
         }
 
         m_zoneBordersEnabledChk->SetValue(draft.overlays.zoneBordersEnabled);
-        for (size_t i = 0; i < kOverlayRowSpecs.size(); ++i) {
-            m_overlayRows[i].Set(draft.overlays.*(kOverlayRowSpecs[i].member));
+        for (BoundOverlayRow& bound : m_overlayRows) {
+            bound.row.Set(draft.overlays.*(bound.member));
         }
 
         m_screenshotDirRow->SetPath(wxstr(draft.screenshotDirectory));
@@ -262,8 +262,8 @@ namespace rme::ui::dialogs {
 
         draft.overlays.cursorShowOutline = m_cursorOutlineChk->GetValue();
         draft.overlays.zoneBordersEnabled = m_zoneBordersEnabledChk->GetValue();
-        for (size_t i = 0; i < kOverlayRowSpecs.size(); ++i) {
-            draft.overlays.*(kOverlayRowSpecs[i].member) = m_overlayRows[i].Read();
+        for (const BoundOverlayRow& bound : m_overlayRows) {
+            draft.overlays.*(bound.member) = bound.row.Read();
         }
 
         draft.screenshotDirectory = rme::app::preferences::NormalizeScreenshotDirectory(nstr(m_screenshotDirRow->GetPath()));
@@ -273,8 +273,8 @@ namespace rme::ui::dialogs {
     void GraphicsPreferencesTab::RefreshTheme()
     {
         m_page.RefreshTheme();
-        for (OverlayColorRow& row : m_overlayRows) {
-            row.RefreshTheme();
+        for (BoundOverlayRow& bound : m_overlayRows) {
+            bound.row.RefreshTheme();
         }
         m_screenshotDirRow->RefreshTheme();
         m_hardwareSpecsLbl->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
@@ -284,8 +284,8 @@ namespace rme::ui::dialogs {
 
     void GraphicsPreferencesTab::OnSaved(const PreferenceDraft& saved)
     {
-        for (size_t i = 0; i < kOverlayRowSpecs.size(); ++i) {
-            m_overlayRows[i].MarkSaved((saved.overlays.*(kOverlayRowSpecs[i].member)).a);
+        for (BoundOverlayRow& bound : m_overlayRows) {
+            bound.row.MarkSaved((saved.overlays.*(bound.member)).a);
         }
     }
 
@@ -293,8 +293,8 @@ namespace rme::ui::dialogs {
     {
         const auto& defaults = rme::app::preferences::kOverlayDefaults;
         m_zoneBordersEnabledChk->SetValue(defaults.zoneBordersEnabled);
-        for (size_t i = 0; i < kOverlayRowSpecs.size(); ++i) {
-            m_overlayRows[i].Set(defaults.*(kOverlayRowSpecs[i].member));
+        for (BoundOverlayRow& bound : m_overlayRows) {
+            bound.row.Set(defaults.*(bound.member));
         }
     }
 

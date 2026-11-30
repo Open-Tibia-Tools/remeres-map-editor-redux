@@ -102,6 +102,15 @@ namespace rme::app::preferences {
     [[nodiscard]] int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept;
     [[nodiscard]] std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize);
 
+    /// Puts values read from config.toml into the ranges the dialog accepts (undo size,
+    /// undo memory, minimap delay, floor shading, drag threshold, hardware profile, theme,
+    /// waypoint format); everything else is kept.
+    [[nodiscard]] PreferenceDraft SanitizeLoadedDraft(PreferenceDraft draft) noexcept;
+
+    /// Sets the draft's palette tile size from its style (`storedTileSize` for list styles) and
+    /// the style to what Settings::save() persists for that size.
+    void NormalizePaletteForSave(PreferenceDraft& draft, int storedTileSize);
+
     [[nodiscard]] PreferenceDraft MakeDefaultPreferenceDraft();
 
 } // namespace rme::app::preferences

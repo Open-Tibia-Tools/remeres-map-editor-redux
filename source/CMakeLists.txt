@@ -7,6 +7,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/app/main.h
     ${CMAKE_CURRENT_LIST_DIR}/app/preferences/overlay_defaults.h
     ${CMAKE_CURRENT_LIST_DIR}/app/preferences/preferences_model.h
+    ${CMAKE_CURRENT_LIST_DIR}/app/preferences/settings_rollback.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_config_types.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_asset_resolver.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_config/client_version_selector.h

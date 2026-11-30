@@ -5,7 +5,7 @@
 - `ui/dialogs/preferences/preferences_tab.h`: `PreferencesTab` interface (`Page`, `Populate`, `ReadInto`, `RefreshTheme`, `OnSaved`).
 - `ui/dialogs/preferences/preferences_*_tab.{h,cpp}`: one class per notebook page; owns its controls via `PreferencesPage`.
 - `ui/dialogs/preferences/preferences_widgets.{h,cpp}`: `AddCheckBoxRow`, `MakeChoice`, `MakeSpin`, `PreferencesPage` (scroll page + SectionBoxes).
-- `ui/dialogs/preferences/preferences_apply_service.{h,cpp}`: `LoadDraft` / `WriteDraftToSettings`, snapshot rollback, side effects.
+- `ui/dialogs/preferences/preferences_apply_service.{h,cpp}`: `LoadDraft` / `WriteDraftToSettings`, rollback of written keys on a failed save, side effects.
 - `ui/dialogs/preferences/preferences_dialog.{h,cpp}`: notebook, footer buttons, baseline draft, fan-out to tabs and service.
 
 ## 2. When to Use It
@@ -17,18 +17,22 @@ Don't:
 
 ## 3. Minimal Usage (adding `bool fooEnabled`)
 ```cpp
-bool fooEnabled = false;                                             // PreferenceDraft (model default)
+FOO_ENABLED,                                                         // Config::Key enum (app/settings.h)
+Bool(FOO_ENABLED, false);                                            // Settings::IO, its config.toml section
+bool fooEnabled = false;                                             // PreferenceDraft (same default)
 m_fooChk = AddCheckBoxRow(sec, "Enable foo", "Tooltip.");            // tab constructor
 m_fooChk->SetValue(draft.fooEnabled);                                // tab Populate
 draft.fooEnabled = m_fooChk->GetValue();                             // tab ReadInto
 draft.fooEnabled = g_settings.getBoolean(Config::FOO_ENABLED);       // service LoadDraft
-g_settings.setInteger(Config::FOO_ENABLED, draft.fooEnabled);        // service WriteDraftToSettings
-Config::FOO_ENABLED,                                                 // service kSnapshotIntKeys (size + 1)
+out.Int(Config::FOO_ENABLED, draft.fooEnabled);                      // service WriteDraftToSettings
 ```
 
 ## 4. Invariants & Pitfalls
-- Every key written by `WriteDraftToSettings` must be in a `kSnapshot*Keys` array (or `kOverlaySettingKeys`), or a failed
-  `g_settings.save()` leaves it changed in memory.
+- Without the `Settings::IO` entry the key is never written to or read from config.toml: Apply works in memory only.
+- Write every key through `out` (`SettingsRollback`, `app/preferences/settings_rollback.h`): it records the old value, and
+  a failed `g_settings.save()` restores each written key (`WriteAndSaveOrRollBack`). Never call `g_settings.set*` there.
+- Range rules for loaded values live in `SanitizeLoadedDraft`, the palette style for saving in `NormalizePaletteForSave`
+  (`preferences_model.h`, tested in `tests/test_preferences_model.cpp`).
 - If the setting needs a runtime reaction, add a flag to `PreferenceApplyEffects` and handle it in `PreferencesApplyService::Apply`.
 - Tabs keep only state needed to round-trip lossy controls (loaded palette style, exact overlay alpha) and rebase it in `OnSaved`.
 - `ReadInto` writes only the fields its tab owns; `paletteTileSize` is derived by the service at save time.

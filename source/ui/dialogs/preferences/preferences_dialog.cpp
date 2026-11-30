@@ -98,7 +98,7 @@ namespace rme::ui::dialogs {
         m_applyBtn->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_SYNC, textCol));
         m_applyBtn->SetToolTip("Apply and save changes immediately without closing");
         ApplyThemeButtonStyle(m_applyBtn, Theme::Role::SecondaryButton, Theme::Role::Text);
-        footer->Add(m_applyBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
+        footer->Add(m_applyBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
 
         m_saveBtn = new wxButton(this, wxID_OK, "Save Preferences");
         m_saveBtn->SetMinSize(wxSize(-1, FromDIP(30)));
@@ -106,7 +106,7 @@ namespace rme::ui::dialogs {
         m_saveBtn->SetToolTip("Save all changes to config.toml and close Preferences.");
         m_saveBtn->SetDefault();
         ApplyThemeButtonStyle(m_saveBtn, Theme::Role::PrimaryButton, Theme::Role::TextOnAccent);
-        footer->Add(m_saveBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(8)));
+        footer->Add(m_saveBtn, wxSizerFlags().CenterVertical().Border(wxRIGHT, Theme::Grid(2)));
 
         m_cancelBtn = new wxButton(this, wxID_CANCEL, "Cancel");
         m_cancelBtn->SetMinSize(wxSize(-1, FromDIP(30)));

@@ -56,7 +56,13 @@ namespace rme::ui::dialogs {
         wxCheckBox* m_cursorOutlineChk = nullptr;
 
         wxCheckBox* m_zoneBordersEnabledChk = nullptr;
-        std::vector<OverlayColorRow> m_overlayRows;
+        // Each row with the draft field it edits, so populate, read, save and reset need no
+        // parallel index into the row specs.
+        struct BoundOverlayRow {
+            OverlayColorRow row;
+            rme::app::preferences::RgbaBlendDefault rme::app::preferences::OverlayDefaultsTable::* member;
+        };
+        std::vector<BoundOverlayRow> m_overlayRows;
         wxButton* m_resetOverlaysBtn = nullptr;
 
         rme::ui::controls::PathPickerRow* m_screenshotDirRow = nullptr;
