@@ -238,9 +238,35 @@ namespace BorderUpdate {
 
 	enum class SpecificCaseOutcome : uint8_t {
 		Applied, // Every condition matched and the case ran.
-		NotMatched, // Fewer matches than conditions; the tile is unchanged.
+		NotMatched, // No distinct border for every condition; the tile is unchanged.
 		Protected, // A matched item may not be rewritten; the tile is unchanged.
 	};
+
+	// Whether every condition can be matched by a different candidate: one candidate never
+	// satisfies two conditions. A bipartite matching found by backtracking; a specific case has a
+	// handful of conditions and a tile a handful of borders. Greedy assignment is not enough: a
+	// candidate taken by an earlier condition may be the only one a later condition accepts.
+	template <typename Conditions, typename Candidates, typename Satisfies>
+	[[nodiscard]] bool EachConditionHasDistinctMatch(const Conditions& conditions, const Candidates& candidates, Satisfies&& satisfies) {
+		std::vector<bool> used(std::size(candidates), false);
+		const auto assign = [&](const auto& self, std::size_t condition_index) -> bool {
+			if (condition_index == std::size(conditions)) {
+				return true;
+			}
+			for (std::size_t candidate = 0; candidate < std::size(candidates); ++candidate) {
+				if (used[candidate] || !satisfies(candidates[candidate], conditions[condition_index])) {
+					continue;
+				}
+				used[candidate] = true;
+				if (self(self, condition_index + 1)) {
+					return true;
+				}
+				used[candidate] = false;
+			}
+			return false;
+		};
+		return assign(assign, 0);
+	}
 
 	// Applies one specific case block (borders.xml <specific>) to `items`.
 	// Matching reads every brush border in the leading border-layer run, whoever
@@ -264,14 +290,18 @@ namespace BorderUpdate {
 		});
 		const auto borders = std::ranges::subrange(items.begin(), border_layer_end);
 
-		// Every condition needs its own border: two copies of one id do not satisfy two conditions.
-		for (const auto condition : block.items_to_match) {
-			const bool satisfied = std::ranges::any_of(borders, [&](const T& item) {
-				return Traits::isBorder(item) && satisfies(item, condition);
-			});
-			if (!satisfied) {
-				return SpecificCaseOutcome::NotMatched;
+		// Every condition needs its own border: neither two copies of one id nor one border that
+		// matches both an id and the group condition ({4, 101} with border 101 in group 4) count twice.
+		std::vector<const T*> candidates;
+		for (const T& item : borders) {
+			if (Traits::isBorder(item)) {
+				candidates.push_back(&item);
 			}
+		}
+		if (!EachConditionHasDistinctMatch(block.items_to_match, candidates, [&](const T* item, const auto condition) {
+				return satisfies(*item, static_cast<uint32_t>(condition));
+			})) {
+			return SpecificCaseOutcome::NotMatched;
 		}
 
 		// The case applies whole or not at all: any protected border it matches, by id or by group,

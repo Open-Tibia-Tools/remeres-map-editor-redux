@@ -508,4 +508,41 @@ TEST_CASE("each specific-case condition needs its own border", "[border_update]"
 		BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t id) { return id != 201; });
 		REQUIRE(ids(items) == std::vector<uint32_t> { 201, 101, 3000 });
 	}
+
+	SECTION("one border matching both an id and the group condition satisfies only one of them") {
+		auto items = tile(border(101), normal(3000));
+		items.front()->group = 4;
+		items.front()->alignment = 2;
+		const FakeSpecificCase block { .items_to_match = { 4, 101 }, .match_group = 4, .group_match_alignment = 2, .delete_all = true };
+		REQUIRE(BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t) { return true; }) == BorderUpdate::SpecificCaseOutcome::NotMatched);
+		REQUIRE(ids(items) == std::vector<uint32_t> { 101, 3000 });
+	}
+
+	SECTION("a second border lets the case apply, whichever condition each one takes") {
+		// 101 is in group 4 too: taking it for the group would leave nothing for the id condition, so
+		// the matching must give the group condition to 201 instead.
+		auto items = tile(border(101), border(201), normal(3000));
+		for (auto& item : items) {
+			if (item->brush_border) {
+				item->group = 4;
+				item->alignment = 2;
+			}
+		}
+		const FakeSpecificCase block { .items_to_match = { 4, 101 }, .match_group = 4, .group_match_alignment = 2, .delete_all = true };
+		REQUIRE(BorderUpdate::ApplySpecificCase<FakeTraits>(items, block, [](uint32_t) { return true; }) == BorderUpdate::SpecificCaseOutcome::Applied);
+		// delete_all erases the listed ids only (101); the group-matched 201 stays.
+		REQUIRE(ids(items) == std::vector<uint32_t> { 201, 3000 });
+	}
+}
+
+TEST_CASE("distinct matching backtracks instead of taking the first fit", "[border_update]") {
+	const std::vector<int> candidates { 1, 2 };
+	const auto accepts = [](int candidate, int condition) {
+		return condition == 0 || candidate == condition; // condition 0 accepts any candidate
+	};
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 1 }, candidates, accepts));
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 2 }, candidates, accepts));
+	CHECK_FALSE(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 1, 1 }, candidates, accepts));
+	CHECK_FALSE(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> { 0, 0, 0 }, candidates, accepts));
+	CHECK(BorderUpdate::EachConditionHasDistinctMatch(std::vector<int> {}, candidates, accepts));
 }
