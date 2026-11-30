@@ -1317,6 +1317,31 @@ TEST_CASE("ComputeLayout uses symmetric divider gaps and shares header surplus a
 	CHECK(wheat_layout.right_sections[0].title_x - wheat_layout.col_divider_x == Catch::Approx(wheat_layout.padding));
 	CHECK(wheat_layout.right_sections[0].slots[0].slot_rect.x == Catch::Approx(wheat_layout.right_sections[0].title_x));
 
+	// Case 1b: Single-row Properties keeps left divider and Attributes cleanly below single-row right Band 1.
+	REQUIRE(wheat_layout.attribute_groups.size() == 1);
+	const RectF& wheat_slot = wheat_layout.right_sections[0].slots[0].slot_rect;
+	CHECK(wheat_layout.left_divider->y > wheat_slot.y + wheat_slot.h);
+	CHECK(wheat_layout.attribute_groups[0].header.y > wheat_layout.left_divider->y);
+
+	BrushFactsInput lava_hole;
+	lava_hole.name = "lava hole";
+	lava_hole.kind = "Doodad";
+	lava_hole.primary_item_id = 388;
+	lava_hole.variant_ids = { 388, 389 };
+	lava_hole.primary_flags = ItemFlagFacts { .unpassable = true, .moveable = false };
+	lava_hole.visual = ItemVisualFacts {
+		.has_minimap_color = true,
+		.minimap_color = 192,
+		.minimap_swatch = RgbColor { 200, 60, 0 },
+	};
+	const CardLayout lava_layout = ComputeLayout(BuildBrushCardData(lava_hole), FixedMeasure, 1.0f);
+	REQUIRE(lava_layout.right_sections.size() == 1);
+	REQUIRE(lava_layout.left_divider.has_value());
+	REQUIRE(lava_layout.attribute_groups.size() == 1);
+	const RectF& lava_slot = lava_layout.right_sections[0].slots[0].slot_rect;
+	CHECK(lava_layout.left_divider->y > lava_slot.y + lava_slot.h);
+	CHECK(lava_layout.attribute_groups[0].header.y > lava_layout.left_divider->y);
+
 	// Case 2: Wide header distributes surplus evenly instead of dumping it solely to the right edge.
 	ItemFactsInput wide = wheat;
 	wide.name = "ancient enchanted frostbitten wheat stalk of immense length";

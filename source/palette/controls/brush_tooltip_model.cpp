@@ -1207,7 +1207,6 @@ namespace PaletteTooltip {
 
 			size_t sg_idx = 0;
 			bool band1_is_compact = false;
-			bool has_band2 = false;
 
 			if (!card.variant_slots.empty()) {
 				const int variant_rows = (card.variant_cols > 0)
@@ -1215,7 +1214,6 @@ namespace PaletteTooltip {
 					: 0;
 				append_grid_section(card.variants_title, card.variant_cols, card.variant_slots);
 				band1_is_compact = (variant_rows == 1);
-				has_band2 = !card.spatial_grids.empty() || !card.composites.empty();
 			} else if (!card.spatial_grids.empty()) {
 				const SpatialGrid& first = card.spatial_grids[sg_idx++];
 				if (first.dock_right_of_previous) {
@@ -1232,12 +1230,11 @@ namespace PaletteTooltip {
 					}
 				}
 				band1_is_compact = (band1_max_rows == 1);
-				has_band2 = (sg_idx < card.spatial_grids.size() || !card.composites.empty());
 			}
 
-			// Align Band 2 headers across left (Attributes / Main brush) and right sections
-			// whenever both columns split after a compact single-row Band 1.
-			if (!card.left_fields.empty() && has_nonempty_groups && band1_is_compact && has_band2) {
+			// Keep left Band 2 (divider + Attributes / Main brush) below any single-row Band 1
+			// even when the right column ends after that section, matching Band-2 split alignment.
+			if (!card.left_fields.empty() && has_nonempty_groups && band1_is_compact) {
 				const float band2_y = std::max(band1_left_bottom, right_y);
 				right_y = band2_y;
 				left_divider_y = band2_y - 7.0f * k;
