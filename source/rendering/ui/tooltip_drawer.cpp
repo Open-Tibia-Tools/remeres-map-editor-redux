@@ -16,6 +16,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "rendering/ui/tooltip_drawer.h"
+#include "rendering/ui/tooltip_layout.h"
 #include "rendering/core/graphics.h"
 #include "rendering/core/normal_image.h"
 #include "rendering/core/text_renderer.h"
@@ -387,15 +388,31 @@ void TooltipDrawer::prepareFields(const TooltipData& tooltip) {
 	}
 }
 
-TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, const TooltipData& tooltip, float maxWidth, float minWidth, float padding, float fontSize) {
+TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(
+	NVGcontext* vg,
+	const TooltipData& tooltip,
+	float maxWidth,
+	float minWidth,
+	float padding,
+	float fontSize,
+	float slotSize
+) {
 	LayoutMetrics lm = {};
 
 	// 1. Measure Header
-	constexpr float kSlotSize = 32.0f;
-	constexpr float kHeaderGap = 8.0f;
-	lm.headerHeight = kSlotSize + padding * 2.0f;
+	const auto headerGeom = rme::rendering::ComputeMapTooltipSlotGeometry(slotSize, padding, !scratch_subtitle.empty());
+	lm.tileScale = headerGeom.tileScale;
+	lm.titleFontSize = headerGeom.titleFontSize;
+	lm.subtitleFontSize = headerGeom.subtitleFontSize;
+	lm.bodyFontSize = headerGeom.bodyFontSize;
+	lm.summaryFontSize = headerGeom.summaryFontSize;
+	lm.countFontSize = headerGeom.countFontSize;
+	lm.padding = padding;
+	lm.headerGap = headerGeom.headerGap;
+	lm.slotSize = headerGeom.slotSize;
+	lm.headerHeight = headerGeom.headerHeight;
 
-	nvgFontSize(vg, 12.0f);
+	nvgFontSize(vg, lm.titleFontSize);
 	nvgFontFace(vg, "sans");
 	float nameBounds[4] = { 0 };
 	nvgTextBounds(vg, 0, 0, scratch_title.data(), nullptr, nameBounds);
@@ -404,19 +421,24 @@ TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, cons
 	// Subtitle width
 	float subWidth = 0.0f;
 	if (!scratch_subtitle.empty()) {
-		nvgFontSize(vg, 10.0f);
+		nvgFontSize(vg, lm.subtitleFontSize);
 		float subBounds[4] = { 0 };
 		nvgTextBounds(vg, 0, 0, scratch_subtitle.data(), nullptr, subBounds);
 		subWidth = subBounds[2] - subBounds[0];
 	}
 
-	float headerContentWidth = padding + kSlotSize + kHeaderGap + std::max(nameWidth, subWidth) + padding;
+	float headerContentWidth = padding + lm.slotSize + lm.headerGap + std::max(nameWidth, subWidth) + padding;
 
 	// 2. Measure Fields
 	nvgFontSize(vg, fontSize);
 	nvgFontFace(vg, "sans");
 
 	static thread_local std::unordered_map<std::string_view, float> s_label_width_cache;
+	static thread_local float s_cached_label_font_size = 0.0f;
+	if (s_cached_label_font_size != fontSize) {
+		s_label_width_cache.clear();
+		s_cached_label_font_size = fontSize;
+	}
 	float maxLabelWidth = 0.0f;
 	for (size_t i = 0; i < scratch_fields_count; ++i) {
 		const auto& field = scratch_fields[i];
@@ -435,7 +457,7 @@ TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, cons
 		}
 	}
 
-	lm.valueStartX = maxLabelWidth + 12.0f;
+	lm.valueStartX = maxLabelWidth + 12.0f * lm.tileScale;
 	float maxValueWidth = maxWidth - lm.valueStartX - padding * 2.0f;
 
 	int totalFieldLines = 0;
@@ -499,7 +521,7 @@ TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, cons
 	// 3. Measure Container Grid
 	lm.containerCols = 0;
 	lm.containerRows = 0;
-	lm.gridSlotSize = 34.0f; // 32px + 2px gutter
+	lm.gridSlotSize = headerGeom.pitch; // slotSize + 2px gutter
 	lm.containerHeight = 0.0f;
 
 	lm.numContainerItems = static_cast<int>(tooltip.containerItems.size());
@@ -527,18 +549,17 @@ TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, cons
 	// 4. Calculate Card Width
 	float minTargetWidth = minWidth;
 	if (!sanitized_text.empty()) {
-		minTargetWidth = std::max(minTargetWidth, 220.0f);
+		minTargetWidth = std::max(minTargetWidth, 220.0f * lm.tileScale);
 	}
 	float gridWidth = (lm.containerCols > 0) ? (lm.containerCols * lm.gridSlotSize + padding * 2.0f) : 0.0f;
-	float effectiveMaxWidth = std::max(maxWidth, gridWidth);
-	lm.width = std::clamp(std::max({ minTargetWidth, headerContentWidth, actualFieldsMaxWidth, gridWidth }), minWidth, effectiveMaxWidth);
+	lm.width = rme::rendering::ComputeMapTooltipWidth(minWidth, maxWidth, minTargetWidth, headerContentWidth, actualFieldsMaxWidth, gridWidth);
 
 	// 5. Measure Readable Text Box against exact well inner width
 	lm.textBoxHeight = 0.0f;
 	if (!sanitized_text.empty()) {
-		nvgFontSize(vg, 11.0f);
+		nvgFontSize(vg, fontSize);
 		nvgFontFace(vg, "sans");
-		const float wellInnerWidth = (lm.width - padding * 2.0f) - 14.0f;
+		const float wellInnerWidth = (lm.width - padding * 2.0f) - 14.0f * lm.tileScale;
 		constexpr size_t kMaxTextLines = 12;
 		bool textTruncated = false;
 
@@ -638,21 +659,21 @@ TooltipDrawer::LayoutMetrics TooltipDrawer::calculateLayout(NVGcontext* vg, cons
 		if (scratch_text_lines.empty()) {
 			scratch_text_lines.push_back(sanitized_text);
 		}
-		lm.textBoxHeight = scratch_text_lines.size() * (11.0f * 1.35f) + 12.0f; // 6px padding top/bottom
+		lm.textBoxHeight = scratch_text_lines.size() * (fontSize * 1.35f) + 12.0f * lm.tileScale; // top/bottom padding
 	}
 
 	// 6. Calculate Final Box Dimensions
 	lm.height = lm.headerHeight;
 	if (scratch_fields_count > 0) {
-		lm.height += 2.0f + lm.fieldsHeight + 8.0f; // 2px divider + fields + spacer
+		lm.height += 2.0f + lm.fieldsHeight + 8.0f * lm.tileScale; // 2px divider + fields + spacer
 	}
 	if (!scratch_text_lines.empty()) {
-		lm.height += 2.0f + lm.textBoxHeight + 8.0f; // 2px divider + text box + spacer
+		lm.height += 2.0f + lm.textBoxHeight + 8.0f * lm.tileScale; // 2px divider + text box + spacer
 	}
 	if (lm.totalContainerSlots > 0) {
-		lm.height += 2.0f + lm.containerHeight + 8.0f; // 2px divider + container grid + spacer
+		lm.height += 2.0f + lm.containerHeight + 8.0f * lm.tileScale; // 2px divider + container grid + spacer
 	}
-	lm.height += 4.0f; // Bottom subtle padding
+	lm.height += 4.0f * lm.tileScale; // Bottom subtle padding
 
 	return lm;
 }
@@ -772,34 +793,33 @@ void TooltipDrawer::drawSunkenDivider(NVGcontext* vg, float dx, float dy, float 
 }
 
 void TooltipDrawer::drawHeader(NVGcontext* vg, float x, float y, float width, const TooltipData& tooltip, const LayoutMetrics& layout, float padding) {
+	const auto geom = rme::rendering::ComputeMapTooltipSlotGeometry(layout.slotSize, padding, !scratch_subtitle.empty());
 	const float slotX = x + padding;
-	const float slotY = y + padding;
-	constexpr float kSlotSize = 32.0f;
-	constexpr float kHeaderGap = 8.0f;
+	const float slotY = y + geom.headerSlotY;
 
-	// Draw 32x32 Sunken Slot
-	drawSunkenSlot(vg, slotX, slotY, kSlotSize, tooltip);
+	// Draw Sunken Slot scaled to configured tile size
+	drawSunkenSlot(vg, slotX, slotY, geom.slotSize, tooltip);
 
 	// Text block to the right of the slot
-	const float textX = slotX + kSlotSize + kHeaderGap;
+	const float textX = slotX + geom.slotSize + layout.headerGap;
 
-	nvgFontSize(vg, 12.0f);
+	nvgFontSize(vg, layout.titleFontSize);
 	nvgFontFace(vg, "sans");
 	nvgFillColor(vg, ThemeNvColor(Theme::Role::TooltipTitleText));
 
 	if (scratch_subtitle.empty()) {
 		// Vertically centered when no subtitle
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-		nvgText(vg, textX, slotY + kSlotSize * 0.5f, scratch_title.data(), nullptr);
+		nvgText(vg, textX, y + geom.titleSingleY, scratch_title.data(), nullptr);
 	} else {
-		// Two-line layout: title at top, subtitle at bottom
+		// Centered two-line layout next to slot
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-		nvgText(vg, textX, slotY + 2.0f, scratch_title.data(), nullptr);
+		nvgText(vg, textX, y + geom.titleTwoLineY, scratch_title.data(), nullptr);
 
-		nvgFontSize(vg, 10.0f);
+		nvgFontSize(vg, layout.subtitleFontSize);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 		nvgFillColor(vg, ThemeNvColor(Theme::Role::TooltipSubtitleText));
-		nvgText(vg, textX, slotY + 18.0f, scratch_subtitle.data(), nullptr);
+		nvgText(vg, textX, y + geom.subtitleTwoLineY, scratch_subtitle.data(), nullptr);
 	}
 }
 
@@ -859,7 +879,8 @@ void TooltipDrawer::drawSunkenTextBox(NVGcontext* vg, float x, float y, float wi
 	nvgStroke(vg);
 
 	// Text inside well
-	float textCursorY = wellY + 6.0f;
+	const float wellScale = std::max(0.5f, padding / 8.0f);
+	float textCursorY = wellY + 6.0f * wellScale;
 	nvgFontSize(vg, fontSize);
 	nvgFontFace(vg, "sans");
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
@@ -869,7 +890,7 @@ void TooltipDrawer::drawSunkenTextBox(NVGcontext* vg, float x, float y, float wi
 
 	for (const auto& line : scratch_text_lines) {
 		if (!line.empty()) {
-			nvgText(vg, wellX + 7.0f, textCursorY, line.data(), line.data() + line.size());
+			nvgText(vg, wellX + 7.0f * wellScale, textCursorY, line.data(), line.data() + line.size());
 		}
 		textCursorY += lineHeight;
 	}
@@ -880,6 +901,7 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 		return;
 	}
 
+	const auto geom = rme::rendering::ComputeMapTooltipSlotGeometry(layout.slotSize, padding, false);
 	const float startX = x + padding;
 	const float startY = y;
 
@@ -892,22 +914,22 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 
 		// Sunken slot background
 		nvgBeginPath(vg);
-		nvgRect(vg, itemX + 1.0f, itemY + 1.0f, 30.0f, 30.0f);
+		nvgRect(vg, itemX + 1.0f, itemY + 1.0f, geom.interiorSize, geom.interiorSize);
 		nvgFillColor(vg, ThemeNvColor(Theme::Role::TooltipSlotBg));
 		nvgFill(vg);
 
 		nvgBeginPath(vg);
-		nvgMoveTo(vg, itemX, itemY + 32.0f);
+		nvgMoveTo(vg, itemX, itemY + geom.slotSize);
 		nvgLineTo(vg, itemX, itemY);
-		nvgLineTo(vg, itemX + 32.0f, itemY);
+		nvgLineTo(vg, itemX + geom.slotSize, itemY);
 		nvgStrokeColor(vg, ThemeNvColor(Theme::Role::TooltipSlotBevelDark));
 		nvgStrokeWidth(vg, 1.0f);
 		nvgStroke(vg);
 
 		nvgBeginPath(vg);
-		nvgMoveTo(vg, itemX + 31.5f, itemY);
-		nvgLineTo(vg, itemX + 31.5f, itemY + 31.5f);
-		nvgLineTo(vg, itemX, itemY + 31.5f);
+		nvgMoveTo(vg, itemX + geom.bevelMax, itemY);
+		nvgLineTo(vg, itemX + geom.bevelMax, itemY + geom.bevelMax);
+		nvgLineTo(vg, itemX, itemY + geom.bevelMax);
 		nvgStrokeColor(vg, ThemeNvColor(Theme::Role::TooltipSlotBevelLight));
 		nvgStrokeWidth(vg, 1.0f);
 		nvgStroke(vg);
@@ -919,15 +941,15 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 			summaryBuf[0] = '+';
 			auto [ptr, ec] = std::to_chars(summaryBuf + 1, summaryBuf + sizeof(summaryBuf) - 1, layout.emptyContainerSlots);
 			*ptr = '\0';
-			nvgFontSize(vg, 11.5f);
+			nvgFontSize(vg, layout.summaryFontSize);
 			nvgFontFace(vg, "sans");
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 
 			nvgFillColor(vg, nvgRGBA(0, 0, 0, 255));
-			nvgText(vg, itemX + 17.0f, itemY + 17.0f, summaryBuf, nullptr);
+			nvgText(vg, itemX + geom.halfSlot + 1.0f, itemY + geom.halfSlot + 1.0f, summaryBuf, nullptr);
 
 			nvgFillColor(vg, ThemeNvColor(Theme::Role::TooltipCountText));
-			nvgText(vg, itemX + 16.0f, itemY + 16.0f, summaryBuf, nullptr);
+			nvgText(vg, itemX + geom.halfSlot, itemY + geom.halfSlot, summaryBuf, nullptr);
 		} else if (idx < layout.numContainerItems) {
 			const auto& item = tooltip.containerItems[idx];
 			int img = getSpriteImage(vg, item.id, item.subtype);
@@ -936,11 +958,11 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 				int imgH = 0;
 				nvgImageSize(vg, img, &imgW, &imgH);
 				if (imgW > 0 && imgH > 0) {
-					const float scale = std::min(32.0f / static_cast<float>(imgW), 32.0f / static_cast<float>(imgH));
+					const float scale = std::min(geom.slotSize / static_cast<float>(imgW), geom.slotSize / static_cast<float>(imgH));
 					const float drawW = static_cast<float>(imgW) * scale;
 					const float drawH = static_cast<float>(imgH) * scale;
-					const float drawX = itemX + (32.0f - drawW) * 0.5f;
-					const float drawY = itemY + (32.0f - drawH) * 0.5f;
+					const float drawX = itemX + (geom.slotSize - drawW) * 0.5f;
+					const float drawY = itemY + (geom.slotSize - drawH) * 0.5f;
 
 					nvgBeginPath(vg);
 					nvgRect(vg, drawX, drawY, drawW, drawH);
@@ -953,21 +975,21 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 				char countBuf[16];
 				auto [ptr, ec] = std::to_chars(countBuf, countBuf + sizeof(countBuf) - 1, item.count);
 				*ptr = '\0';
-				nvgFontSize(vg, 10.0f);
+				nvgFontSize(vg, layout.countFontSize);
 				nvgFontFace(vg, "sans");
 				nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM);
 
 				nvgFillColor(vg, nvgRGBA(0, 0, 0, 255));
-				nvgText(vg, itemX + 32.0f, itemY + 32.0f, countBuf, nullptr);
+				nvgText(vg, itemX + geom.slotSize, itemY + geom.slotSize, countBuf, nullptr);
 
 				nvgFillColor(vg, ThemeNvColor(Theme::Role::TooltipCountText));
-				nvgText(vg, itemX + 31.0f, itemY + 31.0f, countBuf, nullptr);
+				nvgText(vg, itemX + geom.countTextX, itemY + geom.countTextY, countBuf, nullptr);
 			}
 		}
 	}
 }
 
-void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view) {
+void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view, float slotSize) {
 	if (!vg || active_count == 0) {
 		return;
 	}
@@ -980,8 +1002,9 @@ void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view) {
 		return;
 	}
 
-	const float screen_max_x = static_cast<float>(view.screensize_x) + 150.0f;
-	const float screen_max_y = static_cast<float>(view.screensize_y) + 300.0f;
+	const auto margins = rme::rendering::ComputeMapTooltipCullingMargins(slotSize);
+	const float screen_max_x = static_cast<float>(view.screensize_x) + margins.horizontal;
+	const float screen_max_y = static_cast<float>(view.screensize_y) + margins.bottom;
 
 	for (size_t i = 0; i < active_count; ++i) {
 		const auto& tooltip = tooltips[i];
@@ -1004,15 +1027,16 @@ void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view) {
 		screen_x += tile_size_screen * 0.5f;
 		screen_y += tile_size_screen * 0.5f;
 
-		// Frustum culling
-		if (screen_x < -150.0f || screen_x > screen_max_x || screen_y < -50.0f || screen_y > screen_max_y) {
+		// Frustum culling scaled to tooltip dimensions
+		if (screen_x < -margins.horizontal || screen_x > screen_max_x || screen_y < -margins.top || screen_y > screen_max_y) {
 			continue;
 		}
 
-		constexpr float fontSize = 11.0f;
-		constexpr float padding = 8.0f;
-		constexpr float minWidth = 160.0f;
-		constexpr float maxWidth = 260.0f;
+		const auto frameGeom = rme::rendering::ComputeMapTooltipSlotGeometry(slotSize, 0.0f, false);
+		const float fontSize = frameGeom.bodyFontSize;
+		const float padding = frameGeom.defaultPadding;
+		const float minWidth = frameGeom.minWidth;
+		const float maxWidth = frameGeom.maxWidth;
 
 		// 1. Prepare fields
 		prepareFields(tooltip);
@@ -1025,11 +1049,11 @@ void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view) {
 		}
 
 		// 2. Calculate Layout
-		LayoutMetrics layout = calculateLayout(vg, tooltip, maxWidth, minWidth, padding, fontSize);
+		LayoutMetrics layout = calculateLayout(vg, tooltip, maxWidth, minWidth, padding, fontSize, slotSize);
 
 		// Center horizontally above tile (pixel-perfect 1:1, no blurry fractional scaling)
 		float tooltipX = std::floor(screen_x - (layout.width * 0.5f));
-		float tooltipY = std::floor(screen_y - layout.height - 12.0f);
+		float tooltipY = std::floor(screen_y - layout.height - 12.0f * layout.tileScale);
 
 		nvgSave(vg);
 		nvgTranslate(vg, tooltipX, tooltipY);
@@ -1045,23 +1069,23 @@ void TooltipDrawer::draw(NVGcontext* vg, const RenderView& view) {
 		// 5. Draw Attribute Fields Section (if any)
 		if (scratch_fields_count > 0) {
 			drawSunkenDivider(vg, 3.0f, currentY, layout.width - 6.0f);
-			currentY += 5.0f;
+			currentY += 5.0f * layout.tileScale;
 			drawFields(vg, 0.0f, currentY, layout.valueStartX, fontSize * 1.35f, padding, fontSize);
-			currentY += layout.fieldsHeight + 4.0f;
+			currentY += layout.fieldsHeight + 4.0f * layout.tileScale;
 		}
 
 		// 6. Draw Sunken Text Well Section (if readable text present)
 		if (!scratch_text_lines.empty()) {
 			drawSunkenDivider(vg, 3.0f, currentY, layout.width - 6.0f);
-			currentY += 5.0f;
-			drawSunkenTextBox(vg, 0.0f, currentY, layout.width, layout.textBoxHeight, 11.0f * 1.35f, padding, 11.0f);
-			currentY += layout.textBoxHeight + 4.0f;
+			currentY += 5.0f * layout.tileScale;
+			drawSunkenTextBox(vg, 0.0f, currentY, layout.width, layout.textBoxHeight, fontSize * 1.35f, padding, fontSize);
+			currentY += layout.textBoxHeight + 4.0f * layout.tileScale;
 		}
 
 		// 7. Draw Container Grid Section (if container contents present)
 		if (layout.totalContainerSlots > 0) {
 			drawSunkenDivider(vg, 3.0f, currentY, layout.width - 6.0f);
-			currentY += 5.0f;
+			currentY += 5.0f * layout.tileScale;
 			drawContainerGrid(vg, 0.0f, currentY, tooltip, layout, padding);
 		}
 

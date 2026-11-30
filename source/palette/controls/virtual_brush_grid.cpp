@@ -11,148 +11,12 @@
 
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/find_item_window_model.h"
-#include "ui/controls/hover_tip_popup.h"
-#include "item_definitions/core/item_definition_store.h"
-#include "brushes/carpet/carpet_brush.h"
-#include "brushes/creature/creature_brush.h"
-#include "brushes/doodad/doodad_brush.h"
-#include "brushes/door/door_brush.h"
-#include "brushes/ground/ground_brush.h"
-#include "brushes/house/house_brush.h"
-#include "brushes/house/house_exit_brush.h"
-#include "brushes/raw/raw_brush.h"
-#include "brushes/spawn/spawn_brush.h"
-#include "brushes/table/table_brush.h"
-#include "brushes/wall/wall_brush.h"
-#include "brushes/waypoint/waypoint_brush.h"
+#include "palette/controls/brush_tooltip_card.h"
 
 #include <algorithm>
 #include <unordered_set>
 
 namespace {
-	constexpr int kTooltipWatchMs = 250;
-
-	std::string_view BrushKindLabel(const Brush& brush) {
-		if (brush.is<RAWBrush>()) {
-			return "RAW";
-		}
-		if (brush.is<GroundBrush>()) {
-			return "Ground";
-		}
-		if (brush.is<WallDecorationBrush>()) {
-			return "Wall decoration";
-		}
-		if (brush.is<WallBrush>()) {
-			return "Wall";
-		}
-		if (brush.is<DoorBrush>()) {
-			return "Door";
-		}
-		if (brush.is<DoodadBrush>()) {
-			return "Doodad";
-		}
-		if (brush.is<CarpetBrush>()) {
-			return "Carpet";
-		}
-		if (brush.is<TableBrush>()) {
-			return "Table";
-		}
-		if (brush.is<CreatureBrush>()) {
-			return "Creature";
-		}
-		if (brush.is<SpawnBrush>()) {
-			return "Spawn";
-		}
-		if (brush.is<HouseBrush>()) {
-			return "House";
-		}
-		if (brush.is<HouseExitBrush>()) {
-			return "House exit";
-		}
-		if (brush.is<WaypointBrush>()) {
-			return "Waypoint";
-		}
-		return {};
-	}
-
-	PaletteTooltip::ItemFlagFacts FlagFactsOf(const ItemDefinitionView& definition) {
-		return PaletteTooltip::ItemFlagFacts {
-			.unpassable = definition.hasFlag(ItemFlag::Unpassable),
-			.moveable = definition.hasFlag(ItemFlag::Moveable),
-			.pickupable = definition.hasFlag(ItemFlag::Pickupable),
-			.stackable = definition.hasFlag(ItemFlag::Stackable),
-			.block_missiles = definition.hasFlag(ItemFlag::BlockMissiles),
-			.block_pathfinder = definition.hasFlag(ItemFlag::BlockPathfinder),
-			.has_elevation = definition.hasFlag(ItemFlag::HasElevation),
-			.floor_change = definition.isFloorChange(),
-			.full_tile = definition.hasFlag(ItemFlag::FullTile),
-			.readable = definition.hasFlag(ItemFlag::CanReadText),
-			.writeable = definition.hasFlag(ItemFlag::CanWriteText),
-			.force_use = definition.hasFlag(ItemFlag::ForceUse) || definition.hasFlag(ItemFlag::MultiUse),
-			.dist_read = definition.hasFlag(ItemFlag::AllowDistRead),
-			.rotatable = definition.hasFlag(ItemFlag::Rotatable),
-			.hangable = definition.hasFlag(ItemFlag::IsHangable),
-			.hook_south = definition.hasFlag(ItemFlag::HookSouth),
-			.hook_east = definition.hasFlag(ItemFlag::HookEast),
-			.decays = definition.hasFlag(ItemFlag::Decays),
-		};
-	}
-
-	// Collects the brush's items (a RAW brush has one, others report their related items) and
-	// builds the tooltip text. Runs once per shown tooltip, never per frame.
-	// The brush's own items, in brush order so the main one comes first. Grounds and walls report
-	// their border and door items through getRelatedItems too; those would mix other items' ids
-	// and flags into the tip, so only the ground tiles and wall pieces are taken for them.
-	std::vector<uint32_t> TooltipItemIds(Brush& brush) {
-		std::vector<uint32_t> item_ids;
-		const auto add = [&item_ids](uint32_t item_id) {
-			if (item_id != 0 && std::ranges::find(item_ids, item_id) == item_ids.end()) {
-				item_ids.push_back(item_id);
-			}
-		};
-		if (brush.is<RAWBrush>()) {
-			add(brush.as<RAWBrush>()->getItemID());
-		} else if (brush.is<GroundBrush>()) {
-			for (const auto& block : brush.as<GroundBrush>()->getBorderItems()) {
-				add(block.id);
-			}
-		} else if (brush.is<WallBrush>()) {
-			const WallBrushItems& wall_items = brush.as<WallBrush>()->items;
-			for (int alignment = 0; alignment < WallBrushItems::WALL_ALIGNMENT_COUNT; ++alignment) {
-				for (const auto& item : wall_items.getWallNode(alignment).items) {
-					add(item.id);
-				}
-			}
-		} else {
-			std::vector<uint16_t> related;
-			brush.getRelatedItems(related);
-			for (const uint16_t item_id : related) {
-				add(item_id);
-			}
-		}
-		return item_ids;
-	}
-
-	std::string BuildBrushTooltip(Brush& brush) {
-		const std::vector<uint32_t> item_ids = TooltipItemIds(brush);
-
-		std::vector<PaletteTooltip::ItemFlagFacts> items;
-		items.reserve(item_ids.size());
-		for (const uint32_t item_id : item_ids) {
-			if (const ItemDefinitionView definition = g_item_definitions.get(item_id)) {
-				items.push_back(FlagFactsOf(definition));
-			}
-		}
-
-		const std::string name = brush.getName();
-		return PaletteTooltip::Build(PaletteTooltip::Facts {
-			.name = name,
-			.kind = BrushKindLabel(brush),
-			.item_ids = item_ids,
-			.items = items,
-		});
-	}
-
 	static constexpr int TIMER_INTERVAL = 16;
 	static constexpr float INTER_THRESHOLD = 0.01f;
 	static constexpr float INTER_FACTOR = 0.2f;
@@ -176,6 +40,17 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 
 	item_size = rme::ui::grid::CellWidth(icon_size_px);
 
+	m_tooltipController = std::make_unique<rme::ui::tooltip::NanoVGTooltipController>(
+		this,
+		[this](const wxPoint& client_pos) { return HitTest(client_pos.x, client_pos.y); },
+		[this](int index) -> std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> {
+			if (index < 0 || static_cast<size_t>(index) >= m_display_brushes.size() || !m_display_brushes[index]) {
+				return nullptr;
+			}
+			return PaletteTooltip::MakeBrushTooltipRenderer(*m_display_brushes[index]);
+		}
+	);
+
 	Bind(wxEVT_LEFT_DOWN, &VirtualBrushGrid::OnMouseDown, this);
 	Bind(wxEVT_MOTION, &VirtualBrushGrid::OnMotion, this);
 	Bind(wxEVT_LEAVE_WINDOW, &VirtualBrushGrid::OnLeave, this);
@@ -188,9 +63,7 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 	UpdateLayout();
 }
 
-VirtualBrushGrid::~VirtualBrushGrid() {
-	m_tooltipTimer.Stop();
-}
+VirtualBrushGrid::~VirtualBrushGrid() = default;
 
 void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 	if (display_mode != mode) {
@@ -203,8 +76,9 @@ void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 
 void VirtualBrushGrid::RefreshBrushList() {
 	// Indices change with the list (filter, sort, tileset change): drop a pending or shown tip.
-	m_tooltipDelay.Reset();
-	HideTooltip();
+	if (m_tooltipController) {
+		m_tooltipController->OnListRebuilt();
+	}
 	m_labelCache.Clear();
 	Brush* selectedBrush = GetSelectedBrush();
 	m_display_brushes.clear();
@@ -520,9 +394,9 @@ int VirtualBrushGrid::HitTest(int x, int y) const {
 }
 
 void VirtualBrushGrid::OnMouseDown(wxMouseEvent& event) {
-	// A click answers the question the tooltip would; it stays hidden until the next cell.
-	HideTooltip();
-	m_tooltipDelay.MarkShown();
+	if (m_tooltipController) {
+		m_tooltipController->OnClick();
+	}
 	int index = HitTest(event.GetX(), event.GetY());
 	if (index != -1) {
 		if (m_hasOverrideBrushes && index >= 0 && static_cast<size_t>(index) < m_display_brushes.size()) {
@@ -594,12 +468,8 @@ void VirtualBrushGrid::OnMotion(wxMouseEvent& event) {
 		m_animTimer.Start(TIMER_INTERVAL);
 	}
 
-	// Delayed tooltip: a new cell restarts the wait and hides a shown tooltip.
-	if (m_tooltipDelay.Hover(index, PaletteTooltip::HoverDelay::Clock::now())) {
-		HideTooltip();
-		if (index >= 0) {
-			m_tooltipTimer.StartOnce(static_cast<int>(PaletteTooltip::kDelay.count()));
-		}
+	if (m_tooltipController) {
+		m_tooltipController->OnHoverIndex(index);
 	}
 
 	event.Skip();
@@ -614,70 +484,17 @@ void VirtualBrushGrid::OnLeave(wxMouseEvent& event) {
 		}
 		Refresh();
 	}
-	m_tooltipDelay.Reset();
-	HideTooltip();
+	if (m_tooltipController) {
+		m_tooltipController->OnLeave();
+	}
 	event.Skip();
 }
 
 void VirtualBrushGrid::OnWheel(wxMouseEvent& event) {
-	// Scrolling moves another cell under the pointer: hide the tip; the next motion starts the
-	// wait for whatever cell is under it then.
-	HideTooltip();
-	m_tooltipDelay.Reset();
+	if (m_tooltipController) {
+		m_tooltipController->OnWheel();
+	}
 	event.Skip();
-}
-
-bool VirtualBrushGrid::IsPointerOverGrid(const wxPoint& pointer) const {
-	// Another window over the palette (a menu, a dialog, an alt-tabbed app) or a palette page that
-	// was switched away hides the grid without a leave event; the window under the pointer and
-	// the active app tell.
-	return IsShownOnScreen() && wxTheApp && wxTheApp->IsActive() && wxFindWindowAtPoint(pointer) == this;
-}
-
-void VirtualBrushGrid::OnTooltipTimer() {
-	if (m_tooltipPopup && m_tooltipPopup->IsShown()) {
-		if (!IsPointerOverGrid(wxGetMousePosition())) {
-			m_tooltipDelay.Reset();
-			HideTooltip();
-		}
-		return;
-	}
-	ShowDueTooltip();
-}
-
-void VirtualBrushGrid::ShowDueTooltip() {
-	const auto now = PaletteTooltip::HoverDelay::Clock::now();
-	const std::optional<int> due = m_tooltipDelay.Due(now);
-	if (!due) {
-		// The timer may fire a little early: wait for the rest instead of dropping the tip.
-		if (const auto remaining = m_tooltipDelay.Remaining(now); remaining > std::chrono::milliseconds::zero()) {
-			m_tooltipTimer.StartOnce(static_cast<int>(remaining.count()) + 1);
-		}
-		return;
-	}
-	const int index = *due;
-	if (index < 0 || static_cast<size_t>(index) >= m_display_brushes.size() || !m_display_brushes[index] || !IsShownOnScreen()) {
-		return;
-	}
-	const wxPoint pointer = wxGetMousePosition();
-	const wxPoint client = ScreenToClient(pointer);
-	if (!IsPointerOverGrid(pointer) || HitTest(client.x, client.y) != index) {
-		return;
-	}
-	if (!m_tooltipPopup) {
-		m_tooltipPopup = new HoverTipPopup(this);
-	}
-	m_tooltipPopup->ShowAt(BuildBrushTooltip(*m_display_brushes[index]), pointer);
-	m_tooltipDelay.MarkShown();
-	// While the tip is up, keep checking it still belongs on screen.
-	m_tooltipTimer.Start(kTooltipWatchMs);
-}
-
-void VirtualBrushGrid::HideTooltip() {
-	m_tooltipTimer.Stop();
-	if (m_tooltipPopup) {
-		m_tooltipPopup->HideTip();
-	}
 }
 
 void VirtualBrushGrid::OnTimer(wxTimerEvent& event) {
@@ -703,9 +520,8 @@ void VirtualBrushGrid::OnSize(wxSizeEvent& event) {
 }
 
 void VirtualBrushGrid::OnShow(wxShowEvent& event) {
-	if (!event.IsShown()) {
-		m_tooltipDelay.Reset();
-		HideTooltip();
+	if (m_tooltipController) {
+		m_tooltipController->OnShow(event.IsShown());
 	}
 	if (event.IsShown() && m_pendingScrollToSelected) {
 		// Sizers lay the page out after it is shown; scroll once that is done.

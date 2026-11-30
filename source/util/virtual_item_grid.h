@@ -5,6 +5,8 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_view_options.h"
 #include "util/grid_cell_renderer.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
+#include <memory>
 #include <vector>
 
 /**
@@ -21,8 +23,6 @@ public:
 	virtual size_t GetItemCount() const = 0;
 	virtual uint16_t GetItem(size_t index) const = 0;
 	virtual wxString GetItemName(size_t index) const; // Optional override
-	/** Tooltip for an entry; defaults to the label. */
-	virtual wxString GetItemTooltip(size_t index) const;
 
 	// View options, shared with the palette tileset grid toolbar
 	void SetShowLabels(bool show);
@@ -77,8 +77,12 @@ protected:
 	virtual void OnMouseDown(wxMouseEvent& event);
 	virtual void OnMotion(wxMouseEvent& event);
 	virtual void OnLeave(wxMouseEvent& event);
+	void OnWheel(wxMouseEvent& event);
+	void OnShow(wxShowEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnTimer(wxTimerEvent& event);
+
+	void HideItemTooltipOnClick();
 
 	// Virtual hooks for interactions
 	virtual void OnItemSelected(int index) { }
@@ -119,6 +123,7 @@ protected:
 	rme::ui::grid::LabelCache m_labelCache;
 
 	wxTimer m_animTimer;
+	std::unique_ptr<rme::ui::tooltip::NanoVGTooltipController> m_tooltipController;
 };
 
 #endif

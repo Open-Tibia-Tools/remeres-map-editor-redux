@@ -4,8 +4,10 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_view_options.h"
 #include "util/grid_cell_renderer.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,8 @@ protected:
 	void OnMouseDown(wxMouseEvent& event);
 	void OnMotion(wxMouseEvent& event);
 	void OnLeave(wxMouseEvent& event);
+	void OnWheel(wxMouseEvent& event);
+	void OnShow(wxShowEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnTimer(wxTimerEvent& event);
 
@@ -80,6 +84,7 @@ private:
 	wxTimer m_animTimer;
 	rme::ui::grid::LabelCache m_labelCache;
 	std::function<void(Brush*)> m_discardCallback;
+	std::unique_ptr<rme::ui::tooltip::NanoVGTooltipController> m_tooltipController;
 };
 
 } // namespace rme::ui

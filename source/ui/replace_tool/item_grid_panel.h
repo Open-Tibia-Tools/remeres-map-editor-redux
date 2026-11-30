@@ -24,7 +24,6 @@ public:
 	size_t GetItemCount() const override;
 	uint16_t GetItem(size_t index) const override;
 	wxString GetItemName(size_t index) const override;
-	wxString GetItemTooltip(size_t index) const override;
 	void OnItemSelected(int index) override;
 	std::string GetSortName(uint16_t id) const override;
 	bool IsItemSelected(int index) const override;

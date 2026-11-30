@@ -81,15 +81,6 @@ wxString BrushItemsGrid::GetItemName(size_t index) const {
 	return wxstr(std::format("Item {}", id));
 }
 
-wxString BrushItemsGrid::GetItemTooltip(size_t index) const {
-	uint16_t id = GetItem(index);
-	if (const auto def = g_item_definitions.get(id)) {
-		const std::string_view name = def.name();
-		return wxstr(std::format("{} (ID: {})", name.empty() ? "Item" : name, id));
-	}
-	return wxstr(std::format("Item {}", id));
-}
-
 bool BrushItemsGrid::IsItemSelected(int index) const {
 	if (index >= 0 && index < static_cast<int>(m_displayItems.size())) {
 		return m_displayItems[index] == m_selectedItemId;

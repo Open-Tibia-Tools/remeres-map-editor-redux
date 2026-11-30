@@ -5,9 +5,9 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_cell_renderer.h"
 #include "palette/panels/brush_panel.h"
-#include "palette/controls/palette_tooltip_model.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 
-class HoverTipPopup;
+#include <memory>
 
 /**
  * @class VirtualBrushGrid
@@ -112,28 +112,8 @@ protected:
 	float hover_anim = 0.0f;
 	void OnTimer(wxTimerEvent& event);
 
-	// Delayed tooltip (see PaletteTooltip): resting 1 s on a cell shows its name, type, item ids
-	// and flags. Its own timer calls back directly, so the animation timer's handler never sees
-	// its ticks: one-shot while waiting, then a periodic check while the tip is shown.
-	class TooltipTimer : public wxTimer {
-	public:
-		explicit TooltipTimer(VirtualBrushGrid& grid) :
-			grid_(grid) { }
-		void Notify() override {
-			grid_.OnTooltipTimer();
-		}
-
-	private:
-		VirtualBrushGrid& grid_;
-	};
-	PaletteTooltip::HoverDelay m_tooltipDelay;
-	TooltipTimer m_tooltipTimer { *this };
-	// Child window: destroyed together with the grid.
-	HoverTipPopup* m_tooltipPopup = nullptr;
-	void OnTooltipTimer();
-	void ShowDueTooltip();
-	void HideTooltip();
-	bool IsPointerOverGrid(const wxPoint& pointer) const;
+	// Delayed NanoVG tooltip card controller (owned child popup + timer).
+	std::unique_ptr<rme::ui::tooltip::NanoVGTooltipController> m_tooltipController;
 };
 
 #endif

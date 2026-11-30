@@ -301,7 +301,8 @@ rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)
 
 # --- Unit test for lasso gesture state machine ---
 rme_add_catch2_test(test_lasso_gesture tests/test_lasso_gesture.cpp)
-rme_add_catch2_test(test_palette_tooltip_model tests/test_palette_tooltip_model.cpp source/palette/controls/palette_tooltip_model.cpp)
+rme_add_catch2_test(test_palette_tooltip_model tests/test_palette_tooltip_model.cpp source/palette/controls/brush_tooltip_model.cpp)
+rme_add_catch2_test(test_tooltip_layout tests/test_tooltip_layout.cpp source/rendering/ui/tooltip_layout.cpp)
 
 # --- Unit test for box/lasso selection floor scope ---
 rme_add_catch2_test(test_selection_floor_scope tests/test_selection_floor_scope.cpp)

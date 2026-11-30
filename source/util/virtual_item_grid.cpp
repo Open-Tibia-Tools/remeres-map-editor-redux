@@ -2,6 +2,7 @@
 #include "util/virtual_item_grid.h"
 #include "util/common.h"
 #include "item_definitions/core/item_definition_store.h"
+#include "palette/controls/brush_tooltip_card.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include <algorithm>
 #include <cmath>
@@ -34,10 +35,33 @@ VirtualItemGrid::VirtualItemGrid(wxWindow* parent, wxWindowID id) :
 	m_indicatorDogEar = g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR);
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	m_gridSpacing = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
+	m_tooltipController = std::make_unique<rme::ui::tooltip::NanoVGTooltipController>(
+		this,
+		[this](const wxPoint& client_pos) { return HitTest(client_pos.x, client_pos.y); },
+		[this](int index) -> std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> {
+			if (index < 0 || static_cast<size_t>(index) >= GetItemCount()) {
+				return nullptr;
+			}
+			const uint16_t id = GetItem(static_cast<size_t>(index));
+			if (id == 0) {
+				return nullptr;
+			}
+			PaletteTooltip::ItemFactsInput input = PaletteTooltip::CollectItemTooltipInput(id);
+			if (input.name.empty()) {
+				input.name = nstr(GetItemName(static_cast<size_t>(index)));
+			}
+			return std::make_unique<PaletteTooltip::BrushTooltipCardRenderer>(
+				PaletteTooltip::BuildItemCardData(input)
+			);
+		}
+	);
+
 	Bind(wxEVT_SIZE, &VirtualItemGrid::OnSize, this);
 	Bind(wxEVT_LEFT_DOWN, &VirtualItemGrid::OnMouseDown, this);
 	Bind(wxEVT_MOTION, &VirtualItemGrid::OnMotion, this);
 	Bind(wxEVT_LEAVE_WINDOW, &VirtualItemGrid::OnLeave, this);
+	Bind(wxEVT_MOUSEWHEEL, &VirtualItemGrid::OnWheel, this);
+	Bind(wxEVT_SHOW, &VirtualItemGrid::OnShow, this);
 	Bind(wxEVT_TIMER, &VirtualItemGrid::OnTimer, this, m_animTimer.GetId());
 }
 
@@ -122,6 +146,9 @@ std::string VirtualItemGrid::GetSortName(uint16_t id) const {
 }
 
 void VirtualItemGrid::RefreshGrid() {
+	if (m_tooltipController) {
+		m_tooltipController->OnListRebuilt();
+	}
 	UpdateLayout();
 	Refresh();
 }
@@ -221,7 +248,14 @@ void VirtualItemGrid::OnSize(wxSizeEvent& event) {
 	event.Skip();
 }
 
+void VirtualItemGrid::HideItemTooltipOnClick() {
+	if (m_tooltipController) {
+		m_tooltipController->OnClick();
+	}
+}
+
 void VirtualItemGrid::OnMouseDown(wxMouseEvent& event) {
+	HideItemTooltipOnClick();
 	int index = HitTest(event.GetX(), event.GetY());
 	if (index != -1) {
 		SetSelection(index);
@@ -237,12 +271,14 @@ void VirtualItemGrid::OnMotion(wxMouseEvent& event) {
 		if (m_hoverIndex != -1) {
 			m_hoverAnim = 0.0f; // restart the grow for the new cell
 			SetCursor(wxCursor(wxCURSOR_HAND));
-			SetToolTip(GetItemTooltip(m_hoverIndex));
 		} else {
 			SetCursor(wxNullCursor);
-			UnsetToolTip();
 		}
 		Refresh();
+	}
+
+	if (m_tooltipController) {
+		m_tooltipController->OnHoverIndex(index);
 	}
 
 	if (m_hoverIndex != -1 && !m_animTimer.IsRunning()) {
@@ -254,8 +290,24 @@ void VirtualItemGrid::OnMotion(wxMouseEvent& event) {
 void VirtualItemGrid::OnLeave(wxMouseEvent& event) {
 	if (m_hoverIndex != -1) {
 		m_hoverIndex = -1;
-		UnsetToolTip();
 		Refresh();
+	}
+	if (m_tooltipController) {
+		m_tooltipController->OnLeave();
+	}
+	event.Skip();
+}
+
+void VirtualItemGrid::OnWheel(wxMouseEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnWheel();
+	}
+	event.Skip();
+}
+
+void VirtualItemGrid::OnShow(wxShowEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnShow(event.IsShown());
 	}
 	event.Skip();
 }
@@ -289,10 +341,6 @@ wxString VirtualItemGrid::GetItemName(size_t index) const {
 		return definition ? wxstr(definition.name()) : wxString();
 	}
 	return "";
-}
-
-wxString VirtualItemGrid::GetItemTooltip(size_t index) const {
-	return GetItemName(index);
 }
 
 void VirtualItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {

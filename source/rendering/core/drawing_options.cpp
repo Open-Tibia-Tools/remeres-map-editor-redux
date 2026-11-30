@@ -1,4 +1,5 @@
 #include "app/definitions.h"
+#include "app/preferences/preferences_model.h"
 #include "brushes/managers/brush_manager.h"
 #include "rendering/core/drawing_options.h"
 #include "rendering/core/graphics.h"
@@ -44,6 +45,7 @@ void DrawingOptions::SetDefault() {
 	highlight_locked_doors = true;
 	show_blocking = false;
 	show_tooltips = false;
+	map_tooltip_tile_size = 32;
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
@@ -119,6 +121,7 @@ void DrawingOptions::SetIngame() {
 	highlight_locked_doors = false;
 	show_blocking = false;
 	show_tooltips = false;
+	map_tooltip_tile_size = 32;
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
@@ -198,6 +201,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_highlight_locked_doors = settings.getBoolean(Config::HIGHLIGHT_LOCKED_DOORS);
 	const bool new_show_blocking = settings.getBoolean(Config::SHOW_BLOCKING);
 	const bool new_show_tooltips = settings.getBoolean(Config::SHOW_TOOLTIPS);
+	const int new_map_tooltip_tile_size = rme::app::preferences::NormalizeTooltipTileSize(settings.getInteger(Config::MAP_TOOLTIP_TILE_SIZE));
 	const bool new_show_as_minimap = settings.getBoolean(Config::SHOW_AS_MINIMAP);
 	const bool new_show_only_colors = settings.getBoolean(Config::SHOW_ONLY_TILEFLAGS);
 	const bool new_show_only_modified = settings.getBoolean(Config::SHOW_ONLY_MODIFIED_TILES);
@@ -294,6 +298,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	highlight_locked_doors = new_highlight_locked_doors;
 	show_blocking = new_show_blocking;
 	show_tooltips = new_show_tooltips;
+	map_tooltip_tile_size = new_map_tooltip_tile_size;
 	show_as_minimap = new_show_as_minimap;
 	show_only_colors = new_show_only_colors;
 	show_only_modified = new_show_only_modified;

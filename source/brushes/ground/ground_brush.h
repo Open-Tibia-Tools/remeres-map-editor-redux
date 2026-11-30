@@ -110,6 +110,9 @@ public:
 	bool hasOptionalBorder() const {
 		return optional_border != nullptr;
 	}
+	[[nodiscard]] const AutoBorder* getOptionalBorder() const noexcept {
+		return optional_border;
+	}
 	const std::vector<ItemChanceBlock>& getBorderItems() const {
 		return border_items;
 	}
