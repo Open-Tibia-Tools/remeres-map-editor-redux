@@ -48,12 +48,17 @@ public:
 	void SetTileSize(int sizePx);
 	void SetBrushIndicators(bool dogEar);
 	void SetGridSpacing(int spacing);
+	// Shows the shared icon size / list mode if another page or Preferences changed it.
+	void ReloadIconSettings();
 
 	void ResetFilter();
 	void ApplyFilter();
 
 protected:
 	void EnsureBrushesLoaded();
+	// Stores a changed icon size / list mode for every palette page, then shows it here.
+	void ChangeIconSettings(const PaletteIconSettings& settings);
+	void ShowIconSettings(const PaletteIconSettings& settings);
 
 	DynamicTilesetDefinition tileset_def;
 	wxBoxSizer* main_sizer = nullptr;
@@ -66,10 +71,7 @@ protected:
 	TilesetSortDirection sort_dir = TilesetSortDirection::Ascending;
 	bool has_sort = true;
 	bool show_labels = false;
-	int tile_size = 32;
-	// Writes the icon size / list mode to the keys the other palette pages use.
-	void SaveIconSettings();
-	bool is_list_mode = false;
+	PaletteIconSettings icon_settings;
 	bool indicator_dogear = false;
 	int grid_spacing = 4;
 	bool loaded = false;

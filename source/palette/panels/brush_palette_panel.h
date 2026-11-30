@@ -67,6 +67,9 @@ protected:
 	void CommitFilter();
 
 	static void EnsureDefaultsLoaded();
+	// Stores a changed icon size / list mode for every palette page, then shows it here.
+	void ChangeIconSettings(const PaletteIconSettings& settings);
+	void ShowIconSettings(const PaletteIconSettings& settings);
 	void LoadPaletteFilters();
 	void SavePaletteFilters();
 
@@ -96,9 +99,7 @@ protected:
 	static TilesetSortDirection s_defaultSortDir;
 	static bool s_defaultHasSort;
 	static bool s_defaultShowLabels;
-	static int s_defaultTileSize;
 	static bool s_defaultFilterAll;
-	static bool s_defaultIsListMode;
 	static bool s_defaultsLoaded;
 
 	// No size_panel, it was unused

@@ -217,6 +217,8 @@ void PaletteWindow::ReloadSettings(Map* map) {
 	for (auto* panel : palette_pages) {
 		if (auto* brushPanel = dynamic_cast<BrushPalettePanel*>(panel)) {
 			brushPanel->SetListType(dynamicBrushListType());
+		} else if (auto* allItems = dynamic_cast<AllItemsPalette*>(panel)) {
+			allItems->ReloadIconSettings();
 		}
 	}
 	for (const auto& hardcodedPage : hardcoded_pages) {

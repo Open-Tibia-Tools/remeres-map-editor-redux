@@ -11,6 +11,7 @@
 #include "palette/palette_window.h"
 #include "game/materials.h"
 #include "brushes/managers/brush_manager.h"
+#include "ui/managers/layout_manager.h"
 
 PaletteManager g_palettes;
 
@@ -176,7 +177,7 @@ void PaletteManager::DestroyPalettes() {
 	spdlog::default_logger()->flush();
 }
 
-PaletteWindow* PaletteManager::CreatePalette(const wxString& saved_pane_info) {
+PaletteWindow* PaletteManager::CreatePalette(const std::optional<wxString>& saved_pane_info) {
 	if (!g_version.IsVersionLoaded()) {
 		return nullptr;
 	}
@@ -204,12 +205,11 @@ PaletteWindow* PaletteManager::CreatePalette(const wxString& saved_pane_info) {
 		.BottomDockable(true)
 		.BestSize(220, 650)
 		.MinSize(min_size);
-	if (!saved_pane_info.empty()) {
-		// The saved name, dock, position and size, before the first layout (see LayoutManager).
-		g_gui.aui_manager->LoadPaneInfo(saved_pane_info, info);
-		if (g_gui.aui_manager->GetPane(info.name).IsOk()) {
-			info.Name(name); // the saved name is taken; keep the free one
-		}
+	if (saved_pane_info) {
+		// The saved name, dock, position and size, before the first layout (see LayoutManager);
+		// a saved name another pane already has keeps the free one picked above.
+		LayoutManager::ApplySavedPaneInfo(info, palette, *saved_pane_info);
+		LayoutManager::EnsurePaneOnScreen(info); // before the first layout builds a floating frame
 	}
 	g_gui.aui_manager->AddPane(palette, info);
 	g_gui.aui_manager->Update();

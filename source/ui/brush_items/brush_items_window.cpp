@@ -9,6 +9,7 @@
 #include "game/materials.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "palette/controls/tileset_grid_toolbar.h"
+#include "palette/palette_icon_settings.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
@@ -29,8 +30,7 @@
 
 BrushItemsGrid::BrushItemsGrid(wxWindow* parent) :
 	VirtualItemGrid(parent, wxID_ANY) {
-	const int saved_icon_size = g_settings.getInteger(Config::BRUSH_ITEMS_ICON_SIZE);
-	SetIconSize((saved_icon_size == 32 || saved_icon_size == 64 || saved_icon_size == 128) ? saved_icon_size : 32);
+	SetIconSize(ResolveSupportedTileSize(g_settings.getInteger(Config::BRUSH_ITEMS_ICON_SIZE)));
 	SetShowLabels(g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS));
 	SetBrushIndicators(g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR));
 }

@@ -10,6 +10,7 @@
 #include "palette/palette_window.h"
 #include "palette/house/house_palette.h"
 #include "palette/managers/palette_manager.h"
+#include "ui/managers/palette_layout_plan.h"
 
 #include "rendering/ui/minimap_window.h"
 #include "ui/main_menubar.h"
@@ -42,7 +43,38 @@ namespace {
 		return manager.SavePaneInfo(info);
 	}
 
+	// Every palette is hidden: it is saved shown, at the size it had when it was hidden, so the
+	// next start has a palette at the last width. The pane itself stays hidden in this session.
+	wxString SaveHiddenPaneInfoShown(wxAuiManager& manager, wxWindow* window) {
+		wxAuiPaneInfo info = manager.GetPane(window);
+		const wxSize size = window->GetSize();
+		if (info.IsOk() && info.IsDocked() && !info.IsMaximized() && size.x > 0 && size.y > 0) {
+			info.BestSize(size);
+		}
+		info.Show(true);
+		return manager.SavePaneInfo(info);
+	}
+
+	[[nodiscard]] bool PaneNameTakenByOther(wxAuiManager& manager, const wxString& name, const wxWindow* window) {
+		const wxAuiPaneInfoArray& panes = manager.GetAllPanes();
+		for (size_t index = 0; index < panes.GetCount(); ++index) {
+			if (panes.Item(index).name == name && panes.Item(index).window != window) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 } // namespace
+
+void LayoutManager::ApplySavedPaneInfo(wxAuiPaneInfo& info, const wxWindow* window, const wxString& saved_info) {
+	const wxString current_name = info.name;
+	wxAuiPaneInfo saved;
+	g_gui.aui_manager->LoadPaneInfo(saved_info, saved);
+	const bool saved_name_taken = PaneNameTakenByOther(*g_gui.aui_manager, saved.name, window);
+	g_gui.aui_manager->LoadPaneInfo(saved_info, info);
+	info.Name(wxstr(ResolveRestoredPaneName(nstr(saved.name), nstr(current_name), saved_name_taken)));
+}
 
 void LayoutManager::EnsurePaneOnScreen(wxAuiPaneInfo& info) {
 	if (info.IsFloatable()) {
@@ -122,66 +154,53 @@ void LayoutManager::LoadPerspective() {
 			));
 		}
 	} else {
-		std::string tmp;
-		std::string layout = g_settings.getString(Config::PALETTE_LAYOUT);
-
-		std::vector<std::string> palette_list;
-		for (char c : layout) {
-			if (c == '|') {
-				palette_list.push_back(tmp);
-				tmp.clear();
-			} else {
-				tmp.push_back(c);
-			}
-		}
-
-		if (!tmp.empty()) {
-			palette_list.push_back(tmp);
-		}
+		const std::vector<std::string> palette_list = SplitPaletteLayout(g_settings.getString(Config::PALETTE_LAYOUT));
 
 		if (palette_list.empty() && g_palettes.palettes.empty()) {
 			g_gui.CreatePalette();
 		}
 
-		// Restoring the perspective runs twice on a normal start (application
-		// init and, later, when the client version is loaded), so the palettes
-		// already registered for these saved panes are reused instead of
-		// creating a second palette with the same pane name.
-		for (size_t index = 0; index < palette_list.size(); ++index) {
-			const std::string& name = palette_list[index];
+		// Restoring the perspective runs twice on a normal start (application init and, later,
+		// when the client version is loaded), so the palettes already registered are reused,
+		// matched to the saved panes by pane name (see PlanPaletteRestore).
+		std::vector<std::string> saved_names;
+		saved_names.reserve(palette_list.size());
+		for (const std::string& entry : palette_list) {
+			wxAuiPaneInfo saved;
+			g_gui.aui_manager->LoadPaneInfo(wxstr(entry), saved);
+			saved_names.push_back(nstr(saved.name));
+		}
+		// Only palettes with a registered pane can take saved info; the others would drop it.
+		std::vector<PaletteWindow*> existing;
+		std::vector<std::string> existing_names;
+		for (PaletteWindow* palette : g_palettes.palettes) {
+			if (!palette) {
+				continue;
+			}
+			if (const wxAuiPaneInfo& info = g_gui.aui_manager->GetPane(palette); info.IsOk()) {
+				existing.push_back(palette);
+				existing_names.push_back(nstr(info.name));
+			}
+		}
 
+		for (const PaletteRestoreStep& step : PlanPaletteRestore(saved_names, existing_names)) {
+			const wxString saved_info = wxstr(palette_list[step.saved_index]);
 			PaletteWindow* palette = nullptr;
-			if (index < g_palettes.palettes.size()) {
-				palette = *std::next(g_palettes.palettes.begin(), static_cast<std::ptrdiff_t>(index));
+			if (step.existing_palette) {
+				palette = existing[*step.existing_palette];
+				ApplySavedPaneInfo(g_gui.aui_manager->GetPane(palette), palette, saved_info);
 			} else {
 				// The saved size goes in before the pane is first laid out: wxAUI sizes a new
 				// dock from its panes' best sizes once and keeps that width afterwards.
-				palette = g_gui.CreatePalette(wxstr(name));
+				palette = g_gui.CreatePalette(saved_info);
 			}
 			if (!palette) {
 				continue;
 			}
 
 			wxAuiPaneInfo& info = g_gui.aui_manager->GetPane(palette);
-			if (!info.IsOk()) {
-				continue;
-			}
-			g_gui.aui_manager->LoadPaneInfo(wxstr(name), info);
-
-			if (info.IsFloatable()) {
-				bool offscreen = true;
-				for (uint32_t index = 0; index < wxDisplay::GetCount(); ++index) {
-					wxDisplay display(index);
-					wxRect rect = display.GetClientArea();
-					if (rect.Contains(info.floating_pos)) {
-						offscreen = false;
-						break;
-					}
-				}
-
-				if (offscreen) {
-					info.Dock();
-				}
+			if (info.IsOk()) {
+				EnsurePaneOnScreen(info);
 			}
 		}
 
@@ -338,26 +357,35 @@ void LayoutManager::SavePerspective() {
 
 	g_settings.setInteger(Config::MINIMAP_VISIBLE, g_minimap.GetWindow() ? 1 : 0);
 
-	wxString pinfo;
-	wxString palette_pages_info;
 	const std::vector<PaletteWindow*> palettes_copy(g_palettes.palettes.begin(), g_palettes.palettes.end());
-	for (auto* palette : palettes_copy) {
-		if (palette && g_gui.aui_manager && g_gui.aui_manager->GetPane(palette).IsShown()) {
-			pinfo << SavePaneInfoWithCurrentSize(*g_gui.aui_manager, palette) << "|";
+	std::vector<PaneVisibility> visibility;
+	visibility.reserve(palettes_copy.size());
+	for (PaletteWindow* palette : palettes_copy) {
+		const bool shown = palette && g_gui.aui_manager && g_gui.aui_manager->GetPane(palette).IsShown();
+		visibility.push_back(shown ? PaneVisibility::Shown : PaneVisibility::Hidden);
+	}
+	// Without palettes (closed before a client was loaded) the saved layout is kept.
+	if (const std::optional<PaletteLayoutSavePlan> plan = PlanPaletteLayoutSave(visibility)) {
+		wxString pinfo;
+		wxString palette_pages_info;
+		for (const std::size_t index : plan->palettes) {
+			PaletteWindow* palette = palettes_copy[index];
+			if (!palette || !g_gui.aui_manager) {
+				continue;
+			}
+			pinfo << (plan->show_hidden ? SaveHiddenPaneInfoShown(*g_gui.aui_manager, palette) : SavePaneInfoWithCurrentSize(*g_gui.aui_manager, palette)) << "|";
 			const wxAuiPaneInfo& p_info = g_gui.aui_manager->GetPane(palette);
 			const std::string page_name = palette->GetSelectedPageName();
 			if (!page_name.empty() && !p_info.name.empty()) {
 				palette_pages_info << p_info.name << "=" << wxstr(page_name) << "|";
 			}
 		}
-	}
-	// Without a palette (closed before a client was loaded, or every palette hidden) the saved
-	// layout is kept instead of being replaced by an empty one.
-	if (!pinfo.empty()) {
-		g_settings.setString(Config::PALETTE_LAYOUT, nstr(pinfo));
-	}
-	if (!palette_pages_info.empty()) {
-		g_settings.setString(Config::PALETTE_ACTIVE_PAGE, nstr(palette_pages_info));
+		if (!pinfo.empty()) {
+			g_settings.setString(Config::PALETTE_LAYOUT, nstr(pinfo));
+		}
+		if (!palette_pages_info.empty()) {
+			g_settings.setString(Config::PALETTE_ACTIVE_PAGE, nstr(palette_pages_info));
+		}
 	}
 
 	if (g_minimap.GetWindow()) {

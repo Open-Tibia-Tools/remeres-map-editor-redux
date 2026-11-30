@@ -730,7 +730,7 @@ const std::list<PaletteWindow*>& GUI::GetPalettes() {
 void GUI::DestroyPalettes() {
 	g_palettes.DestroyPalettes();
 }
-PaletteWindow* GUI::CreatePalette(const wxString& saved_pane_info) {
+PaletteWindow* GUI::CreatePalette(const std::optional<wxString>& saved_pane_info) {
 	return g_palettes.CreatePalette(saved_pane_info);
 }
 

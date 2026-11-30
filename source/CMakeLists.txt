@@ -183,6 +183,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/palette/all_items/all_items_palette.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_brushlist.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_common.h
+    ${CMAKE_CURRENT_LIST_DIR}/palette/palette_icon_settings.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/hardcoded_palette_registry.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_waypoints.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_zones.h
@@ -390,6 +391,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/gui_ids.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/loading_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/layout_manager.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/managers/palette_layout_plan.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/minimap_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/managers/doodad_preview_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/managers/autoborder_preview_manager.h
@@ -679,6 +681,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/palette/all_items/all_items_palette.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_brushlist.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_common.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/palette/palette_icon_settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/hardcoded_palette_registry.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_waypoints.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_zones.cpp
@@ -847,6 +850,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_toolbar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/loading_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/layout_manager.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/managers/palette_layout_plan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/managers/minimap_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/managers/doodad_preview_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/brushes/managers/autoborder_preview_manager.cpp

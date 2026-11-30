@@ -7,6 +7,7 @@
 
 #include "app/main.h"
 #include <list>
+#include <optional>
 #include <string_view>
 
 class PaletteWindow;
@@ -35,7 +36,7 @@ public:
 	bool SelectTilesetInPalette(std::string_view paletteName, std::string_view tilesetName);
 	void DestroyPalettes();
 	// `saved_pane_info`: a pane info string from the saved layout, applied before the first layout.
-	PaletteWindow* CreatePalette(const wxString& saved_pane_info = wxString());
+	PaletteWindow* CreatePalette(const std::optional<wxString>& saved_pane_info = std::nullopt);
 
 	// This is public for now as it's accessed by GUI for iteration
 public:
