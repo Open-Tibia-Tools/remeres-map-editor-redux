@@ -217,3 +217,14 @@ TEST_CASE("edges are laid out where their pieces lie around the ground", "[brush
 		CHECK_FALSE((!cell.inner && cell.row == 1 && cell.column == 1));
 	}
 }
+
+TEST_CASE("cells are named as in BME and show the opposite outer piece", "[brush_creator]") {
+	// The cell above the ground is named "n" and shows the "s" piece, which lies there.
+	CHECK(PreviewLabel(Edge::S) == "n");
+	CHECK(PreviewCell(Edge::S).row == 0);
+	CHECK(PreviewLabel(Edge::CSE) == "cnw");
+	CHECK((PreviewCell(Edge::CSE).row == 0 && PreviewCell(Edge::CSE).column == 0));
+	CHECK(PreviewLabel(Edge::E) == "w");
+	CHECK(PreviewCell(Edge::E).column == 0);
+	CHECK(PreviewLabel(Edge::DNW) == "dnw");
+}

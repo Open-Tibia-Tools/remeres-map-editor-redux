@@ -144,6 +144,29 @@ namespace BrushCreator {
 		return {};
 	}
 
+	std::string_view PreviewLabel(Edge edge) noexcept {
+		switch (edge) {
+			case Edge::N:
+				return EdgeKey(Edge::S);
+			case Edge::S:
+				return EdgeKey(Edge::N);
+			case Edge::E:
+				return EdgeKey(Edge::W);
+			case Edge::W:
+				return EdgeKey(Edge::E);
+			case Edge::CNW:
+				return EdgeKey(Edge::CSE);
+			case Edge::CSE:
+				return EdgeKey(Edge::CNW);
+			case Edge::CNE:
+				return EdgeKey(Edge::CSW);
+			case Edge::CSW:
+				return EdgeKey(Edge::CNE);
+			default:
+				return EdgeKey(edge); // inner corners
+		}
+	}
+
 	bool BorderDraft::empty() const noexcept {
 		return std::ranges::none_of(edges, [](const std::optional<uint16_t>& id) { return id.has_value(); });
 	}

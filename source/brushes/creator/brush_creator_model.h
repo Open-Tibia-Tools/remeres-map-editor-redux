@@ -76,6 +76,9 @@ namespace BrushCreator {
 		int column = 0;
 	};
 	[[nodiscard]] EdgeCell PreviewCell(Edge edge) noexcept;
+	// The name a cell shows, as in BME: the cell above the ground is "n" (it shows the "s" piece, which
+	// lies there), the top-left one "cnw" (it shows "cse"), and so on. Inner corners keep their key.
+	[[nodiscard]] std::string_view PreviewLabel(Edge edge) noexcept;
 
 	struct BorderDraft {
 		std::array<std::optional<uint16_t>, EdgeCount> edges {}; // nullopt: the edge has no item
