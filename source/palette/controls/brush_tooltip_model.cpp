@@ -970,7 +970,7 @@ namespace PaletteTooltip {
 		// Right column (auto-detected)
 		float right_col_w = 0.0f;
 		float right_y = layout.divider_y + 8.0f * k;
-		const float col_gap = 12.0f * k;
+		const float col_gap = 20.0f * k;
 		const float right_x = pad + left_col_w + col_gap;
 
 		bool has_prev_grid = false;
@@ -1298,7 +1298,24 @@ namespace PaletteTooltip {
 		layout.col_divider_bottom = body_bottom - 4.0f * k;
 
 		if (card.two_column) {
-			layout.width = std::max(header_w, pad + left_col_w + col_gap + right_col_w + pad);
+			const float natural_w = pad + left_col_w + col_gap + right_col_w + pad;
+			layout.width = std::max(header_w, natural_w);
+			if (header_w > natural_w) {
+				const float shift = (header_w - natural_w) * 0.5f;
+				layout.col_divider_x += shift;
+				if (layout.left_divider.has_value()) {
+					layout.left_divider->w += shift;
+				}
+				for (PositionedSection& sec : layout.right_sections) {
+					sec.title_x += shift;
+					for (RectF& frame : sec.group_frames) {
+						frame.x += shift;
+					}
+					for (PositionedSlot& ps : sec.slots) {
+						ps.slot_rect.x += shift;
+					}
+				}
+			}
 		} else {
 			layout.width = std::max(header_w, pad + left_col_w + pad);
 			if (layout.left_divider.has_value()) {

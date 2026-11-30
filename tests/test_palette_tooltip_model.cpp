@@ -1293,3 +1293,41 @@ TEST_CASE("ComputeLayout preserves full animated Decays to sequence across both 
 	CHECK(decay_sec.animated_frames[1].item_id == 102);
 	CHECK(decay_sec.animated_frames[2].item_id == 103);
 }
+
+TEST_CASE("ComputeLayout uses symmetric divider gaps and shares header surplus across columns", "[palette_tooltip]") {
+	// Case 1: Left value pushes divider without wide header -> exact 10*k margin on both sides of col_divider_x.
+	ItemFactsInput wheat;
+	wheat.server_id = 2738;
+	wheat.client_id = 3652;
+	wheat.name = "wheat";
+	wheat.kind = "RAW";
+	wheat.flags = ItemFlagFacts { .moveable = false, .block_pathfinder = true, .decays = true };
+	wheat.decay = DecaySummary {
+		.status = DecayStatus::Transforms,
+		.total_duration_seconds = 240,
+		.target_ids = { 2739 },
+		.terminates_empty = false,
+		.source_item_id = 2738,
+	};
+	const CardLayout wheat_layout = ComputeLayout(BuildItemCardData(wheat), FixedMeasure, 1.0f);
+	REQUIRE(wheat_layout.right_sections.size() == 1);
+	REQUIRE(wheat_layout.left_divider.has_value());
+	// Outer pad == 10, left_divider ends at col_divider_x - 10, right_section starts at col_divider_x + 10.
+	CHECK(wheat_layout.col_divider_x - (wheat_layout.left_divider->x + wheat_layout.left_divider->w) == Catch::Approx(wheat_layout.padding));
+	CHECK(wheat_layout.right_sections[0].title_x - wheat_layout.col_divider_x == Catch::Approx(wheat_layout.padding));
+	CHECK(wheat_layout.right_sections[0].slots[0].slot_rect.x == Catch::Approx(wheat_layout.right_sections[0].title_x));
+
+	// Case 2: Wide header distributes surplus evenly instead of dumping it solely to the right edge.
+	ItemFactsInput wide = wheat;
+	wide.name = "ancient enchanted frostbitten wheat stalk of immense length";
+	const CardLayout wide_layout = ComputeLayout(BuildItemCardData(wide), FixedMeasure, 1.0f);
+	REQUIRE(wide_layout.right_sections.size() == 1);
+	REQUIRE(wide_layout.left_divider.has_value());
+	CHECK(wide_layout.width > wheat_layout.width);
+	CHECK(wide_layout.col_divider_x > wheat_layout.col_divider_x);
+	CHECK(wide_layout.left_divider->w > wheat_layout.left_divider->w);
+	const float surplus = wide_layout.width - wheat_layout.width;
+	CHECK(wide_layout.col_divider_x - wheat_layout.col_divider_x == Catch::Approx(surplus * 0.5f));
+	CHECK(wide_layout.right_sections[0].title_x - wheat_layout.right_sections[0].title_x == Catch::Approx(surplus * 0.5f));
+	CHECK(wide_layout.right_sections[0].slots[0].slot_rect.x - wheat_layout.right_sections[0].slots[0].slot_rect.x == Catch::Approx(surplus * 0.5f));
+}
