@@ -42,6 +42,34 @@ struct PaletteLayoutSavePlan {
 	bool operator==(const PaletteLayoutSavePlan&) const = default;
 };
 
+struct PaneSize {
+	int width = 0;
+	int height = 0;
+
+	bool operator==(const PaneSize&) const = default;
+};
+
+// The size a palette pane had the last time it was shown. Saving a hidden palette uses it, so it
+// never depends on the size of a hidden window; resizes while the pane is hidden are ignored.
+class LastShownPaneSize {
+public:
+	void OnResize(bool shown_on_screen, PaneSize size) noexcept {
+		if (shown_on_screen && size.width > 0 && size.height > 0) {
+			value_ = size;
+		}
+	}
+	[[nodiscard]] std::optional<PaneSize> Get() const noexcept {
+		return value_;
+	}
+
+private:
+	std::optional<PaneSize> value_;
+};
+
+// The best size a hidden palette is saved with (PaletteLayoutSavePlan::show_hidden): the size it
+// had while shown, for a docked, not maximized pane. std::nullopt keeps the pane's own best size.
+[[nodiscard]] std::optional<PaneSize> HiddenPaneSaveSize(std::optional<PaneSize> last_shown, bool docked, bool maximized) noexcept;
+
 // The shown palettes, in list order. If every palette is hidden, only the first one (the most
 // recently active; shown on the next start at the size it had when hidden), so palettes closed
 // earlier do not come back. std::nullopt without palettes: the saved layout is kept.

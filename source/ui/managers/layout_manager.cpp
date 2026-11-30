@@ -43,13 +43,15 @@ namespace {
 		return manager.SavePaneInfo(info);
 	}
 
-	// Every palette is hidden: it is saved shown, at the size it had when it was hidden, so the
-	// next start has a palette at the last width. The pane itself stays hidden in this session.
-	wxString SaveHiddenPaneInfoShown(wxAuiManager& manager, wxWindow* window) {
-		wxAuiPaneInfo info = manager.GetPane(window);
-		const wxSize size = window->GetSize();
-		if (info.IsOk() && info.IsDocked() && !info.IsMaximized() && size.x > 0 && size.y > 0) {
-			info.BestSize(size);
+	// Every palette is hidden: it is saved shown, at the size it had while it was last shown (recorded
+	// by the palette's size events, never read from the hidden window), so the next start has a
+	// palette at the last width. The pane itself stays hidden in this session.
+	wxString SaveHiddenPaneInfoShown(wxAuiManager& manager, PaletteWindow* palette) {
+		wxAuiPaneInfo info = manager.GetPane(palette);
+		if (info.IsOk()) {
+			if (const std::optional<PaneSize> size = HiddenPaneSaveSize(palette->GetLastShownSize(), info.IsDocked(), info.IsMaximized())) {
+				info.BestSize(size->width, size->height);
+			}
 		}
 		info.Show(true);
 		return manager.SavePaneInfo(info);

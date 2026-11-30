@@ -148,6 +148,25 @@ TEST_CASE("PlanPaletteLayoutSave saves the active hidden palette at its last siz
     REQUIRE(plan->show_hidden);
 }
 
+TEST_CASE("A hidden palette is saved at the width it had while shown", "[palette_persistence]")
+{
+    // Resize to 600 px, hide, exit: the saved best size is 600 px, even when the hidden window
+    // gets another size meanwhile.
+    LastShownPaneSize last;
+    REQUIRE_FALSE(last.Get().has_value());
+    last.OnResize(true, PaneSize { .width = 300, .height = 700 });
+    last.OnResize(true, PaneSize { .width = 600, .height = 700 });
+    last.OnResize(false, PaneSize { .width = 20, .height = 700 }); // hidden: ignored
+    last.OnResize(true, PaneSize { .width = 0, .height = 0 }); // collapsed: ignored
+    REQUIRE(last.Get() == PaneSize { .width = 600, .height = 700 });
+
+    REQUIRE(HiddenPaneSaveSize(last.Get(), true, false) == PaneSize { .width = 600, .height = 700 });
+    // A floating or maximized pane keeps its own size info, and a palette never shown has none.
+    REQUIRE_FALSE(HiddenPaneSaveSize(last.Get(), false, false).has_value());
+    REQUIRE_FALSE(HiddenPaneSaveSize(last.Get(), true, true).has_value());
+    REQUIRE_FALSE(HiddenPaneSaveSize(std::nullopt, true, false).has_value());
+}
+
 TEST_CASE("PlanPaletteLayoutSave keeps the saved layout without palettes", "[palette_persistence]")
 {
     REQUIRE_FALSE(PlanPaletteLayoutSave({}).has_value());

@@ -463,6 +463,7 @@ bool PaletteWindow::JumpToBrush(const Brush* brush, std::string_view preferredPa
 void PaletteWindow::OnSize(wxSizeEvent& event) {
 	event.Skip();
 	const wxSize sz = event.GetSize();
+	m_lastShownSize.OnResize(IsShownOnScreen(), PaneSize { .width = sz.x, .height = sz.y });
 	if (sz.x <= 0 || sz.y <= 0) {
 		return;
 	}

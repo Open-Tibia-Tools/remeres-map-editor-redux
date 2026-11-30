@@ -31,6 +31,6 @@ actions.list_mode = [this](bool list) {
 
 ## 4. Invariants & Pitfalls
 - Every list spelling (`listbox`, `textlistbox`, `List style`) is list mode; an unsupported saved size takes the size of a `64x64 px` / `128x128 px` style, then 32.
-- `SavePerspective` writes the shown palettes; when every palette is hidden it writes the most recently active one shown at its last size; without palettes it keeps the stored layout.
+- `SavePerspective` writes the shown palettes; when every palette is hidden it writes the most recently active one shown, at the size it had while last shown (`PaletteWindow` records it from its size events in `LastShownPaneSize`; `HiddenPaneSaveSize` applies it to docked panes), never read from the hidden window; without palettes it keeps the stored layout.
 - `CreatePalette(saved_info)` applies the saved size before the first layout: wxAUI sizes a new dock from its panes' best sizes once.
 - The Brush Items window keeps its own size (`Config::BRUSH_ITEMS_ICON_SIZE`, read through `ResolveSupportedTileSize`).

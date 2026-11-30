@@ -81,3 +81,10 @@ std::optional<PaletteLayoutSavePlan> PlanPaletteLayoutSave(std::span<const PaneV
 	}
 	return plan;
 }
+
+std::optional<PaneSize> HiddenPaneSaveSize(std::optional<PaneSize> last_shown, bool docked, bool maximized) noexcept {
+	if (!last_shown || !docked || maximized) {
+		return std::nullopt;
+	}
+	return last_shown;
+}
