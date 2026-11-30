@@ -1,3 +1,4 @@
+#include "app/preferences/preferences_model.h"
 #include "app/settings.h"
 #include "util/grid_cell_renderer.h"
 #include "ui/find_item_window_views.h"
@@ -260,7 +261,7 @@ void AdvancedFinderResultsView::onContextMenu(wxContextMenuEvent& event) {
 }
 
 void AdvancedFinderResultsView::SetIconSize(int size) {
-	const int validSize = (size == 64 || size == 128) ? size : 32;
+	const int validSize = rme::app::preferences::NormalizePaletteTileSize(size);
 	if (icon_size_ != validSize) {
 		icon_size_ = validSize;
 		updateLayoutMetrics(cached_width_ > 0 ? cached_width_ : GetClientSize().x);

@@ -70,6 +70,7 @@ namespace rme::ui::dialogs {
         void UpdatePositionPreview();
         void UpdateHigherFloorShadeLabel();
         void UpdateSpeedLabels();
+        void UpdatePaletteTooltipControls();
 
         wxNotebook* m_tabs = nullptr;
         std::vector<wxScrolledWindow*> m_scrollPages;
@@ -140,6 +141,11 @@ namespace rme::ui::dialogs {
         wxChoice* m_paletteStyleChoice = nullptr;
         wxChoice* m_themeChoice = nullptr;
         wxCheckBox* m_largeContainerIconsChk = nullptr;
+        wxCheckBox* m_paletteTooltipsChk = nullptr;
+        wxSlider* m_paletteTooltipDelaySlider = nullptr;
+        wxStaticText* m_paletteTooltipDelayLbl = nullptr;
+        wxChoice* m_paletteTooltipTileSizeChoice = nullptr;
+        wxChoice* m_mapTooltipTileSizeChoice = nullptr;
         mutable std::string m_initialPaletteStyle = "32x32 px";
         mutable int m_initialPaletteSelection = 0;
         rme::app::preferences::PreferenceDraft m_persistedBaseline;

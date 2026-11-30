@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -56,6 +58,10 @@ namespace rme::app::preferences {
         std::string paletteDynamicStyle = "32x32 px";
         int paletteTileSize = 32;
         bool largeContainerIcons = true;
+        bool paletteTooltipEnabled = true;
+        int paletteTooltipDelayMs = 500;
+        int paletteTooltipTileSize = 32;
+        int mapTooltipTileSize = 32;
         bool switchMouseButtons = false;
         bool doubleClickProperties = true;
         bool invertScroll = false;
@@ -72,6 +78,7 @@ namespace rme::app::preferences {
 
     [[nodiscard]] int SpeedFloatToSlider(float speed, int minVal = 1, int maxVal = 100) noexcept;
     [[nodiscard]] float SliderToSpeedFloat(int sliderVal, bool inverted) noexcept;
+    [[nodiscard]] int NormalizePaletteTooltipDelayMs(int ms) noexcept;
 
     [[nodiscard]] std::string NormalizeScreenshotFormat(std::string_view raw);
     [[nodiscard]] std::string NormalizeScreenshotDirectory(std::string_view raw);
@@ -93,10 +100,37 @@ namespace rme::app::preferences {
     [[nodiscard]] PreferenceApplyEffects
     ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft) noexcept;
 
+    inline constexpr std::array<int, 5> kPaletteTileSizes { 32, 48, 64, 96, 128 };
+    inline constexpr std::array<int, 5> kTooltipTileSizes { 24, 32, 48, 64, 96 };
+
+    [[nodiscard]] constexpr bool IsSupportedPaletteTileSize(int size) noexcept
+    {
+        return std::ranges::find(kPaletteTileSizes, size) != kPaletteTileSizes.end();
+    }
+
+    [[nodiscard]] constexpr int NormalizePaletteTileSize(int size) noexcept
+    {
+        return IsSupportedPaletteTileSize(size) ? size : 32;
+    }
+
+    [[nodiscard]] constexpr bool IsSupportedTooltipTileSize(int size) noexcept
+    {
+        return std::ranges::find(kTooltipTileSizes, size) != kTooltipTileSizes.end();
+    }
+
+    [[nodiscard]] constexpr int NormalizeTooltipTileSize(int size) noexcept
+    {
+        return IsSupportedTooltipTileSize(size) ? size : 32;
+    }
+
+    [[nodiscard]] std::string FormatPaletteStyle(int tileSize);
     [[nodiscard]] int PaletteStyleSelectionIndex(std::string_view style) noexcept;
     [[nodiscard]] std::string PaletteStyleFromSelectionIndex(int index);
     [[nodiscard]] int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept;
     [[nodiscard]] std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize);
+
+    [[nodiscard]] int TooltipTileSizeSelectionIndex(int size) noexcept;
+    [[nodiscard]] int TooltipTileSizeFromSelectionIndex(int index) noexcept;
 
     [[nodiscard]] PreferenceDraft MakeDefaultPreferenceDraft();
 

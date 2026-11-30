@@ -1,3 +1,4 @@
+#include "app/preferences/preferences_model.h"
 #include "app/settings.h"
 #include "app/main.h"
 #include "palette/controls/tileset_grid_toolbar.h"
@@ -12,6 +13,7 @@
 #include <wx/srchctrl.h>
 
 #include <algorithm>
+#include <format>
 #include <utility>
 
 namespace {
@@ -19,15 +21,13 @@ namespace {
 		MENU_SORT_BY_ID = wxID_HIGHEST + 7011,
 		MENU_SORT_BY_NAME,
 		MENU_SORT_DEFAULT,
-		MENU_SIZE_32,
-		MENU_SIZE_64,
-		MENU_SIZE_128,
 		MENU_SIZE_LIST,
 		MENU_INDICATOR_FRAME,
 		MENU_INDICATOR_DOGEAR,
 		MENU_SPACING_2,
 		MENU_SPACING_4,
 		MENU_SPACING_6,
+		MENU_SIZE_FIRST,
 	};
 } // namespace
 
@@ -317,22 +317,20 @@ void TilesetGridToolbar::ApplySort(TilesetSortKey key, TilesetSortDirection dir)
 
 void TilesetGridToolbar::OnSizeButtonClick(int toolId) {
 	wxMenu menu;
-	auto* item32 = menu.AppendCheckItem(MENU_SIZE_32, "32x32");
-	auto* item64 = menu.AppendCheckItem(MENU_SIZE_64, "64x64");
-	auto* item128 = menu.AppendCheckItem(MENU_SIZE_128, "128x128");
-	wxMenuItem* itemList = nullptr;
-	if (m_actions.list_mode) {
-		itemList = menu.AppendCheckItem(MENU_SIZE_LIST, "List");
+	constexpr auto& kSizes = rme::app::preferences::kPaletteTileSizes;
+	const int activeSize = rme::app::preferences::NormalizePaletteTileSize(m_iconSize);
+	for (size_t i = 0; i < kSizes.size(); ++i) {
+		const int sz = kSizes[i];
+		auto* item = menu.AppendCheckItem(MENU_SIZE_FIRST + static_cast<int>(i), wxstr(std::format("{}x{}", sz, sz)));
+		if (!m_isListMode && activeSize == sz) {
+			item->Check(true);
+		}
 	}
-
-	if (m_isListMode && itemList) {
-		itemList->Check(true);
-	} else if (m_iconSize == 64) {
-		item64->Check(true);
-	} else if (m_iconSize == 128) {
-		item128->Check(true);
-	} else {
-		item32->Check(true);
+	if (m_actions.list_mode) {
+		auto* itemList = menu.AppendCheckItem(MENU_SIZE_LIST, "List");
+		if (m_isListMode) {
+			itemList->Check(true);
+		}
 	}
 
 	wxPoint pos;
@@ -342,14 +340,15 @@ void TilesetGridToolbar::OnSizeButtonClick(int toolId) {
 	}
 
 	const int selected = m_toolbar ? m_toolbar->GetPopupMenuSelectionFromUser(menu, pos) : wxID_NONE;
-	if (selected == MENU_SIZE_32 || selected == MENU_SIZE_64 || selected == MENU_SIZE_128) {
+	const int sizeIdx = selected - MENU_SIZE_FIRST;
+	if (sizeIdx >= 0 && static_cast<size_t>(sizeIdx) < kSizes.size()) {
 		if (m_isListMode) {
 			m_isListMode = false;
 			if (m_actions.list_mode) {
 				m_actions.list_mode(false);
 			}
 		}
-		const int newSize = (selected == MENU_SIZE_128) ? 128 : ((selected == MENU_SIZE_64) ? 64 : 32);
+		const int newSize = kSizes[static_cast<size_t>(sizeIdx)];
 		m_iconSize = newSize;
 		if (m_actions.icon_size) {
 			m_actions.icon_size(newSize);
