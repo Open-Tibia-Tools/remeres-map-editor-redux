@@ -50,6 +50,15 @@ TEST_CASE("ApplyItemDecayAttribute parses decayTo, decaytime, decay, and duratio
 	CHECK_FALSE(legacy->target_known);
 	CHECK(legacy->duration_known);
 	CHECK(legacy->duration_seconds == 60);
+
+	// Re-applying decaytime when duration was already set keeps the original duration.
+	std::optional<ItemDecayInfo> merged;
+	CHECK(ApplyItemDecayAttribute("decayTo", "2782", merged) == ItemDecayAttribute::Applied);
+	CHECK(ApplyItemDecayAttribute("duration", "240", merged) == ItemDecayAttribute::DurationOnly);
+	CHECK(ApplyItemDecayAttribute("decaytime", "120", merged) == ItemDecayAttribute::Applied);
+	REQUIRE(merged.has_value());
+	CHECK(merged->target_id == 2782);
+	CHECK(merged->duration_seconds == 240);
 }
 
 TEST_CASE("ResolveItemDecayStates resolves chains, vanishes, loops, and broken targets in linear pass", "[item_decay]") {
