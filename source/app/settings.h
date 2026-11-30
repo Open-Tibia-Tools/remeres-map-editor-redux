@@ -23,6 +23,7 @@
 #include <toml++/toml.h>
 #include <variant>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace Config {
@@ -341,6 +342,11 @@ public:
 	}
 	void load();
     bool save(bool endoftheworld = false);
+	// Saves like save(), then runs `edit` on the table right before it is written (after the
+	// [shortcuts] section was taken from disk), so the edit is not overwritten by that merge.
+	bool saveWith(const std::function<void(toml::table&)>& edit);
+	// config.toml as it is on disk now (another editor instance may have saved it); std::nullopt when it is missing or unreadable.
+	[[nodiscard]] std::optional<toml::table> readSavedTable() const;
 
 public:
 	class DynamicValue {
@@ -361,7 +367,7 @@ private:
 		LOAD,
 		SAVE,
 	};
-    bool IO(IOMode mode);
+    bool IO(IOMode mode, const std::function<void(toml::table&)>& edit_before_write = {});
     std::vector<DynamicValue> store;
 
 	struct ObserverEntry {

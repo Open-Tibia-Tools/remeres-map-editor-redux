@@ -392,3 +392,6 @@ rme_add_catch2_test(test_client_version_selector tests/test_client_version_selec
 # --- Unit tests for user keyboard shortcuts of menu commands ---
 rme_add_catch2_test(test_shortcut_map tests/test_shortcut_map.cpp source/ui/menubar/shortcut_map.cpp)
 target_link_libraries(test_shortcut_map PRIVATE tomlplusplus::tomlplusplus)
+
+# --- Unit tests for writing a file through a temporary file (config.toml saves) ---
+rme_add_catch2_test(test_atomic_file_write tests/test_atomic_file_write.cpp source/util/atomic_file_write.cpp)

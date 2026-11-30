@@ -54,6 +54,7 @@
 #include "ui/dialogs/keyboard_shortcuts_dialog.h"
 
 #include <algorithm>
+#include <optional>
 #include <wx/accel.h>
 #include <wx/chartype.h>
 
@@ -186,15 +187,7 @@ void MainMenuBar::UpdateFloorMenu() {
 }
 
 bool MainMenuBar::Load(const FileName& path, std::vector<std::string>& warnings, wxString& error) {
-	shortcut_overrides = rme::ui::shortcuts::ReadOverrides(g_settings.getTable());
-	std::erase_if(shortcut_overrides, [&warnings](const auto& override_entry) {
-		const auto& [action, shortcut] = override_entry;
-		if (shortcut.empty() || IsValidShortcut(shortcut)) {
-			return false;
-		}
-		warnings.push_back("Invalid keyboard shortcut '" + shortcut + "' for " + action + " in config.toml; the default is used.");
-		return true;
-	});
+	shortcut_overrides = ReadShortcutOverrides(g_settings.getTable(), warnings);
 	shortcut_entries.clear();
 	if (MenuBarLoader::Load(path, menubar, this, items, actions, recentFilesManager, warnings, error)) {
 		// An action listed in two menus shows the same shortcut in both.
@@ -216,6 +209,14 @@ void MainMenuBar::RegisterShortcutEntry(const std::string& action, MenuBar::Acti
 		return;
 	}
 	shortcut_entries.push_back(MenuBar::ShortcutEntry { .action = action, .id = id, .menu_path = menu_path, .default_shortcut = default_shortcut });
+}
+
+rme::ui::shortcuts::ShortcutOverrides MainMenuBar::ReadShortcutOverrides(const toml::table& root, std::vector<std::string>& warnings) {
+	rme::ui::shortcuts::ReadResult read = rme::ui::shortcuts::ReadOverrides(root);
+	warnings.insert(warnings.end(), read.warnings.begin(), read.warnings.end());
+	const std::vector<std::string> invalid = rme::ui::shortcuts::DropInvalidShortcuts(read.overrides, &MainMenuBar::IsValidShortcut);
+	warnings.insert(warnings.end(), invalid.begin(), invalid.end());
+	return std::move(read.overrides);
 }
 
 bool MainMenuBar::IsValidShortcut(const std::string& shortcut) {
@@ -241,19 +242,36 @@ void MainMenuBar::ApplyShortcutOverrides(rme::ui::shortcuts::ShortcutOverrides o
 }
 
 void MainMenuBar::OnKeyboardShortcuts(wxCommandEvent& WXUNUSED(event)) {
+	// Start from the shortcuts on disk, so the dialog shows and checks the ones another
+	// editor instance saved meanwhile. Their warnings were reported when that instance loaded them.
+	if (const std::optional<toml::table> on_disk = g_settings.readSavedTable()) {
+		rme::ui::shortcuts::CopySavedSection(g_settings.getTable(), *on_disk);
+		std::vector<std::string> ignored;
+		ApplyShortcutOverrides(ReadShortcutOverrides(g_settings.getTable(), ignored));
+	}
+
 	KeyboardShortcutsDialog dialog(frame, shortcut_entries, shortcut_overrides);
 	if (dialog.ShowModal() != wxID_OK) {
 		return;
 	}
 
-	const rme::ui::shortcuts::ShortcutOverrides previous = shortcut_overrides;
-	rme::ui::shortcuts::WriteOverrides(g_settings.getTable(), dialog.GetOverrides());
-	if (!g_settings.save()) {
-		rme::ui::shortcuts::WriteOverrides(g_settings.getTable(), previous);
+	// Only what the user changed in the dialog is written. The save puts it on top of the
+	// [shortcuts] section on disk: another editor instance may have saved shortcuts meanwhile.
+	const rme::ui::shortcuts::ShortcutChanges changes = rme::ui::shortcuts::DiffOverrides(shortcut_overrides, dialog.GetOverrides());
+	if (changes.empty()) {
+		return;
+	}
+	toml::table& table = g_settings.getTable();
+	const toml::table previous = table;
+	const bool saved = g_settings.saveWith([&changes](toml::table& root) { rme::ui::shortcuts::ApplyChanges(root, changes); });
+	if (!saved) {
+		table = previous;
 		DialogUtil::PopupDialog(frame, "Keyboard Shortcuts", "Could not save the shortcuts to config.toml. Check that the file can be written.", wxOK | wxICON_ERROR);
 		return;
 	}
-	ApplyShortcutOverrides(dialog.GetOverrides());
+	// The ignored entries were reported when the editor started.
+	std::vector<std::string> ignored;
+	ApplyShortcutOverrides(ReadShortcutOverrides(table, ignored));
 }
 
 void MainMenuBar::OnNew(wxCommandEvent& event) {

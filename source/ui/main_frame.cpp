@@ -63,6 +63,10 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& pos, const wxSize& si
 	if (!menu_bar->Load(filename, warnings, error)) {
 		wxLogError(wxString() + "Could not load menubar.xml, editor will NOT be able to show its menu.\n");
 	}
+	if (!warnings.empty()) {
+		// Shown once the event loop runs, when the main window exists.
+		CallAfter([this, warnings] { DialogUtil::LoadWarningsDialog(this, "Menu warnings", warnings); });
+	}
 
 	wxStatusBar* statusbar = CreateStatusBar(1, wxSTB_DEFAULT_STYLE & ~wxSTB_SIZEGRIP);
 	statusbar->SetFieldsCount(5);

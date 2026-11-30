@@ -409,6 +409,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_menubar.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/menubar_action_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/shortcut_map.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/atomic_file_write.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/search_handler.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/view_settings_handler.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/map_actions_handler.h
@@ -841,6 +842,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/main_menubar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/menubar_action_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/shortcut_map.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/util/atomic_file_write.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/search_handler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/view_settings_handler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/menubar/map_actions_handler.cpp

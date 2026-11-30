@@ -5,6 +5,7 @@
 #include "ui/main_menubar.h"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,7 @@ class wxListView;
 class wxStaticText;
 class wxTextCtrl;
 
-/// Edit > Keyboard Shortcuts...: lists every menu command with its shortcut and
+/// File > Keyboard Shortcuts...: lists every menu command with its shortcut and
 /// lets the user press a new key combination for it, clear it or reset it.
 /// Works on a copy; the caller saves GetOverrides() after OK.
 class KeyboardShortcutsDialog : public wxDialog {
@@ -31,7 +32,8 @@ private:
 	[[nodiscard]] std::string ShortcutOf(const MenuBar::ShortcutEntry& entry) const;
 	[[nodiscard]] const MenuBar::ShortcutEntry* SelectedEntry() const;
 
-	void RebuildList();
+	// keep_action stays listed even when it no longer matches the filter.
+	void RebuildList(const std::optional<std::string>& keep_action);
 	void RefreshRows();
 	void RefreshSelection();
 	void UpdateConflicts();
@@ -41,6 +43,7 @@ private:
 	void OnOk();
 
 	std::vector<MenuBar::ShortcutEntry> entries_;
+	const rme::ui::shortcuts::ShortcutOverrides initial_overrides_;
 	rme::ui::shortcuts::ShortcutOverrides overrides_;
 	// action -> menu paths of the other commands on the same key combination
 	std::map<std::string, std::vector<std::string>> conflicts_;

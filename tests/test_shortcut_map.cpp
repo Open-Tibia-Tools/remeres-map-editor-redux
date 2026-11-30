@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include "ui/menubar/shortcut_map.h"
 
@@ -16,6 +18,13 @@ TEST_CASE("shortcuts are compared in one canonical form", "[shortcuts]") {
 	CHECK(CanonicalShortcut("Ctrl++") == "CTRL++");
 	CHECK(CanonicalShortcut("Ctrl+-") == "CTRL+-");
 	CHECK(CanonicalShortcut("PgUp") == CanonicalShortcut("PageUp"));
+	CHECK(CanonicalShortcut("Page Up") == "PAGEUP");
+	CHECK(CanonicalShortcut("Ctrl+Num +") == "CTRL+KP_ADD");
+	CHECK(CanonicalShortcut("Shift+Num -") == "SHIFT+KP_SUBTRACT");
+	CHECK(CanonicalShortcut("KP_Add") == CanonicalShortcut("Num +"));
+	CHECK(CanonicalShortcut("Num Lock") == "NUM_LOCK");
+	CHECK(CanonicalShortcut("Ctrl-X") == "CTRL+X");
+	CHECK(CanonicalShortcut("RawCtrl+X") == "CTRL+X");
 	CHECK(CanonicalShortcut("").empty());
 	CHECK(CanonicalShortcut("Ctrl+Shift").empty());
 }
@@ -62,25 +71,195 @@ use_updater = true
 [shortcuts]
 UNDO = "Ctrl+Alt+Z"
 SAVE = ""
-BROKEN = 5
 )");
 
-	const ShortcutOverrides read = ReadOverrides(root);
+	const ShortcutOverrides read = ReadOverrides(root).overrides;
 	CHECK(read.size() == 2);
 	CHECK(read.at("UNDO") == "Ctrl+Alt+Z");
 	CHECK(read.at("SAVE").empty());
 
 	ShortcutOverrides changed = read;
 	changed["REDO"] = "Ctrl+Y";
-	WriteOverrides(root, changed);
-	CHECK(ReadOverrides(root) == changed);
+	changed.erase("SAVE");
+	ApplyChanges(root, DiffOverrides(read, changed));
+	CHECK(ReadOverrides(root).overrides == changed);
 	CHECK(root["general"]["use_updater"].value_or(false));
 
 	std::ostringstream text;
 	text << root;
-	CHECK(ReadOverrides(toml::parse(text.str())) == changed);
+	CHECK(ReadOverrides(toml::parse(text.str())).overrides == changed);
 
-	WriteOverrides(root, {});
+	ApplyChanges(root, DiffOverrides(changed, {}));
 	CHECK_FALSE(root.contains("shortcuts"));
 	CHECK(root.contains("general"));
+}
+
+TEST_CASE("only the shortcuts that differ are changes", "[shortcuts]") {
+	const ShortcutOverrides before { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "COPY", "Ctrl+K" } };
+	const ShortcutOverrides after { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "F2" }, { "REDO", "Ctrl+Y" } };
+	const ShortcutChanges changes = DiffOverrides(before, after);
+	CHECK(changes.size() == 3);
+	CHECK(changes.at("SAVE") == "F2");
+	CHECK(changes.at("REDO") == "Ctrl+Y");
+	CHECK_FALSE(changes.at("COPY").has_value());
+	CHECK(DiffOverrides(before, before).empty());
+}
+
+TEST_CASE("saving shortcuts keeps the [shortcuts] entries it does not understand", "[shortcuts]") {
+	toml::table root = toml::parse(R"(
+[shortcuts]
+UNDO = "Ctrl+Alt+Z"
+BROKEN = 5
+NESTED = { key = "x" }
+TYPO = "Ctrl+Nope"
+)");
+	ApplyChanges(root, ShortcutChanges { { "UNDO", std::nullopt }, { "REDO", "Ctrl+Y" } });
+
+	const toml::table* section = root["shortcuts"].as_table();
+	REQUIRE(section != nullptr);
+	CHECK_FALSE(section->contains("UNDO"));
+	CHECK((*section)["REDO"].value_or(std::string()) == "Ctrl+Y");
+	CHECK((*section)["BROKEN"].value_or(0) == 5);
+	CHECK((*section)["NESTED"].is_table());
+	CHECK((*section)["TYPO"].value_or(std::string()) == "Ctrl+Nope");
+
+	// Removing the last understood entry keeps the section for the others.
+	ApplyChanges(root, ShortcutChanges { { "REDO", std::nullopt } });
+	CHECK(root["shortcuts"]["BROKEN"].value_or(0) == 5);
+}
+
+TEST_CASE("a [shortcuts] value that is not a table is only replaced to store a shortcut", "[shortcuts]") {
+	toml::table root = toml::parse("shortcuts = 7\n");
+	ApplyChanges(root, ShortcutChanges { { "UNDO", std::nullopt } });
+	CHECK(root["shortcuts"].value_or(0) == 7);
+
+	ApplyChanges(root, ShortcutChanges { { "UNDO", "Ctrl+Alt+Z" } });
+	CHECK(root["shortcuts"]["UNDO"].value_or(std::string()) == "Ctrl+Alt+Z");
+}
+
+TEST_CASE("ignored [shortcuts] entries are reported", "[shortcuts]") {
+	const ReadResult entries = ReadOverrides(toml::parse(R"(
+[shortcuts]
+UNDO = "Ctrl+Alt+Z"
+BROKEN = 5
+)"));
+	CHECK(entries.overrides.size() == 1);
+	REQUIRE(entries.warnings.size() == 1);
+	CHECK(entries.warnings[0].find("BROKEN") != std::string::npos);
+
+	const ReadResult not_table = ReadOverrides(toml::parse("shortcuts = 7\n"));
+	CHECK(not_table.overrides.empty());
+	REQUIRE(not_table.warnings.size() == 1);
+	CHECK(not_table.warnings[0].find("[shortcuts]") != std::string::npos);
+
+	CHECK(ReadOverrides(toml::parse("[general]\n")).warnings.empty());
+}
+
+TEST_CASE("shortcuts wxWidgets cannot read are dropped with a warning", "[shortcuts]") {
+	ShortcutOverrides overrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "COPY", "Ctrl+Nope" } };
+	const auto warnings = DropInvalidShortcuts(overrides, [](const std::string& shortcut) { return shortcut != "Ctrl+Nope"; });
+	CHECK(overrides == ShortcutOverrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" } });
+	REQUIRE(warnings.size() == 1);
+	CHECK(warnings[0].find("COPY") != std::string::npos);
+}
+
+TEST_CASE("saving keeps shortcut changes another editor instance saved meanwhile", "[shortcuts]") {
+	// Both instances loaded UNDO = Ctrl+Alt+Z.
+	const ShortcutOverrides loaded { { "UNDO", "Ctrl+Alt+Z" } };
+	toml::table memory = toml::parse("[general]\nuse_updater = true\n[shortcuts]\nUNDO = \"Ctrl+Alt+Z\"\n");
+	// The other instance then saved REDO and dropped UNDO.
+	const toml::table disk = toml::parse("[shortcuts]\nREDO = \"Ctrl+Y\"\n");
+
+	// This instance changes only COPY.
+	ShortcutOverrides edited = loaded;
+	edited["COPY"] = "Ctrl+K";
+	CopySavedSection(memory, disk);
+	ApplyChanges(memory, DiffOverrides(loaded, edited));
+
+	const ShortcutOverrides expected { { "REDO", "Ctrl+Y" }, { "COPY", "Ctrl+K" } };
+	CHECK(ReadOverrides(memory).overrides == expected);
+	CHECK(memory["general"]["use_updater"].value_or(false));
+
+	// A config.toml without [shortcuts] on disk drops the stale section.
+	CopySavedSection(memory, toml::table {});
+	CHECK_FALSE(memory.contains("shortcuts"));
+}
+
+TEST_CASE("keys the map canvas handles are recognized", "[shortcuts]") {
+	CHECK(MapKeyUse("Left").has_value());
+	CHECK(MapKeyUse("Ctrl+Up").has_value());
+	CHECK(MapKeyUse("Num Up").has_value());
+	CHECK(MapKeyUse("Page Up").has_value());
+	CHECK(MapKeyUse("Num +").has_value());
+	CHECK(MapKeyUse("Tab").has_value());
+	CHECK(MapKeyUse("5") == "uses a brush or position hotkey");
+	CHECK(MapKeyUse("Ctrl+5") == "stores a brush or position hotkey");
+	CHECK(MapKeyUse("Space") == "switches between drawing and selection");
+	CHECK(MapKeyUse("Ctrl+Space") == "refreshes the doodad preview");
+	CHECK(MapKeyUse("Shift+Z").has_value());
+	CHECK(MapKeyUse("Delete").has_value());
+	CHECK(MapKeyUse("Q").has_value());
+	CHECK(MapKeyUse("[").has_value());
+
+	// The canvas passes these on.
+	CHECK_FALSE(MapKeyUse("Ctrl+Tab").has_value());
+	CHECK_FALSE(MapKeyUse("Ctrl+Z").has_value());
+	CHECK_FALSE(MapKeyUse("Alt+X").has_value());
+	CHECK_FALSE(MapKeyUse("F5").has_value());
+	CHECK_FALSE(MapKeyUse("Ctrl+Shift+K").has_value());
+	CHECK_FALSE(MapKeyUse("Num 5").has_value());
+	CHECK_FALSE(MapKeyUse("").has_value());
+}
+
+TEST_CASE("changed shortcuts on map keys are listed", "[shortcuts]") {
+	const ShortcutChanges changes { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "Tab" }, { "COPY", "" }, { "PASTE", "Ctrl+3" }, { "CUT", std::nullopt } };
+	const auto clashes = FindMapKeyClashes(changes);
+	REQUIRE(clashes.size() == 2);
+	CHECK(clashes[0].action == "PASTE");
+	CHECK(clashes[0].map_use == "stores a brush or position hotkey");
+	CHECK(clashes[1].action == "SAVE");
+	CHECK(clashes[1].shortcut == "Tab");
+}
+
+TEST_CASE("the shortcut filter follows changed shortcuts and keeps the edited command", "[shortcuts]") {
+	std::vector<ListedCommand> commands {
+		{ "UNDO", "Edit > Undo", "Ctrl+Z" },
+		{ "REDO", "Edit > Redo", "Ctrl+Shift+Z" },
+		{ "SAVE", "File > Save", "Ctrl+S" },
+	};
+	CHECK(VisibleCommands(commands, "ctrl+z", std::nullopt) == std::vector<size_t> { 0 });
+	CHECK(VisibleCommands(commands, "EDIT", std::nullopt) == std::vector<size_t> { 0, 1 });
+	CHECK(VisibleCommands(commands, "", std::nullopt).size() == 3);
+
+	// SAVE now uses Ctrl+Z too: it joins the filtered rows.
+	commands[2].shortcut = "Ctrl+Z";
+	CHECK(VisibleCommands(commands, "ctrl+z", "SAVE") == std::vector<size_t> { 0, 2 });
+
+	// UNDO, being edited, no longer matches but stays listed; it leaves on the next filter change.
+	commands[0].shortcut = "Ctrl+K";
+	CHECK(VisibleCommands(commands, "ctrl+z", "UNDO") == std::vector<size_t> { 0, 2 });
+	CHECK(VisibleCommands(commands, "ctrl+z", std::nullopt) == std::vector<size_t> { 2 });
+}
+
+TEST_CASE("any settings save keeps the shortcuts on disk instead of a stale copy", "[shortcuts]") {
+	// This instance loaded no shortcuts; another one saved UNDO since.
+	toml::table memory = toml::parse("[general]\nuse_updater = false\n");
+	const toml::table disk = toml::parse("[general]\nuse_updater = true\n[shortcuts]\nUNDO = \"Ctrl+Alt+Z\"\nBROKEN = 5\n");
+
+	CopySavedSection(memory, disk);
+	CHECK(ReadOverrides(memory).overrides == ShortcutOverrides { { "UNDO", "Ctrl+Alt+Z" } });
+	CHECK(memory["shortcuts"]["BROKEN"].value_or(0) == 5);
+	// Other sections stay this instance's own.
+	CHECK_FALSE(memory["general"]["use_updater"].value_or(true));
+}
+
+TEST_CASE("Reset All resets only the commands of this menu", "[shortcuts]") {
+	ShortcutOverrides overrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "OTHER_BUILD_ACTION", "F12" } };
+	ResetToDefaults(overrides, { "UNDO", "SAVE", "REDO" });
+	CHECK(overrides == ShortcutOverrides { { "OTHER_BUILD_ACTION", "F12" } });
+
+	// Saving that removes only the reset commands from config.toml.
+	toml::table root = toml::parse("[shortcuts]\nUNDO = \"Ctrl+Alt+Z\"\nSAVE = \"\"\nOTHER_BUILD_ACTION = \"F12\"\n");
+	ApplyChanges(root, DiffOverrides(ShortcutOverrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "OTHER_BUILD_ACTION", "F12" } }, overrides));
+	CHECK(ReadOverrides(root).overrides == overrides);
 }

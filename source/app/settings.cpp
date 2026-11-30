@@ -22,17 +22,21 @@
 #include "app/preferences/preferences_model.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui_ids.h"
+#include "ui/menubar/shortcut_map.h"
 #include "ui/managers/vsync_policy.h"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/fmt/ostr.h>
 #include <toml++/toml.h>
 
+#include "util/atomic_file_write.h"
 #include "util/file_system.h"
 
 #include <iostream>
 #include <fstream>
 #include <limits>
+#include <optional>
+#include <sstream>
 #include <string>
 
 static toml::table g_settings_table;
@@ -240,7 +244,7 @@ static void populateDefaultTechnicalItems(toml::table& table) {
 	table.insert_or_assign("technical_items", std::move(tech_sec));
 }
 
-bool Settings::IO(IOMode mode)
+bool Settings::IO(IOMode mode, const std::function<void(toml::table&)>& edit_before_write)
 {
     if (mode == LOAD) {
 		const auto config_path = FileSystem::GetConfigFilePath();
@@ -639,21 +643,20 @@ bool Settings::IO(IOMode mode)
         if (cur_sec) {
             cur_sec->insert_or_assign("palette_dynamic_style", resolvedStyle);
         }
+        // Keyboard shortcuts are saved only through File > Keyboard Shortcuts..., right away. Take
+        // them from disk so this save keeps the ones another editor instance saved meanwhile.
+        if (const std::optional<toml::table> on_disk = readSavedTable()) {
+            rme::ui::shortcuts::CopySavedSection(g_settings_table, *on_disk);
+        }
+        if (edit_before_write) {
+            edit_before_write(g_settings_table);
+        }
         const auto config_path = FileSystem::GetConfigSavePath();
-        std::ofstream file(config_path, std::ios::binary);
-        if (file.is_open()) {
-            file << g_settings_table;
-            file.flush();
-            if (file.fail()) {
-                spdlog::error("Failed to write to {}", FileSystem::PathToUtf8(config_path));
-                saved = false;
-            }
-            file.close();
-            if (file.fail()) {
-                saved = false;
-            }
-        } else {
-            spdlog::error("Failed to open {} for writing", FileSystem::PathToUtf8(config_path));
+        // A failed write must not truncate the config.toml already on disk.
+        std::ostringstream text;
+        text << g_settings_table;
+        if (!WriteFileAtomically(config_path, text.str())) {
+            spdlog::error("Failed to write {}", FileSystem::PathToUtf8(config_path));
             saved = false;
         }
     }
@@ -670,7 +673,27 @@ void Settings::load() {
 	IO(LOAD);
 }
 
+std::optional<toml::table> Settings::readSavedTable() const {
+	const auto config_path = FileSystem::GetConfigFilePath();
+	try {
+		std::ifstream config_file(config_path, std::ios::binary);
+		if (!config_file.is_open()) {
+			return std::nullopt;
+		}
+		return toml::parse(config_file, FileSystem::PathToUtf8(config_path));
+	} catch (const toml::parse_error& err) {
+		spdlog::error("Failed to parse {}: {}", FileSystem::PathToUtf8(config_path), err.description());
+	} catch (const std::exception& err) {
+		spdlog::error("Failed to read {}: {}", FileSystem::PathToUtf8(config_path), err.what());
+	}
+	return std::nullopt;
+}
+
 bool Settings::save(bool endoftheworld)
 {
     return IO(SAVE);
+}
+
+bool Settings::saveWith(const std::function<void(toml::table&)>& edit) {
+	return IO(SAVE, edit);
 }

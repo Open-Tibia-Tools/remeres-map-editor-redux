@@ -376,6 +376,9 @@ protected:
 
 	std::unordered_map<std::string, std::unique_ptr<MenuBar::Action>> actions;
 
+	// The valid entries of [shortcuts]; the ignored ones are added to `warnings`.
+	[[nodiscard]] static rme::ui::shortcuts::ShortcutOverrides ReadShortcutOverrides(const toml::table& root, std::vector<std::string>& warnings);
+
 	// Filled by MenuBarLoader, one entry per action in menu order.
 	void RegisterShortcutEntry(const std::string& action, MenuBar::ActionID id, const std::string& menu_path, const std::string& default_shortcut);
 	std::vector<MenuBar::ShortcutEntry> shortcut_entries;

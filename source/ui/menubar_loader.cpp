@@ -146,7 +146,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		}
 
 		if (!default_hotkey.empty() && !MainMenuBar::IsValidShortcut(default_hotkey)) {
-			warnings.push_back("Invalid hotkey.");
+			warnings.push_back("Invalid hotkey '" + default_hotkey + "' for " + path + " in menubar.xml.");
 		}
 
 		wxMenuItem* tmp = parent->Append(
