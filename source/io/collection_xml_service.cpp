@@ -334,71 +334,12 @@ bool CollectionXmlService::EnsurePaletteInclude(
 		std::filesystem::path relPath = std::filesystem::relative(tilesetFile, palettesPath.parent_path(), ec);
 		std::string includeRelPath = ec ? ("tilesets/collections/" + SanitizeTilesetFilename(tilesetName) + ".xml") : relPath.generic_string();
 
-		pugi::xml_node root = doc.child("materials");
+		pugi::xml_node root = PalettesRoot(doc);
 		if (!root) {
-			root = doc.child("palettes");
+			outErrorMessage = "Invalid palettes.xml structure: no root found";
+			return false;
 		}
-		if (!root) {
-			root = doc.first_child();
-		}
-
-		pugi::xml_node targetPal;
-		for (pugi::xml_node palNode = root ? root.child("palette") : doc.child("palette"); palNode; palNode = palNode.next_sibling("palette")) {
-			if (as_lower_str(palNode.attribute("name").as_string()) == as_lower_str(paletteName)) {
-				targetPal = palNode;
-				break;
-			}
-		}
-
-		if (!targetPal) {
-			if (root) {
-				targetPal = root.append_child("palette");
-				targetPal.append_attribute("name").set_value(paletteName.c_str());
-			} else {
-				outErrorMessage = "Invalid palettes.xml structure: no root found";
-				return false;
-			}
-		}
-
-		pugi::xml_node tilesetNode = targetPal.child("tileset");
-		if (!tilesetNode) {
-			tilesetNode = targetPal.append_child("tileset");
-		}
-
-		// Check if explicit include file is already present
-		bool alreadyIncluded = false;
-		std::string normIncludeRel = as_lower_str(includeRelPath);
-		std::replace(normIncludeRel.begin(), normIncludeRel.end(), '\\', '/');
-
-		for (pugi::xml_node inc = tilesetNode.child("include"); inc; inc = inc.next_sibling("include")) {
-			std::string existingFolder = inc.attribute("folder").as_string();
-			if (!existingFolder.empty()) {
-				std::string normFolder = as_lower_str(existingFolder);
-				std::replace(normFolder.begin(), normFolder.end(), '\\', '/');
-				if (!normFolder.ends_with('/')) {
-					normFolder.push_back('/');
-				}
-				if (normIncludeRel.starts_with(normFolder)) {
-					alreadyIncluded = true;
-					break;
-				}
-			}
-
-			std::string existingFile = inc.attribute("file").as_string();
-			if (!existingFile.empty()) {
-				std::string normExisting = as_lower_str(existingFile);
-				std::replace(normExisting.begin(), normExisting.end(), '\\', '/');
-				if (normExisting == normIncludeRel) {
-					alreadyIncluded = true;
-					break;
-				}
-			}
-		}
-
-		if (!alreadyIncluded) {
-			pugi::xml_node newInc = tilesetNode.append_child("include");
-			newInc.append_attribute("file").set_value(includeRelPath.c_str());
-		}
+		EnsurePaletteTilesetInclude(root, paletteName, includeRelPath);
 
 		if (!doc.save_file(palettesPath.wstring().c_str(), "    ", pugi::format_default, pugi::encoding_utf8)) {
 			outErrorMessage = std::format("Failed to save updated palettes.xml to '{}'", palettesPath.string());

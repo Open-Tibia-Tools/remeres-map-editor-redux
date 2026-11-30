@@ -1,5 +1,6 @@
 #include "brushes/creator/brush_creator_model.h"
 #include "io/brush_creator_xml.h"
+#include "io/collection_tileset_xml.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -40,7 +41,6 @@ TEST_CASE("candidate pools keep items no brush or border uses", "[brush_creator]
 	ground.in_brush = true;
 	REQUIRE_FALSE(InPool(Pool::UnassignedGrounds, ground));
 
-	REQUIRE(AllPools().size() == 2);
 	REQUIRE(Label(Pool::UnassignedGrounds) == "Unassigned grounds");
 }
 
@@ -134,6 +134,8 @@ TEST_CASE("an export is checked before anything is written", "[brush_creator]") 
 	input.export_border = true;
 	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 1072, .chance = 25, .is_ground = false } };
 	REQUIRE(Validate(input) == std::vector<std::string> { "Item 1072 is not a ground item." });
+	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 4515, .chance = 25, .in_other_brush = true } };
+	REQUIRE(Validate(input) == std::vector<std::string> { "Item 4515 already belongs to another brush." });
 	input.ground.variants = { { .id = 300, .chance = 2500 }, { .id = 301, .chance = std::nullopt } };
 	REQUIRE(Validate(input) == std::vector<std::string> { "Item 301 needs a whole number as its chance." });
 
@@ -193,4 +195,233 @@ TEST_CASE("new entries go next to the files a materials.xml section loads", "[br
 	REQUIRE_FALSE(BrushCreatorXml::EnsureCreatorInclude(materials, "brushes", brushes.relative_dir));
 	REQUIRE(Xml(materials.child("brushes")) ==
 		"<brushes><include file=\"data/brushes.xml\" /><include file=\"more.xml\" /><include file=\"data/brush_creator.xml\" /></brushes>");
+}
+
+TEST_CASE("new pools find borderless grounds and mountain pieces", "[brush_creator]") {
+	ItemFacts borderless { .id = 300, .ground = true, .in_brush = true, .in_borderless_ground_brush = true };
+	REQUIRE(InPool(Pool::GroundsWithoutBorder, borderless));
+	REQUIRE_FALSE(InPool(Pool::UnassignedGrounds, borderless));
+	borderless.unpassable = true; // only walkable grounds
+	REQUIRE_FALSE(InPool(Pool::GroundsWithoutBorder, borderless));
+	REQUIRE_FALSE(InPool(Pool::GroundsWithoutBorder, ItemFacts { .id = 301, .ground = true, .in_brush = true }));
+
+	ItemFacts mountain { .id = 400, .ground = true, .unpassable = true, .blocks_missiles = true };
+	REQUIRE(InPool(Pool::MountainPieces, mountain));
+	ItemFacts mountain_border { .id = 401, .border_like = true, .unpassable = true, .blocks_missiles = true };
+	REQUIRE(InPool(Pool::MountainPieces, mountain_border));
+	ItemFacts wall_like { .id = 402, .unpassable = true, .blocks_missiles = true }; // neither ground nor border-like
+	REQUIRE_FALSE(InPool(Pool::MountainPieces, wall_like));
+	ItemFacts window = mountain;
+	window.blocks_missiles = false;
+	REQUIRE_FALSE(InPool(Pool::MountainPieces, window));
+	ItemFacts used = mountain;
+	used.in_brush = true;
+	REQUIRE_FALSE(InPool(Pool::MountainPieces, used));
+	used = mountain;
+	used.in_doodad_brush = true;
+	REQUIRE_FALSE(InPool(Pool::MountainPieces, used));
+
+	REQUIRE(AllPools().size() == 4);
+	REQUIRE(Label(Pool::MountainPieces) == "Mountain pieces");
+}
+
+TEST_CASE("candidates can be grouped by name", "[brush_creator]") {
+	const std::vector<NamedItem> items {
+		{ 30, "Stone Wall" },
+		{ 12, "stone wall " },
+		{ 20, "mountain" },
+		{ 12, "stone wall" },
+		{ 5, "" },
+		{ 7, "  " },
+		{ 25, "Mountain" },
+	};
+	REQUIRE(GroupByName(items) == std::vector<std::vector<uint16_t>> { { 5 }, { 7 }, { 12, 30 }, { 20, 25 } });
+	REQUIRE(GroupByName({}).empty());
+}
+
+TEST_CASE("a wall draft is checked per alignment", "[brush_creator]") {
+	REQUIRE(AllWallAlignments().size() == WallAlignmentCount);
+	REQUIRE(WallAlignmentKey(WallAlignment::Corner) == "corner");
+	REQUIRE(WallAlignmentKey(WallAlignment::SouthT) == "south T");
+	REQUIRE(WallAlignmentKey(WallAlignment::NortheastDiagonal) == "northeast diagonal");
+	REQUIRE(WallAlignmentLabel(WallAlignment::EastEnd) == "East end");
+
+	const std::vector<std::string> names { "stone wall" };
+	ExportInput input;
+	input.existing_brush_names = names;
+	input.export_wall = true;
+	REQUIRE(Validate(input) == std::vector<std::string> { "The wall brush needs a name.", "The wall brush has no items: add at least one." });
+
+	input.wall.name = "Stone Wall";
+	input.wall.at(WallAlignment::Horizontal) = { { .id = 1050, .chance = 500 }, { .id = 1052, .chance = 0 } };
+	input.wall.at(WallAlignment::Vertical) = { { .id = 1049, .chance = 0 } };
+	input.wall.at(WallAlignment::Pole) = {
+		{ .id = 1050, .chance = 10 },
+		{ .id = 1060, .chance = std::nullopt },
+		{ .id = 1061, .chance = -1, .is_ground = true, .in_other_brush = true },
+	};
+	REQUIRE(input.wall.LookId() == 1050);
+	REQUIRE(Validate(input) == std::vector<std::string> {
+		"A brush named \"Stone Wall\" already exists.",
+		"The \"vertical\" alignment needs an item with a chance above 0.",
+		"Item 1050 is listed twice in the wall brush.",
+		"Item 1060 needs a whole number as its chance.",
+		"Item 1061 has a negative chance.",
+		"Item 1061 is a ground item, not a wall piece.",
+		"Item 1061 already belongs to another brush.",
+	});
+
+	input.wall.name = "new wall";
+	input.wall.at(WallAlignment::Vertical) = { { .id = 1049, .chance = 400 } };
+	input.wall.at(WallAlignment::Pole).clear();
+	REQUIRE(Validate(input).empty());
+	REQUIRE(WallDraft {}.empty());
+	REQUIRE_FALSE(WallDraft {}.LookId().has_value());
+}
+
+TEST_CASE("a doodad draft is checked like a ground brush plus its thickness", "[brush_creator]") {
+	const auto suggested = SuggestDoodadItems(std::vector<uint16_t> { 2707, 2708 });
+	REQUIRE(suggested.size() == 2);
+	REQUIRE(suggested[1].id == 2708);
+	REQUIRE(suggested[1].chance == kDoodadItemChance);
+
+	ExportInput input;
+	input.export_doodad = true;
+	input.doodad.name = "trees";
+	input.doodad.items = { { 2707, 0 }, { 2707, std::nullopt } };
+	input.doodad.thickness = 0;
+	REQUIRE(Validate(input) == std::vector<std::string> {
+		"Item 2707 is listed twice in the doodad brush.",
+		"Item 2707 needs a whole number as its chance.",
+		"At least one doodad item needs a chance above 0.",
+		"The thickness must be a/b with 1 <= a <= b <= 100.",
+	});
+
+	input.doodad.items = suggested;
+	input.doodad.thickness = 12;
+	REQUIRE(Validate(input).empty());
+	input.doodad.thickness = 50;
+	input.doodad.thickness_ceiling = 25; // a above b
+	REQUIRE(Validate(input).size() == 1);
+	input.doodad.thickness = 25;
+	input.doodad.thickness_ceiling = 101;
+	REQUIRE(Validate(input).size() == 1);
+
+	input.doodad.thickness_ceiling = 100;
+	input.doodad.items.clear();
+	REQUIRE(Validate(input) == std::vector<std::string> { "The doodad brush has no items: add at least one." });
+}
+
+TEST_CASE("brushes of one export have different names and valid tilesets", "[brush_creator]") {
+	const std::vector<std::string> terrain { "Nature", "City Walls" };
+	const std::vector<std::string> doodad { "Nature" };
+	ExportInput input;
+	input.existing_terrain_tilesets = terrain;
+	input.existing_doodad_tilesets = doodad;
+	input.export_ground = true;
+	input.ground.name = "marsh";
+	input.ground.variants = { { 300, 2500 } };
+	input.export_wall = true;
+	input.wall.name = "Marsh";
+	input.wall.at(WallAlignment::Horizontal) = { { .id = 1050, .chance = 500 } };
+	input.export_doodad = true;
+	input.doodad.name = "reeds";
+	input.doodad.items = { { 2707, 10 } };
+	REQUIRE(Validate(input) == std::vector<std::string> { "Two brushes in this export are named \"Marsh\"." });
+
+	input.wall.name = "marsh wall";
+	input.ground_tileset = { TilesetTarget::Mode::Existing, "nature" };
+	input.wall_tileset = { TilesetTarget::Mode::New, "  " };
+	input.doodad_tileset = { TilesetTarget::Mode::New, "NATURE" };
+	REQUIRE(Validate(input) == std::vector<std::string> {
+		"The new tileset of the wall brush needs a name.",
+		"A Doodad tileset named \"NATURE\" already exists: choose it from the list instead.",
+	});
+
+	input.wall_tileset = { TilesetTarget::Mode::Existing, "Snow" };
+	input.doodad_tileset = { TilesetTarget::Mode::New, "Marsh" };
+	REQUIRE(Validate(input) == std::vector<std::string> { "The Terrain tileset \"Snow\" does not exist." });
+	input.wall_tileset = { TilesetTarget::Mode::New, "Marsh" }; // a new Terrain tileset may share a Doodad tileset's name
+	REQUIRE(Validate(input).empty());
+	input.export_wall = false; // the target of a brush that is not exported is not checked
+	input.wall_tileset = { TilesetTarget::Mode::Existing, "Snow" };
+	REQUIRE(Validate(input).empty());
+
+	REQUIRE(PaletteName(TilesetPalette::Doodad) == "Doodad");
+	REQUIRE(ExportSummary(input, 9u) == "border 9, ground brush \"marsh\" and doodad brush \"reeds\"");
+	input.export_doodad = false;
+	REQUIRE(ExportSummary(input, std::nullopt) == "ground brush \"marsh\"");
+}
+
+TEST_CASE("the export writes the editor's own wall and doodad XML", "[brush_creator]") {
+	pugi::xml_document doc;
+	pugi::xml_node materials = doc.append_child("materials");
+
+	WallDraft wall { .name = "marsh wall" };
+	wall.at(WallAlignment::Vertical) = { { .id = 1049, .chance = 400 } };
+	wall.at(WallAlignment::Horizontal) = { { .id = 1050, .chance = 500 }, { .id = 1052, .chance = 0 } };
+	wall.at(WallAlignment::SouthT) = { { .id = 1060, .chance = 1 } };
+	BrushCreatorXml::AppendWallBrush(materials, wall);
+
+	DoodadDraft doodad { .name = "reeds", .items = { { 2707, 10 }, { 2708, 5 } }, .on_blocking = true, .thickness = 12 };
+	BrushCreatorXml::AppendDoodadBrush(materials, doodad);
+
+	REQUIRE(Xml(materials) ==
+		"<materials>"
+		"<brush name=\"marsh wall\" type=\"wall\" server_lookid=\"1050\">"
+		"<wall type=\"horizontal\"><item id=\"1050\" chance=\"500\" /><item id=\"1052\" chance=\"0\" /></wall>"
+		"<wall type=\"vertical\"><item id=\"1049\" chance=\"400\" /></wall>"
+		"<wall type=\"south T\"><item id=\"1060\" chance=\"1\" /></wall>"
+		"</brush>"
+		"<brush name=\"reeds\" type=\"doodad\" server_lookid=\"2707\" draggable=\"true\" on_blocking=\"true\" one_size=\"false\" "
+		"redo_borders=\"false\" thickness=\"12/100\"><item id=\"2707\" chance=\"10\" /><item id=\"2708\" chance=\"5\" /></brush>"
+		"</materials>");
+
+	pugi::xml_document tileset_doc;
+	BrushCreatorXml::InitTilesetDocument(tileset_doc, "Marsh");
+	std::ostringstream out;
+	tileset_doc.save(out, "", pugi::format_raw);
+	REQUIRE(out.str() == "<?xml version=\"1.0\" encoding=\"utf-8\"?><tileset name=\"Marsh\" />");
+}
+
+TEST_CASE("a new tileset gets an include in palettes.xml unless one covers it", "[brush_creator]") {
+	pugi::xml_document doc;
+	REQUIRE(doc.load(
+		"<palettes>"
+		"<palette name=\"Terrain\"><tileset><include file=\"tilesets/terrain/Nature.xml\" /></tileset></palette>"
+		"<palette name=\"Doodad\"><tileset><include folder=\"tilesets\\Doodad\" /></tileset></palette>"
+		"</palettes>"
+	));
+	const pugi::xml_node root = rme::collection::PalettesRoot(doc);
+	REQUIRE(std::string(root.name()) == "palettes");
+
+	using rme::collection::EnsurePaletteTilesetInclude;
+	REQUIRE(EnsurePaletteTilesetInclude(root, "terrain", "tilesets/terrain/Marsh.xml"));
+	REQUIRE_FALSE(EnsurePaletteTilesetInclude(root, "Terrain", "tilesets\\Terrain\\marsh.xml")); // same file
+	REQUIRE_FALSE(EnsurePaletteTilesetInclude(root, "Doodad", "tilesets/doodad/Marsh.xml")); // the folder loads it
+	REQUIRE(EnsurePaletteTilesetInclude(root, "Item", "tilesets/item/Marsh.xml")); // a missing palette is added
+	REQUIRE(Xml(root) ==
+		"<palettes>"
+		"<palette name=\"Terrain\"><tileset><include file=\"tilesets/terrain/Nature.xml\" /><include file=\"tilesets/terrain/Marsh.xml\" /></tileset></palette>"
+		"<palette name=\"Doodad\"><tileset><include folder=\"tilesets\\Doodad\" /></tileset></palette>"
+		"<palette name=\"Item\"><tileset><include file=\"tilesets/item/Marsh.xml\" /></tileset></palette>"
+		"</palettes>");
+
+	// materials.xml <tilesets> must declare the file too; a folder include reaches subfolders only with
+	// subfolders="true", as the material loader reads it.
+	pugi::xml_document materials_doc;
+	REQUIRE(materials_doc.load("<materials><tilesets><include folder=\"tilesets/\" /></tilesets></materials>"));
+	pugi::xml_node tilesets = materials_doc.child("materials").child("tilesets");
+	using rme::collection::SectionIncludesFile;
+	REQUIRE(SectionIncludesFile(tilesets, "tilesets/Marsh.xml"));
+	REQUIRE_FALSE(SectionIncludesFile(tilesets, "tilesets/terrain/Marsh.xml"));
+	REQUIRE(rme::collection::EnsureSectionFileInclude(tilesets, "tilesets/terrain/Marsh.xml"));
+	REQUIRE_FALSE(rme::collection::EnsureSectionFileInclude(tilesets, "tilesets/terrain/Marsh.xml"));
+	tilesets.child("include").append_attribute("subfolders").set_value(true);
+	REQUIRE(SectionIncludesFile(tilesets, "tilesets/doodad/Reeds.xml"));
+	REQUIRE(Xml(tilesets) == "<tilesets><include folder=\"tilesets/\" subfolders=\"true\" /><include file=\"tilesets/terrain/Marsh.xml\" /></tilesets>");
+
+	pugi::xml_document shallow;
+	REQUIRE(shallow.load("<palettes><palette name=\"Terrain\"><tileset><include folder=\"tilesets\" /></tileset></palette></palettes>"));
+	REQUIRE(EnsurePaletteTilesetInclude(shallow.child("palettes"), "Terrain", "tilesets/terrain/Marsh.xml"));
 }

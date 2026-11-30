@@ -5,6 +5,7 @@
 #include "ui/dialogs/brush_creator/candidate_panel.h"
 
 #include "brushes/creator/brush_creator_model.h"
+#include "brushes/ground/ground_brush.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "ui/theme.h"
 #include "util/common.h"
@@ -18,7 +19,7 @@
 #include <wx/statbox.h>
 #include <wx/stattext.h>
 
-#include <algorithm>
+#include <array>
 #include <format>
 #include <optional>
 #include <string>
@@ -88,6 +89,14 @@ private:
 
 namespace {
 
+	bool InBorderlessGroundBrush(const Brush* brush) {
+		if (!brush || !brush->is<GroundBrush>()) {
+			return false;
+		}
+		const GroundBrush* ground = brush->as<GroundBrush>();
+		return ground->getBorders().empty() && !ground->hasOptionalBorder();
+	}
+
 	std::optional<BrushCreator::ItemFacts> FactsOf(ServerItemId id) {
 		const auto definition = g_item_definitions.get(id);
 		if (!definition || definition.clientId() == 0) {
@@ -102,10 +111,25 @@ namespace {
 			.registered_border = definition.hasFlag(ItemFlag::IsBorder),
 			.in_brush = editor.brush != nullptr,
 			.in_doodad_brush = editor.doodad_brush != nullptr,
+			.in_borderless_ground_brush = InBorderlessGroundBrush(editor.brush),
+			.unpassable = definition.hasFlag(ItemFlag::Unpassable),
+			.blocks_missiles = definition.hasFlag(ItemFlag::BlockMissiles),
 		};
 	}
 
-	std::string GroupLabel(std::span<const uint16_t> group) {
+	std::string ItemName(uint16_t id) {
+		const auto definition = g_item_definitions.get(id);
+		return definition ? std::string(definition.name()) : std::string();
+	}
+
+	std::string GroupLabel(std::span<const uint16_t> group, BrushCreator::Grouping grouping) {
+		if (grouping == BrushCreator::Grouping::Name) {
+			std::string name = ItemName(group.front());
+			if (name.empty()) {
+				name = std::format("Item {}", group.front());
+			}
+			return group.size() == 1 ? name : std::format("{}  ({} items)", name, group.size());
+		}
 		if (group.size() == 1) {
 			return std::format("{}", group.front());
 		}
@@ -113,6 +137,18 @@ namespace {
 	}
 
 	constexpr ServerItemId kFirstRealItem = 100; // below: meta items
+
+	constexpr std::array<BrushCreator::Grouping, 2> kGroupings { BrushCreator::Grouping::ConsecutiveIds, BrushCreator::Grouping::Name };
+
+	std::string_view GroupingLabel(BrushCreator::Grouping grouping) {
+		return grouping == BrushCreator::Grouping::Name ? "Group by name" : "Group by consecutive ids";
+	}
+
+	template <typename Enum>
+	Enum ChoiceValue(const wxChoice* choice, std::span<const Enum> values) {
+		const int selection = choice->GetSelection();
+		return selection >= 0 && static_cast<size_t>(selection) < values.size() ? values[static_cast<size_t>(selection)] : values.front();
+	}
 
 } // namespace
 
@@ -128,12 +164,28 @@ CandidatePanel::CandidatePanel(wxWindow* parent, Callbacks callbacks_) :
 		pool_choice->Append(wxstr(BrushCreator::Label(pool)));
 	}
 	pool_choice->SetSelection(0);
-	pool_choice->SetToolTip("Unregistered borders: items drawn like borders that no <border> uses.\nUnassigned grounds: ground items no ground brush uses.");
+	pool_choice->SetToolTip(
+		"Unregistered borders: items drawn like borders that no <border> uses.\n"
+		"Unassigned grounds: ground items no ground brush uses.\n"
+		"Grounds without a border: walkable grounds of a ground brush that has no border yet. They show which\n"
+		"grounds need one; build the border from border pieces and add it to that brush in its XML (an item\n"
+		"belongs to one brush, so these grounds cannot join a new ground brush).\n"
+		"Mountain pieces: grounds and border pieces that block movement and missiles and no brush uses.");
 	pool_choice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { OnPoolChanged(); });
 	box->Add(pool_choice, wxSizerFlags().Expand().Border(wxALL, gap));
 
+	grouping_choice = new wxChoice(host, wxID_ANY);
+	for (const BrushCreator::Grouping grouping : kGroupings) {
+		grouping_choice->Append(wxstr(GroupingLabel(grouping)));
+	}
+	grouping_choice->SetSelection(0);
+	grouping_choice->SetToolTip(
+		"Consecutive ids: new borders and grounds are usually added to a client together.\n"
+		"Name: the pieces of one wall or mountain usually share a name.");
+	grouping_choice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { RefreshCandidates(); });
+	box->Add(grouping_choice, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, gap));
+
 	group_list = new wxListBox(host, wxID_ANY, wxDefaultPosition, wxSize(-1, Theme::Grid(35)));
-	group_list->SetToolTip("Runs of consecutive item ids: new borders and grounds are usually added to a client together.");
 	group_list->Bind(wxEVT_LISTBOX, [this](wxCommandEvent&) { ShowSelectedGroup(); });
 	box->Add(group_list, wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT, gap));
 
@@ -141,44 +193,44 @@ CandidatePanel::CandidatePanel(wxWindow* parent, Callbacks callbacks_) :
 	grid->SetMinSize(wxSize(-1, Theme::Grid(45)));
 	grid->on_pick = [this](uint16_t id) {
 		if (callbacks.pick) {
-			callbacks.pick(id, pick_to_ground->GetValue() ? PickTarget::Ground : PickTarget::Border);
+			callbacks.pick(id, CurrentPickTarget());
 		}
 	};
 	box->Add(grid, wxSizerFlags(1).Expand().Border(wxALL, gap));
 
-	box->Add(new wxStaticText(host, wxID_ANY, "Clicking an item:"), wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
+	pick_label = new wxStaticText(host, wxID_ANY, wxEmptyString);
+	box->Add(pick_label, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
 	pick_to_border = new wxRadioButton(host, wxID_ANY, "fills the selected border edge", wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
 	pick_to_ground = new wxRadioButton(host, wxID_ANY, "adds it to the ground brush");
 	box->Add(pick_to_border, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
 	box->Add(pick_to_ground, wxSizerFlags().Border(wxLEFT | wxRIGHT | wxBOTTOM, gap));
 
-	auto* group_buttons = new wxBoxSizer(wxHORIZONTAL);
-	auto* as_border = new wxButton(host, wxID_ANY, "Group as border");
-	as_border->SetToolTip("Fills the 12 edges with the group's first 12 items in the order n, e, s, w, corners, diagonals.");
-	as_border->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-		if (const auto group = SelectedGroup(); !group.empty() && callbacks.group_as_border) {
-			callbacks.group_as_border(group);
-		}
-	});
-	auto* as_ground = new wxButton(host, wxID_ANY, "Group as ground");
-	as_ground->SetToolTip("Replaces the ground items with the group: the first item gets the main chance.");
-	as_ground->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-		if (const auto group = SelectedGroup(); !group.empty() && callbacks.group_as_ground) {
-			callbacks.group_as_ground(group);
-		}
-	});
-	group_buttons->Add(as_border, wxSizerFlags(1).Border(wxRIGHT, gap));
-	group_buttons->Add(as_ground, wxSizerFlags(1));
+	using GroupAction = std::function<void(std::span<const uint16_t>)> Callbacks::*;
+	const auto group_button = [this, host](const char* label, const char* tooltip, GroupAction action) {
+		auto* button = new wxButton(host, wxID_ANY, label);
+		button->SetToolTip(tooltip);
+		button->Bind(wxEVT_BUTTON, [this, action](wxCommandEvent&) {
+			const auto& callback = callbacks.*action;
+			if (const auto group = SelectedGroup(); !group.empty() && callback) {
+				callback(group);
+			}
+		});
+		return button;
+	};
+	auto* group_buttons = new wxGridSizer(2, gap, gap);
+	group_buttons->Add(group_button("Group as border", "Fills the 12 edges with the group's first 12 items in the order n, e, s, w, corners, diagonals.", &Callbacks::group_as_border), wxSizerFlags().Expand());
+	group_buttons->Add(group_button("Group as ground", "Replaces the ground items with the group: the first item gets the main chance.", &Callbacks::group_as_ground), wxSizerFlags().Expand());
+	group_buttons->Add(group_button("Group as doodad", "Replaces the doodad items with the group, each with the same chance.", &Callbacks::group_as_doodad), wxSizerFlags().Expand());
 	box->Add(group_buttons, wxSizerFlags().Expand().Border(wxALL, gap));
 
 	SetSizer(box);
+	SetPickMode(PickMode::BorderOrGround);
 	RefreshCandidates();
 }
 
 void CandidatePanel::RefreshCandidates() {
-	const auto pools = BrushCreator::AllPools();
-	const int selection = pool_choice->GetSelection();
-	const BrushCreator::Pool pool = selection >= 0 && static_cast<size_t>(selection) < pools.size() ? pools[static_cast<size_t>(selection)] : pools.front();
+	const BrushCreator::Pool pool = SelectedPool();
+	const BrushCreator::Grouping grouping = SelectedGrouping();
 
 	std::vector<uint16_t> ids;
 	for (const ServerItemId id : g_item_definitions.allIds()) {
@@ -189,12 +241,21 @@ void CandidatePanel::RefreshCandidates() {
 			ids.push_back(facts->id);
 		}
 	}
-	groups = BrushCreator::GroupConsecutive(std::move(ids));
+	if (grouping == BrushCreator::Grouping::Name) {
+		std::vector<BrushCreator::NamedItem> named;
+		named.reserve(ids.size());
+		for (const uint16_t id : ids) {
+			named.push_back({ id, ItemName(id) });
+		}
+		groups = BrushCreator::GroupByName(named);
+	} else {
+		groups = BrushCreator::GroupConsecutive(std::move(ids));
+	}
 
 	group_list->Freeze();
 	group_list->Clear();
 	for (const auto& group : groups) {
-		group_list->Append(wxstr(GroupLabel(group)));
+		group_list->Append(wxstr(GroupLabel(group, grouping)));
 	}
 	group_list->Thaw();
 	if (!groups.empty()) {
@@ -207,12 +268,39 @@ void CandidatePanel::ClearSpriteCache() {
 	grid->ClearCache();
 }
 
+void CandidatePanel::SetPickMode(PickMode mode) {
+	pick_mode = mode;
+	const bool choose = mode == PickMode::BorderOrGround;
+	switch (mode) {
+		case PickMode::BorderOrGround:
+			pick_label->SetLabel("Clicking an item:");
+			break;
+		case PickMode::Wall:
+			pick_label->SetLabel("Clicking an item adds it to the selected wall alignment.");
+			break;
+		case PickMode::Doodad:
+			pick_label->SetLabel("Clicking an item adds it to the doodad brush.");
+			break;
+	}
+	pick_to_border->Show(choose);
+	pick_to_ground->Show(choose);
+	Layout();
+}
+
 void CandidatePanel::OnPoolChanged() {
 	RefreshCandidates();
 	// Border pieces usually go into the border, grounds into the ground brush.
-	const bool borders = BrushCreator::AllPools()[static_cast<size_t>(std::max(pool_choice->GetSelection(), 0))] == BrushCreator::Pool::UnregisteredBorders;
+	const bool borders = SelectedPool() == BrushCreator::Pool::UnregisteredBorders;
 	pick_to_border->SetValue(borders);
 	pick_to_ground->SetValue(!borders);
+}
+
+BrushCreator::Pool CandidatePanel::SelectedPool() const {
+	return ChoiceValue<BrushCreator::Pool>(pool_choice, BrushCreator::AllPools());
+}
+
+BrushCreator::Grouping CandidatePanel::SelectedGrouping() const {
+	return ChoiceValue<BrushCreator::Grouping>(grouping_choice, kGroupings);
 }
 
 std::span<const uint16_t> CandidatePanel::SelectedGroup() const {
@@ -221,6 +309,18 @@ std::span<const uint16_t> CandidatePanel::SelectedGroup() const {
 		return {};
 	}
 	return groups[static_cast<size_t>(index)];
+}
+
+CandidatePanel::PickTarget CandidatePanel::CurrentPickTarget() const {
+	switch (pick_mode) {
+		case PickMode::Wall:
+			return PickTarget::Wall;
+		case PickMode::Doodad:
+			return PickTarget::Doodad;
+		case PickMode::BorderOrGround:
+			break;
+	}
+	return pick_to_ground->GetValue() ? PickTarget::Ground : PickTarget::Border;
 }
 
 void CandidatePanel::ShowSelectedGroup() {

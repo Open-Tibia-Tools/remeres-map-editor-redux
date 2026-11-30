@@ -14,14 +14,14 @@
 
 #include <wx/panel.h>
 
+class ChanceItemList;
+class TilesetTargetChoice;
 class wxCheckBox;
-class wxChoice;
-class wxDataViewListCtrl;
 class wxSpinCtrl;
 class wxTextCtrl;
 
 // Brush Creator: the ground brush being built (name, z-order, items with editable chances, whether it
-// uses the border) and the Terrain tileset it is added to.
+// uses the border) and the Terrain tileset it is listed in.
 class GroundEditorPanel : public wxPanel {
 public:
 	GroundEditorPanel(wxWindow* parent, std::function<void()> on_change);
@@ -33,14 +33,10 @@ public:
 
 	[[nodiscard]] BrushCreator::GroundDraft Draft() const;
 	[[nodiscard]] bool ExportEnabled() const;
-	// The chosen Terrain tileset; empty for none.
-	[[nodiscard]] std::string TerrainTileset() const;
+	[[nodiscard]] BrushCreator::TilesetTarget Tileset() const;
+	void SetTilesets(std::span<const std::string> terrain_tilesets);
 
 private:
-	void AppendRow(uint16_t id, int chance);
-	[[nodiscard]] bool Contains(uint16_t id) const;
-	// wxDataViewListCtrl counts rows as int but addresses them as unsigned int.
-	[[nodiscard]] unsigned int RowCount() const;
 	void Changed();
 
 	std::function<void()> on_change;
@@ -48,9 +44,9 @@ private:
 	wxCheckBox* export_ground = nullptr;
 	wxTextCtrl* name = nullptr;
 	wxSpinCtrl* z_order = nullptr;
-	wxDataViewListCtrl* items = nullptr;
+	ChanceItemList* items = nullptr;
 	wxCheckBox* use_border = nullptr;
-	wxChoice* tileset_choice = nullptr;
+	TilesetTargetChoice* tileset = nullptr;
 };
 
 #endif

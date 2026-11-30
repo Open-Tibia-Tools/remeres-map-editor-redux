@@ -11,19 +11,25 @@
 #include "io/collection_xml_service.h"
 #include "util/common.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace BrushCreatorService {
 
 	namespace {
 
 		namespace fs = std::filesystem;
+
+		// Comments and the XML declaration survive a rewrite of a file the author or the client data owns.
+		constexpr unsigned int kKeepAllNodes = pugi::parse_default | pugi::parse_comments | pugi::parse_declaration;
 
 		// One file the export writes, kept in memory until every document is built.
 		struct PendingFile {
@@ -34,7 +40,7 @@ namespace BrushCreatorService {
 		bool LoadOrCreateMaterials(const fs::path& path, pugi::xml_document& doc, std::string& error) {
 			std::error_code ec;
 			if (fs::exists(path, ec)) {
-				if (!doc.load_file(path.wstring().c_str())) {
+				if (!doc.load_file(path.wstring().c_str(), kKeepAllNodes)) {
 					error = std::format("Could not read {}.", path.string());
 					return false;
 				}
@@ -104,58 +110,294 @@ namespace BrushCreatorService {
 			return static_cast<bool>(out);
 		}
 
+		// Builds every document of one export in memory; nothing is written until Write.
+		class ExportBuilder {
+		public:
+			ExportBuilder(fs::path data_dir, ExportResult& out) :
+				base(std::move(data_dir)), result(out) { }
+
+			bool LoadMaterials() {
+				materials.path = base / "materials.xml";
+				if (!materials.doc.load_file(materials.path.wstring().c_str(), kKeepAllNodes) || !materials.doc.child("materials")) {
+					result.error = std::format("Could not read {}.", materials.path.string());
+					return false;
+				}
+				return true;
+			}
+
+			// The creator file of a materials.xml section (<borders>, <brushes>).
+			PendingFile* Open(std::string_view section) {
+				fs::path path;
+				if (!CreatorFileFor(base, materials.doc.child("materials"), section, materials_changed, path, result.error)) {
+					return nullptr;
+				}
+				path = Normalized(path);
+				// Both sections may resolve to the same folder: one document then takes both entries.
+				if (PendingFile* existing = Find(path)) {
+					return existing;
+				}
+				PendingFile* file = Add(path);
+				return LoadOrCreateMaterials(path, file->doc, result.error) ? file : nullptr;
+			}
+
+			// Adds a brush to the creator brush file, unless an earlier export that was not reloaded yet
+			// already added one with that name.
+			bool AppendBrush(const std::string& name, const std::function<void(pugi::xml_node)>& append) {
+				PendingFile* brushes = Open("brushes");
+				if (!brushes) {
+					return false;
+				}
+				pugi::xml_node root = brushes->doc.child("materials");
+				for (pugi::xml_node node = root.child("brush"); node; node = node.next_sibling("brush")) {
+					if (as_lower_str(node.attribute("name").as_string()) == as_lower_str(name)) {
+						result.error = std::format("A brush named \"{}\" was already exported and is not loaded yet: reload the data files first.", name);
+						return false;
+					}
+				}
+				append(root);
+				return true;
+			}
+
+			// Lists `brush_name` in the tileset the author chose: an existing one is extended, a new one is
+			// created and palettes.xml gets an include for it. Brushes choosing the same tileset share it.
+			bool ListInTileset(BrushCreator::TilesetPalette palette, const BrushCreator::TilesetTarget& target, const std::string& brush_name) {
+				using Mode = BrushCreator::TilesetTarget::Mode;
+				if (target.mode == Mode::None) {
+					return true;
+				}
+				const std::string palette_name(BrushCreator::PaletteName(palette));
+				const std::string name = Trimmed(target.name);
+				const fs::path path = Normalized(rme::collection::CollectionXmlService::GetTilesetFilePath(palette_name, name));
+
+				PendingFile* file = nullptr;
+				if (target.mode == Mode::Existing) {
+					file = Find(path);
+					if (!file) {
+						std::error_code ec;
+						file = Add(path);
+						if (!fs::exists(path, ec) || !file->doc.load_file(path.wstring().c_str(), kKeepAllNodes) || !file->doc.child("tileset")) {
+							result.error = std::format("Could not read the tileset file {}.", path.string());
+							return false;
+						}
+					}
+				} else {
+					file = NewTileset(palette, name, path);
+					if (!file) {
+						return false;
+					}
+				}
+				rme::collection::AppendMissingTilesetEntries(file->doc.child("tileset"), std::span<const std::string>(&brush_name, 1), {});
+				return true;
+			}
+
+			// Write order, so that no file points at a file that is not written yet: the creator files and
+			// tilesets first (tilesets name brushes of the creator file), then palettes.xml (includes new
+			// tilesets), then materials.xml (includes creator files).
+			[[nodiscard]] std::vector<const PendingFile*> Order() const {
+				std::vector<const PendingFile*> order;
+				for (const auto& file : pending) {
+					order.push_back(file.get());
+				}
+				if (palettes_changed) {
+					order.push_back(&palettes);
+				}
+				if (materials_changed) {
+					order.push_back(&materials);
+				}
+				return order;
+			}
+
+		private:
+			struct NewTilesetFile {
+				BrushCreator::TilesetPalette palette;
+				std::string name;
+				PendingFile* file = nullptr;
+			};
+
+			PendingFile* Find(const fs::path& path) {
+				for (const auto& file : pending) {
+					if (file->path == path) {
+						return file.get();
+					}
+				}
+				return nullptr;
+			}
+
+			PendingFile* Add(const fs::path& path) {
+				auto file = std::make_unique<PendingFile>();
+				file->path = path;
+				pending.push_back(std::move(file));
+				return pending.back().get();
+			}
+
+			PendingFile* NewTileset(BrushCreator::TilesetPalette palette, const std::string& name, const fs::path& path) {
+				for (const NewTilesetFile& created : new_tilesets) {
+					if (created.palette == palette && as_lower_str(created.name) == as_lower_str(name)) {
+						return created.file;
+					}
+				}
+				std::error_code ec;
+				if (Find(path) || fs::exists(path, ec)) {
+					result.error = std::format("The new tileset \"{}\" would be written to {}, which is already in use: choose another name.", name, path.string());
+					return nullptr;
+				}
+				if (!IncludeNewTileset(palette, path)) {
+					return nullptr;
+				}
+				PendingFile* file = Add(path);
+				BrushCreatorXml::InitTilesetDocument(file->doc, name);
+				new_tilesets.push_back({ palette, name, file });
+				return file;
+			}
+
+			// A new tileset file is loaded only when materials.xml <tilesets> declares it and palettes.xml
+			// lists it under its palette: both get a file include unless an include already covers it.
+			bool IncludeNewTileset(BrushCreator::TilesetPalette palette, const fs::path& tileset_path) {
+				const std::optional<std::string> from_materials = RelativeBelow(tileset_path, Normalized(base));
+				if (!from_materials) {
+					result.error = std::format("{} is not below the data folder {}.", tileset_path.string(), base.string());
+					return false;
+				}
+				pugi::xml_node materials_root = materials.doc.child("materials");
+				pugi::xml_node tilesets = materials_root.child("tilesets");
+				if (!tilesets) {
+					tilesets = materials_root.append_child("tilesets");
+				}
+				materials_changed = rme::collection::EnsureSectionFileInclude(tilesets, *from_materials) || materials_changed;
+
+				if (palettes.path.empty()) {
+					palettes.path = Normalized(rme::collection::CollectionXmlService::GetPalettesXmlPath());
+					if (!palettes.doc.load_file(palettes.path.wstring().c_str(), kKeepAllNodes)) {
+						result.error = std::format("Could not read {}.", palettes.path.string());
+						return false;
+					}
+				}
+				const pugi::xml_node root = rme::collection::PalettesRoot(palettes.doc);
+				if (!root || root.type() != pugi::node_element) {
+					result.error = std::format("{} has no root element.", palettes.path.string());
+					return false;
+				}
+				const std::optional<std::string> from_palettes = RelativeBelow(tileset_path, palettes.path.parent_path());
+				if (!from_palettes) {
+					result.error = std::format("{} is not below the folder of {}.", tileset_path.string(), palettes.path.string());
+					return false;
+				}
+				palettes_changed = rme::collection::EnsurePaletteTilesetInclude(root, BrushCreator::PaletteName(palette), *from_palettes) || palettes_changed;
+				return true;
+			}
+
+			// `path` relative to `dir` with forward slashes, as UTF-8 for the XML; nullopt when it is not below `dir`.
+			static std::optional<std::string> RelativeBelow(const fs::path& path, const fs::path& dir) {
+				std::error_code ec;
+				const fs::path relative = fs::relative(path, dir, ec);
+				if (ec || relative.empty() || *relative.begin() == "..") {
+					return std::nullopt;
+				}
+				const std::u8string text = relative.generic_u8string();
+				return std::string(text.begin(), text.end());
+			}
+
+			static std::string Trimmed(const std::string& text) {
+				const size_t first = text.find_first_not_of(" \t");
+				if (first == std::string::npos) {
+					return {};
+				}
+				return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+			}
+
+			fs::path base;
+			ExportResult& result;
+			PendingFile materials;
+			bool materials_changed = false;
+			PendingFile palettes;
+			bool palettes_changed = false;
+			std::vector<std::unique_ptr<PendingFile>> pending;
+			std::vector<NewTilesetFile> new_tilesets;
+		};
+
+		// Creates the missing folders of `dir`; returns the ones it created, outermost first.
+		std::vector<fs::path> CreateMissingDirectories(const fs::path& dir) {
+			std::error_code ec;
+			std::vector<fs::path> missing;
+			for (fs::path current = dir; !current.empty() && !fs::exists(current, ec); current = current.parent_path()) {
+				missing.push_back(current);
+				if (current == current.parent_path()) {
+					break;
+				}
+			}
+			fs::create_directories(dir, ec);
+			std::ranges::reverse(missing);
+			return missing;
+		}
+
+		// All-or-nothing writes: each file's previous bytes are kept, and a failed write puts back the files
+		// already written (a new file is removed, and so are the folders made for it), so a retry starts
+		// from the same state.
+		bool WriteAll(std::span<const PendingFile* const> order, ExportResult& result) {
+			std::error_code ec;
+			std::vector<Snapshot> written;
+			std::vector<fs::path> created_dirs; // in creation order
+			for (const PendingFile* file : order) {
+				Snapshot snapshot { file->path, std::nullopt };
+				if (fs::exists(file->path, ec)) {
+					std::string bytes;
+					if (!ReadBytes(file->path, bytes)) {
+						result.error = std::format("Could not read {} before writing it.", file->path.string());
+					} else {
+						snapshot.original = std::move(bytes);
+					}
+				}
+				if (result.error.empty()) {
+					for (fs::path& dir : CreateMissingDirectories(file->path.parent_path())) {
+						created_dirs.push_back(std::move(dir));
+					}
+					if (file->doc.save_file(file->path.wstring().c_str(), "    ")) {
+						written.push_back(std::move(snapshot));
+						continue;
+					}
+					result.error = std::format("Could not write {}.", file->path.string());
+					// A failed save may have truncated the file: it is restored with the others.
+					written.push_back(std::move(snapshot));
+				}
+				for (auto it = written.rbegin(); it != written.rend(); ++it) {
+					if (!Restore(*it)) {
+						result.not_restored.push_back(it->path.string());
+					}
+				}
+				for (auto it = created_dirs.rbegin(); it != created_dirs.rend(); ++it) {
+					fs::remove(*it, ec); // only empty folders: a file that could not be removed keeps its folder
+				}
+				return false;
+			}
+			for (const Snapshot& snapshot : written) {
+				result.written_files.push_back(snapshot.path.string());
+			}
+			return true;
+		}
+
 	} // namespace
 
-	ExportResult Export(const ExportRequest& request) {
+	ExportResult Export(const BrushCreator::ExportInput& input) {
 		ExportResult result;
-		const BrushCreator::ExportInput& input = request.input;
 		if (const std::vector<std::string> problems = BrushCreator::Validate(input); !problems.empty()) {
 			result.error = problems.front();
 			return result;
 		}
 
 		const fs::path base = DataDirectory();
-		const fs::path materials_path = base / "materials.xml";
 		std::error_code ec;
-		if (base.empty() || !fs::exists(materials_path, ec)) {
+		if (base.empty() || !fs::exists(base / "materials.xml", ec)) {
 			result.error = "The loaded client has no modular data folder (materials.xml), so the Brush Creator cannot export to it.";
 			return result;
 		}
 
-		PendingFile materials;
-		materials.path = materials_path;
-		if (!materials.doc.load_file(materials_path.wstring().c_str()) || !materials.doc.child("materials")) {
-			result.error = std::format("Could not read {}.", materials_path.string());
+		ExportBuilder builder(base, result);
+		if (!builder.LoadMaterials()) {
 			return result;
 		}
-		pugi::xml_node materials_root = materials.doc.child("materials");
-		bool materials_changed = false;
 
-		std::vector<std::unique_ptr<PendingFile>> pending;
-		const auto open = [&](std::string_view section) -> PendingFile* {
-			fs::path path;
-			if (!CreatorFileFor(base, materials_root, section, materials_changed, path, result.error)) {
-				return nullptr;
-			}
-			path = Normalized(path);
-			// Both sections may resolve to the same folder: one document then takes both entries.
-			for (const auto& existing : pending) {
-				if (existing->path == path) {
-					return existing.get();
-				}
-			}
-			auto file = std::make_unique<PendingFile>();
-			file->path = path;
-			if (!LoadOrCreateMaterials(path, file->doc, result.error)) {
-				return nullptr;
-			}
-			pending.push_back(std::move(file));
-			return pending.back().get();
-		};
-
-		const std::string label = input.export_ground ? input.ground.name : std::string("Brush Creator border");
 		if (input.export_border) {
-			PendingFile* borders = open("borders");
+			PendingFile* borders = builder.Open("borders");
 			if (!borders) {
 				return result;
 			}
@@ -165,86 +407,41 @@ namespace BrushCreatorService {
 				border_ids.push_back(node.attribute("id").as_uint());
 			}
 			result.border_id = BrushCreator::NextBorderId(border_ids);
+			const std::string label = input.export_ground ? input.ground.name : std::string("Brush Creator border");
 			BrushCreatorXml::AppendBorder(borders->doc.child("materials"), *result.border_id, input.border, label);
 		}
 
 		if (input.export_ground) {
-			PendingFile* brushes = open("brushes");
-			if (!brushes) {
+			const std::optional<uint32_t> border_id = input.ground.use_border ? result.border_id : std::nullopt;
+			if (!builder.AppendBrush(input.ground.name, [&](pugi::xml_node root) { BrushCreatorXml::AppendGroundBrush(root, input.ground, border_id); })) {
 				return result;
 			}
-			for (pugi::xml_node node = brushes->doc.child("materials").child("brush"); node; node = node.next_sibling("brush")) {
-				if (as_lower_str(node.attribute("name").as_string()) == as_lower_str(input.ground.name)) {
-					result.error = std::format("A brush named \"{}\" was already exported and is not loaded yet: reload the data files first.", input.ground.name);
-					return result;
-				}
+		}
+		if (input.export_wall) {
+			if (!builder.AppendBrush(input.wall.name, [&](pugi::xml_node root) { BrushCreatorXml::AppendWallBrush(root, input.wall); })) {
+				return result;
 			}
-			const std::optional<uint32_t> border_id = input.ground.use_border ? result.border_id : std::nullopt;
-			BrushCreatorXml::AppendGroundBrush(brushes->doc.child("materials"), input.ground, border_id);
-
-			if (!request.terrain_tileset.empty()) {
-				const fs::path tileset_path = rme::collection::CollectionXmlService::GetTilesetFilePath("Terrain", request.terrain_tileset);
-				auto file = std::make_unique<PendingFile>();
-				file->path = Normalized(tileset_path);
-				if (!fs::exists(tileset_path, ec) || !file->doc.load_file(tileset_path.wstring().c_str()) || !file->doc.child("tileset")) {
-					result.error = std::format("Could not read the tileset file {}.", tileset_path.string());
-					return result;
-				}
-				const std::string name = input.ground.name;
-				rme::collection::AppendMissingTilesetEntries(file->doc.child("tileset"), std::span<const std::string>(&name, 1), {});
-				pending.push_back(std::move(file));
+		}
+		if (input.export_doodad) {
+			if (!builder.AppendBrush(input.doodad.name, [&](pugi::xml_node root) { BrushCreatorXml::AppendDoodadBrush(root, input.doodad); })) {
+				return result;
 			}
 		}
 
-		// Every document is built before the first write, so a rejected export changes nothing. The writes
-		// are all-or-nothing: each file's previous bytes are kept, and a failed write puts back the files
-		// already written (a new file is removed), so a retry starts from the same state.
-		std::vector<const PendingFile*> order;
-		for (const auto& file : pending) {
-			order.push_back(file.get());
-		}
-		if (materials_changed) {
-			order.push_back(&materials); // last: materials.xml never points at a file that was not written
-		}
-
-		std::vector<Snapshot> written;
-		for (const PendingFile* file : order) {
-			Snapshot snapshot { file->path, std::nullopt };
-			if (fs::exists(file->path, ec)) {
-				std::string bytes;
-				if (!ReadBytes(file->path, bytes)) {
-					result.error = std::format("Could not read {} before writing it.", file->path.string());
-				} else {
-					snapshot.original = std::move(bytes);
-				}
-			}
-			if (result.error.empty()) {
-				fs::create_directories(file->path.parent_path(), ec);
-				if (file->doc.save_file(file->path.wstring().c_str(), "    ")) {
-					written.push_back(std::move(snapshot));
-					continue;
-				}
-				result.error = std::format("Could not write {}.", file->path.string());
-				// A failed save may have truncated the file: it is restored with the others.
-				written.push_back(std::move(snapshot));
-			}
-			for (auto it = written.rbegin(); it != written.rend(); ++it) {
-				if (!Restore(*it)) {
-					result.not_restored.push_back(it->path.string());
-				}
-			}
+		using BrushCreator::TilesetPalette;
+		if ((input.export_ground && !builder.ListInTileset(TilesetPalette::Terrain, input.ground_tileset, input.ground.name))
+			|| (input.export_wall && !builder.ListInTileset(TilesetPalette::Terrain, input.wall_tileset, input.wall.name))
+			|| (input.export_doodad && !builder.ListInTileset(TilesetPalette::Doodad, input.doodad_tileset, input.doodad.name))) {
 			return result;
 		}
 
-		for (const Snapshot& snapshot : written) {
-			result.written_files.push_back(snapshot.path.string());
-		}
-		result.ok = true;
+		// Every document is built before the first write, so a rejected export changes nothing.
+		result.ok = WriteAll(builder.Order(), result);
 		return result;
 	}
 
-	std::vector<std::string> TerrainTilesets() {
-		return rme::collection::CollectionXmlService::GetExistingTilesetNamesForPalette("Terrain");
+	std::vector<std::string> PaletteTilesets(BrushCreator::TilesetPalette palette) {
+		return rme::collection::CollectionXmlService::GetExistingTilesetNamesForPalette(BrushCreator::PaletteName(palette));
 	}
 
 } // namespace BrushCreatorService

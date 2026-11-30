@@ -29,6 +29,17 @@ namespace BrushCreatorXml {
 	// that passed BrushCreator::Validate (every chance set).
 	pugi::xml_node AppendGroundBrush(pugi::xml_node materials, const BrushCreator::GroundDraft& ground, std::optional<uint32_t> border_id);
 
+	// <brush name type="wall" server_lookid> with one <wall type> per alignment that has items, in
+	// alignment order, each with its <item id chance> entries. Expects a validated draft.
+	pugi::xml_node AppendWallBrush(pugi::xml_node materials, const BrushCreator::WallDraft& wall);
+
+	// <brush name type="doodad" server_lookid draggable on_blocking one_size redo_borders thickness="a/b">
+	// with one <item id chance> per item. Expects a validated draft.
+	pugi::xml_node AppendDoodadBrush(pugi::xml_node materials, const BrushCreator::DoodadDraft& doodad);
+
+	// A new tileset file: the XML declaration and an empty <tileset name>, which it returns.
+	pugi::xml_node InitTilesetDocument(pugi::xml_document& doc, std::string_view name);
+
 	// Where a materials.xml section (<borders>, <brushes>) loads files from.
 	struct SectionTarget {
 		enum class Kind {

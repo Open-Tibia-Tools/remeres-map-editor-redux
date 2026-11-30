@@ -4,7 +4,9 @@
 
 #include "io/brush_creator_xml.h"
 
+#include <format>
 #include <string>
+#include <vector>
 
 namespace BrushCreatorXml {
 
@@ -62,6 +64,58 @@ namespace BrushCreatorXml {
 			border.append_attribute("id").set_value(*border_id);
 		}
 		return node;
+	}
+
+	pugi::xml_node AppendWallBrush(pugi::xml_node materials, const BrushCreator::WallDraft& wall) {
+		pugi::xml_node node = materials.append_child("brush");
+		node.append_attribute("name").set_value(wall.name.c_str());
+		node.append_attribute("type").set_value("wall");
+		if (const std::optional<uint16_t> look = wall.LookId()) {
+			node.append_attribute("server_lookid").set_value(static_cast<unsigned int>(*look));
+		}
+		for (const BrushCreator::WallAlignment alignment : BrushCreator::AllWallAlignments()) {
+			const std::vector<BrushCreator::WallItem>& items = wall.at(alignment);
+			if (items.empty()) {
+				continue;
+			}
+			pugi::xml_node block = node.append_child("wall");
+			block.append_attribute("type").set_value(std::string(BrushCreator::WallAlignmentKey(alignment)).c_str());
+			for (const BrushCreator::WallItem& entry : items) {
+				pugi::xml_node item = block.append_child("item");
+				item.append_attribute("id").set_value(static_cast<unsigned int>(entry.id));
+				item.append_attribute("chance").set_value(entry.chance.value_or(0)); // Validate rejects a missing chance
+			}
+		}
+		return node;
+	}
+
+	pugi::xml_node AppendDoodadBrush(pugi::xml_node materials, const BrushCreator::DoodadDraft& doodad) {
+		pugi::xml_node node = materials.append_child("brush");
+		node.append_attribute("name").set_value(doodad.name.c_str());
+		node.append_attribute("type").set_value("doodad");
+		if (!doodad.items.empty()) {
+			node.append_attribute("server_lookid").set_value(static_cast<unsigned int>(doodad.items.front().id));
+		}
+		node.append_attribute("draggable").set_value(doodad.draggable);
+		node.append_attribute("on_blocking").set_value(doodad.on_blocking);
+		node.append_attribute("one_size").set_value(doodad.one_size);
+		node.append_attribute("redo_borders").set_value(doodad.redo_borders);
+		node.append_attribute("thickness").set_value(std::format("{}/{}", doodad.thickness, doodad.thickness_ceiling).c_str());
+		for (const BrushCreator::DoodadItem& entry : doodad.items) {
+			pugi::xml_node item = node.append_child("item");
+			item.append_attribute("id").set_value(static_cast<unsigned int>(entry.id));
+			item.append_attribute("chance").set_value(entry.chance.value_or(0)); // Validate rejects a missing chance
+		}
+		return node;
+	}
+
+	pugi::xml_node InitTilesetDocument(pugi::xml_document& doc, std::string_view name) {
+		pugi::xml_node declaration = doc.append_child(pugi::node_declaration);
+		declaration.append_attribute("version").set_value("1.0");
+		declaration.append_attribute("encoding").set_value("utf-8");
+		pugi::xml_node tileset = doc.append_child("tileset");
+		tileset.append_attribute("name").set_value(std::string(name).c_str());
+		return tileset;
 	}
 
 	SectionTarget ResolveSectionTarget(pugi::xml_node materials, std::string_view section_name) {

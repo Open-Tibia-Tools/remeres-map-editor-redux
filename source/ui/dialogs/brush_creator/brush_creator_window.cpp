@@ -10,7 +10,9 @@
 #include "ui/dialog_util.h"
 #include "ui/dialogs/brush_creator/border_editor_panel.h"
 #include "ui/dialogs/brush_creator/candidate_panel.h"
+#include "ui/dialogs/brush_creator/doodad_editor_panel.h"
 #include "ui/dialogs/brush_creator/ground_editor_panel.h"
+#include "ui/dialogs/brush_creator/wall_editor_panel.h"
 #include "ui/gui.h"
 #include "ui/gui_ids.h"
 #include "ui/main_menubar.h"
@@ -18,12 +20,20 @@
 #include "util/common.h"
 
 #include <wx/button.h>
+#include <wx/notebook.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
 #include <format>
 
 namespace {
+
+	// Notebook page order.
+	enum class Page : int {
+		BorderAndGround,
+		Wall,
+		Doodad,
+	};
 
 	// A few lines at most: a long list (e.g. every item of a group) would squeeze the window.
 	constexpr size_t kShownProblems = 3;
@@ -56,35 +66,70 @@ namespace {
 } // namespace
 
 BrushCreatorWindow::BrushCreatorWindow(wxWindow* parent) :
-	wxDialog(parent, wxID_ANY, "Brush Creator", wxDefaultPosition, wxSize(Theme::Grid(275), Theme::Grid(160)), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER) {
+	wxDialog(parent, wxID_ANY, "Brush Creator", wxDefaultPosition, wxSize(Theme::Grid(275), Theme::Grid(170)), wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER) {
 	ReadLoadedData();
 	const int gap = Theme::Grid(2);
+	const auto changed = [this] { UpdateProblems(); };
 
 	auto* main_sizer = new wxBoxSizer(wxVERTICAL);
 	auto* intro = new wxStaticText(this, wxID_ANY,
-		"Build a border and a ground brush from items no brush uses yet. Pick a candidate group, click its items into the "
-		"border edges or the ground, then export. The entries go to brush_creator.xml in the client's data folder.");
+		"Build borders, ground, wall and doodad brushes from items no brush uses yet. Pick a candidate group, click its items "
+		"into the active page, then export. The entries go to brush_creator.xml in the client's data folder.");
 	intro->Wrap(Theme::Grid(260));
 	main_sizer->Add(intro, wxSizerFlags().Expand().Border(wxALL, gap));
 
-	border = new BorderEditorPanel(this, [this] { UpdateProblems(); });
-	ground = new GroundEditorPanel(this, [this] { UpdateProblems(); });
+	pages = new wxNotebook(this, wxID_ANY);
+	auto* border_and_ground = new wxPanel(pages);
+	border = new BorderEditorPanel(border_and_ground, changed);
+	ground = new GroundEditorPanel(border_and_ground, changed);
+	auto* border_and_ground_sizer = new wxBoxSizer(wxHORIZONTAL);
+	border_and_ground_sizer->Add(border, wxSizerFlags(3).Expand().Border(wxALL, Theme::Grid(1)));
+	border_and_ground_sizer->Add(ground, wxSizerFlags(4).Expand().Border(wxTOP | wxRIGHT | wxBOTTOM, Theme::Grid(1)));
+	border_and_ground->SetSizer(border_and_ground_sizer);
+	wall = new WallEditorPanel(pages, changed);
+	doodad = new DoodadEditorPanel(pages, changed);
+	pages->AddPage(border_and_ground, "Border and ground");
+	pages->AddPage(wall, "Wall");
+	pages->AddPage(doodad, "Doodad");
+	pages->Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, [this](wxBookCtrlEvent& event) {
+		OnPageChanged();
+		event.Skip();
+	});
+
 	candidates = new CandidatePanel(this, CandidatePanel::Callbacks {
 		.pick = [this](uint16_t id, CandidatePanel::PickTarget target) {
-			if (target == CandidatePanel::PickTarget::Ground) {
-				ground->AddItem(id);
-			} else {
-				border->AssignToSelectedEdge(id);
+			switch (target) {
+				case CandidatePanel::PickTarget::Border:
+					border->AssignToSelectedEdge(id);
+					break;
+				case CandidatePanel::PickTarget::Ground:
+					ground->AddItem(id);
+					break;
+				case CandidatePanel::PickTarget::Wall:
+					wall->AddToSelectedAlignment(id);
+					break;
+				case CandidatePanel::PickTarget::Doodad:
+					doodad->AddItem(id);
+					break;
 			}
 		},
-		.group_as_border = [this](std::span<const uint16_t> group) { border->SetDraft(BrushCreator::SuggestBorder(group)); },
-		.group_as_ground = [this](std::span<const uint16_t> group) { ground->SetItems(group); },
+		.group_as_border = [this](std::span<const uint16_t> group) {
+			border->SetDraft(BrushCreator::SuggestBorder(group));
+			pages->SetSelection(static_cast<size_t>(Page::BorderAndGround));
+		},
+		.group_as_ground = [this](std::span<const uint16_t> group) {
+			ground->SetItems(group);
+			pages->SetSelection(static_cast<size_t>(Page::BorderAndGround));
+		},
+		.group_as_doodad = [this](std::span<const uint16_t> group) {
+			doodad->SetItems(group);
+			pages->SetSelection(static_cast<size_t>(Page::Doodad));
+		},
 	});
 
 	auto* columns = new wxBoxSizer(wxHORIZONTAL);
 	columns->Add(candidates, wxSizerFlags(3).Expand().Border(wxLEFT | wxRIGHT, gap));
-	columns->Add(border, wxSizerFlags(3).Expand().Border(wxRIGHT, gap));
-	columns->Add(ground, wxSizerFlags(4).Expand().Border(wxRIGHT, gap));
+	columns->Add(pages, wxSizerFlags(7).Expand().Border(wxRIGHT, gap));
 	main_sizer->Add(columns, wxSizerFlags(1).Expand());
 
 	problems_label = new wxStaticText(this, wxID_ANY, wxEmptyString);
@@ -100,6 +145,8 @@ BrushCreatorWindow::BrushCreatorWindow(wxWindow* parent) :
 	SetEscapeId(wxID_CANCEL);
 
 	SetSizer(main_sizer);
+	ShowTilesets();
+	OnPageChanged();
 	UpdateProblems();
 	CenterOnParent();
 }
@@ -113,16 +160,48 @@ void BrushCreatorWindow::ReadLoadedData() {
 	for (const auto& [id, auto_border] : g_brushes.getBorders()) {
 		loaded_border_ids.push_back(id);
 	}
+	// From palettes.xml on disk: a tileset an export created is listed before the data is reloaded.
+	terrain_tilesets = BrushCreatorService::PaletteTilesets(BrushCreator::TilesetPalette::Terrain);
+	doodad_tilesets = BrushCreatorService::PaletteTilesets(BrushCreator::TilesetPalette::Doodad);
+}
+
+void BrushCreatorWindow::ShowTilesets() {
+	ground->SetTilesets(terrain_tilesets);
+	wall->SetTilesets(terrain_tilesets);
+	doodad->SetTilesets(doodad_tilesets);
+}
+
+void BrushCreatorWindow::OnPageChanged() {
+	switch (static_cast<Page>(pages->GetSelection())) {
+		case Page::Wall:
+			candidates->SetPickMode(CandidatePanel::PickMode::Wall);
+			return;
+		case Page::Doodad:
+			candidates->SetPickMode(CandidatePanel::PickMode::Doodad);
+			return;
+		case Page::BorderAndGround:
+			break;
+	}
+	candidates->SetPickMode(CandidatePanel::PickMode::BorderOrGround);
 }
 
 BrushCreator::ExportInput BrushCreatorWindow::CollectInput() const {
 	BrushCreator::ExportInput input;
 	input.border = border->Draft();
 	input.ground = ground->Draft();
+	input.wall = wall->Draft();
+	input.doodad = doodad->Draft();
 	input.export_border = border->ExportEnabled();
 	input.export_ground = ground->ExportEnabled();
+	input.export_wall = wall->ExportEnabled();
+	input.export_doodad = doodad->ExportEnabled();
+	input.ground_tileset = ground->Tileset();
+	input.wall_tileset = wall->Tileset();
+	input.doodad_tileset = doodad->Tileset();
 	input.existing_brush_names = loaded_brush_names;
 	input.existing_border_ids = loaded_border_ids;
+	input.existing_terrain_tilesets = terrain_tilesets;
+	input.existing_doodad_tilesets = doodad_tilesets;
 	return input;
 }
 
@@ -137,13 +216,8 @@ void BrushCreatorWindow::UpdateProblems() {
 }
 
 void BrushCreatorWindow::OnExport() {
-	BrushCreatorService::ExportRequest request;
-	request.input = CollectInput();
-	if (request.input.export_ground) {
-		request.terrain_tileset = ground->TerrainTileset();
-	}
-
-	const BrushCreatorService::ExportResult result = BrushCreatorService::Export(request);
+	const BrushCreator::ExportInput input = CollectInput();
+	const BrushCreatorService::ExportResult result = BrushCreatorService::Export(input);
 	if (!result.ok) {
 		std::string message = result.error;
 		if (result.not_restored.empty()) {
@@ -155,14 +229,12 @@ void BrushCreatorWindow::OnExport() {
 		return;
 	}
 
-	std::string message = "Exported";
-	if (result.border_id) {
-		message += std::format(" border {}", *result.border_id);
-	}
-	if (request.input.export_ground) {
-		message += std::format("{} ground brush \"{}\"", result.border_id ? " and" : "", request.input.ground.name);
-	}
-	message += " to:" + FileList(result.written_files) + "\n\nReload the data files now to use them?";
+	// A new tileset is listed now (palettes.xml includes it), also without a reload.
+	ReadLoadedData();
+	ShowTilesets();
+	UpdateProblems();
+
+	const std::string message = std::format("Exported {} to:{}\n\nReload the data files now to use them?", BrushCreator::ExportSummary(input, result.border_id), FileList(result.written_files));
 	if (DialogUtil::PopupDialog(this, "Brush Creator", wxstr(message), wxYES_NO | wxICON_INFORMATION) == wxID_YES) {
 		ReloadDataFiles();
 	}
@@ -181,5 +253,6 @@ void BrushCreatorWindow::ReloadDataFiles() {
 	border->RebindSprites();
 	candidates->ClearSpriteCache();
 	ReadLoadedData();
+	ShowTilesets();
 	candidates->RefreshCandidates(); // the exported items are no longer candidates
 }

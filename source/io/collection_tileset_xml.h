@@ -87,6 +87,87 @@ inline void AppendMissingTilesetEntries(pugi::xml_node root, std::span<const std
 	}
 }
 
+namespace detail {
+
+	// Lower case with forward slashes: include paths compare that way.
+	[[nodiscard]] inline std::string NormalizedIncludePath(std::string_view path) {
+		std::string out(path);
+		for (char& c : out) {
+			c = c == '\\' ? '/' : CollectionAsciiLower(c);
+		}
+		return out;
+	}
+
+} // namespace detail
+
+// The root of a palettes.xml document: <materials>, <palettes> or the first child; empty when none.
+[[nodiscard]] inline pugi::xml_node PalettesRoot(const pugi::xml_document& doc) {
+	pugi::xml_node root = doc.child("materials");
+	if (!root) {
+		root = doc.child("palettes");
+	}
+	if (!root) {
+		root = doc.first_child();
+	}
+	return root;
+}
+
+// True when an <include> child of `section` loads `includeRelPath` (relative to the including file): a
+// file include naming it, or a folder include holding it directly (or below, with subfolders="true"),
+// as the editor's material loader reads them.
+[[nodiscard]] inline bool SectionIncludesFile(pugi::xml_node section, std::string_view includeRelPath) {
+	const std::string wanted = detail::NormalizedIncludePath(includeRelPath);
+	for (pugi::xml_node include = section.child("include"); include; include = include.next_sibling("include")) {
+		if (const std::string_view folder = include.attribute("folder").as_string(); !folder.empty()) {
+			std::string normalizedFolder = detail::NormalizedIncludePath(folder);
+			if (!normalizedFolder.ends_with('/')) {
+				normalizedFolder.push_back('/');
+			}
+			if (wanted.starts_with(normalizedFolder)) {
+				const bool direct = wanted.find('/', normalizedFolder.size()) == std::string::npos;
+				if (direct || include.attribute("subfolders").as_bool(false)) {
+					return true;
+				}
+			}
+		}
+		if (const std::string_view file = include.attribute("file").as_string(); !file.empty() && detail::NormalizedIncludePath(file) == wanted) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Adds <include file="includeRelPath"/> to `section` unless SectionIncludesFile. Returns true when it changed.
+inline bool EnsureSectionFileInclude(pugi::xml_node section, std::string_view includeRelPath) {
+	if (SectionIncludesFile(section, includeRelPath)) {
+		return false;
+	}
+	section.append_child("include").append_attribute("file").set_value(std::string(includeRelPath).c_str());
+	return true;
+}
+
+// Makes <palette name="<paletteName>"><tileset> under the palettes.xml `root` include `includeRelPath`
+// (relative to palettes.xml), see EnsureSectionFileInclude. The palette and its <tileset> node are added
+// when missing. Returns true when it changed.
+inline bool EnsurePaletteTilesetInclude(pugi::xml_node root, std::string_view paletteName, std::string_view includeRelPath) {
+	pugi::xml_node palette;
+	for (pugi::xml_node node = root.child("palette"); node; node = node.next_sibling("palette")) {
+		if (EqualsCollectionNameIgnoreCase(node.attribute("name").as_string(), paletteName)) {
+			palette = node;
+			break;
+		}
+	}
+	if (!palette) {
+		palette = root.append_child("palette");
+		palette.append_attribute("name").set_value(std::string(paletteName).c_str());
+	}
+	pugi::xml_node tileset = palette.child("tileset");
+	if (!tileset) {
+		tileset = palette.append_child("tileset");
+	}
+	return EnsureSectionFileInclude(tileset, includeRelPath);
+}
+
 // Reorders the children of a <tileset> node deterministically:
 //   1. comments and unknown nodes, in their original relative order;
 //   2. <brush> and <creature> nodes, by CollectionBrushLess (creature nodes are in the Creature group);
