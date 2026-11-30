@@ -95,7 +95,7 @@ public:
 		return m_nvg.get();
 	}
 
-	int GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype = std::nullopt);
+	int GetOrCreateItemImage(uint32_t itemId, std::optional<uint16_t> subtype = std::nullopt);
 
 	/**
 	 * @brief Gets or creates a cached NanoVG image for a static asset.

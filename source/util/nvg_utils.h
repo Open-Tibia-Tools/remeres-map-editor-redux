@@ -37,7 +37,7 @@ namespace NvgUtils {
 	}
 
 	// Slot used for the composite image of an item id and optional subtype.
-	inline PatternSlot GetCompositeSlot(uint16_t id, std::optional<uint16_t> subtype) {
+	inline PatternSlot GetCompositeSlot(uint32_t id, std::optional<uint16_t> subtype) {
 		const auto it = g_item_definitions.get(id);
 		if (!it) {
 			return PatternSlot::None();
@@ -181,7 +181,7 @@ namespace NvgUtils {
 	// Generates RGBA pixel data for a given item ID and optional subtype (fluid / charges / count).
 	// Returns a texture ID created in the given NanoVG context.
 	// Returns 0 if generation fails.
-	inline int CreateItemTexture(NVGcontext* vg, uint16_t id, std::optional<uint16_t> subtype = std::nullopt) {
+	inline int CreateItemTexture(NVGcontext* vg, uint32_t id, std::optional<uint16_t> subtype = std::nullopt) {
 		const auto it = g_item_definitions.get(id);
 		GameSprite* gs = it ? dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(it.clientId())) : nullptr;
 		if (!gs) {
@@ -194,7 +194,7 @@ namespace NvgUtils {
 			return 0;
 		}
 
-		return nvgCreateImageRGBA(vg, w, h, 0, composite.get());
+		return nvgCreateImageRGBA(vg, w, h, NVG_IMAGE_NEAREST, composite.get());
 	}
 
 } // namespace NvgUtils

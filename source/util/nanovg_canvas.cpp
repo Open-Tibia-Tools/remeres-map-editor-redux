@@ -55,9 +55,13 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 }
 
 NanoVGCanvas::~NanoVGCanvas() {
+	if (m_nvg) {
+		IMAGE_MANAGER.InvalidateNanoVGContext(m_nvg.get());
+	}
 	if (m_glContext) {
 		if (MakeContextCurrent()) {
 			ClearImageCache();
+			m_nvg.reset();
 		}
 	}
 	g_gl_context.UnregisterCanvas(this);
@@ -74,7 +78,9 @@ void NanoVGCanvas::InitGL() {
 		return;
 	}
 
-	SetCurrent(*m_glContext);
+	if (!MakeContextCurrent()) {
+		return;
+	}
 
 	if (!gladLoadGL()) {
 		return;
@@ -138,12 +144,18 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 }
 
 void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
-	UpdateScrollbar(m_contentHeight);
+	if (HasFlag(wxVSCROLL)) {
+		UpdateScrollbar(m_contentHeight);
+	}
 	Refresh();
 	evt.Skip();
 }
 
 void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
+	if (!HasFlag(wxVSCROLL)) {
+		evt.Skip();
+		return;
+	}
 	int rotation = evt.GetWheelRotation();
 	m_scrollPos -= (rotation / 120) * m_scrollStep;
 
@@ -192,12 +204,12 @@ void NanoVGCanvas::SetScrollPosition(int pos) {
 	Refresh();
 }
 
-int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
+int NanoVGCanvas::GetOrCreateItemImage(uint32_t itemId, std::optional<uint16_t> subtype) {
 	const auto slot = NvgUtils::GetCompositeSlot(itemId, subtype);
 	// m_imageCache is shared with outfit (lookType << 16), icon and sprite pointer keys.
-	// Tag item keys so their 26-bit range cannot overlap those spaces.
+	// Tag item keys so their range cannot overlap those spaces.
 	constexpr uint64_t kItemImageKeyTag = 1ULL << 62;
-	const uint64_t imageKey = kItemImageKeyTag | slot.CacheKey(itemId);
+	const uint64_t imageKey = kItemImageKeyTag | slot.CacheKey64(itemId);
 	int tex = GetCachedImage(imageKey);
 	if (tex != 0) {
 		return (tex > 0) ? tex : 0;
@@ -486,6 +498,11 @@ int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uin
 }
 
 void NanoVGCanvas::UpdateScrollbar(int contentHeight) {
+	if (!HasFlag(wxVSCROLL)) {
+		m_contentHeight = 0;
+		m_scrollPos = 0;
+		return;
+	}
 	m_contentHeight = contentHeight;
 	int h = GetClientSize().y;
 	int maxScroll = std::max(0, contentHeight - h);

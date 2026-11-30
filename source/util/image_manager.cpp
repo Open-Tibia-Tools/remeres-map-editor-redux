@@ -30,6 +30,15 @@ ImageManager::~ImageManager() {
 	ClearCache();
 }
 
+void ImageManager::InvalidateNanoVGContext(NVGcontext* vg) {
+	if (!vg) {
+		return;
+	}
+	std::erase_if(m_nvgImageCache, [vg](const auto& entry) {
+		return entry.first.ctx == vg;
+	});
+}
+
 void ImageManager::ClearCache() {
 	m_bitmapBundleCache.clear();
 	m_tintedBitmapCache.clear();

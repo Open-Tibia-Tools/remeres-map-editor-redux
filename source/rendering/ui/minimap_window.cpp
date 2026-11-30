@@ -498,7 +498,9 @@ void MinimapCanvas::OnPaint(wxPaintEvent& event) {
 		return;
 	}
 
-	SetCurrent(*m_glContext);
+	if (!IsShownOnScreen() || !g_gl_context.EnsureContextCurrent(*m_glContext, this)) {
+		return;
+	}
 	g_gl_context.ApplyVSyncIfNeeded(*this);
 
 	static bool glad_initialized = false;
