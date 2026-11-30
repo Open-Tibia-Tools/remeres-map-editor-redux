@@ -64,11 +64,11 @@ BorderEditorPanel::BorderEditorPanel(wxWindow* parent, std::function<void()> on_
 		const size_t index = static_cast<size_t>(edge);
 		auto* cell = new wxBoxSizer(wxVERTICAL);
 		auto* button = new ItemToggleButton(host, RENDER_SIZE_32x32, kNoSprite);
-		button->SetToolTip(wxstr(std::format("{} of the ground; saved as border edge \"{}\"", BrushCreator::PreviewLabel(edge), BrushCreator::EdgeKey(edge))));
+		button->SetToolTip(wxstr(std::format("{} ({})", BrushCreator::EdgeLabel(edge), BrushCreator::EdgeKey(edge))));
 		button->Bind(wxEVT_TOGGLEBUTTON, [this, index](wxCommandEvent&) { SelectEdge(index); });
 		edge_buttons[index] = button;
 		cell->Add(button, wxSizerFlags().CenterHorizontal());
-		cell->Add(new wxStaticText(host, wxID_ANY, wxstr(BrushCreator::PreviewLabel(edge))), wxSizerFlags().CenterHorizontal());
+		cell->Add(new wxStaticText(host, wxID_ANY, wxstr(BrushCreator::EdgeKey(edge))), wxSizerFlags().CenterHorizontal());
 		edge_ids[index] = new wxStaticText(host, wxID_ANY, "-");
 		cell->Add(edge_ids[index], wxSizerFlags().CenterHorizontal());
 		const BrushCreator::EdgeCell place = BrushCreator::PreviewCell(edge);
@@ -85,7 +85,7 @@ BorderEditorPanel::BorderEditorPanel(wxWindow* parent, std::function<void()> on_
 	box->Add(clear, wxSizerFlags().Border(wxALL, gap));
 
 	auto* note = new wxStaticText(host, wxID_ANY,
-		"Select a cell, then click a candidate. The cells are the sides of the ground the pieces are drawn on: N holds the piece placed north of the ground (border edge \"s\" in the XML), and so on; the tooltip names the edge. Right: the inner corners.");
+		"Select an edge, then click a candidate. Each edge sits where its piece lies around the ground: \"n\" is the piece of a tile whose north neighbour is the ground. c* are the outer corners, d* (right) the inner corners.");
 	note->Wrap(Theme::Grid(75));
 	box->Add(note, wxSizerFlags().Expand().Border(wxALL, gap));
 

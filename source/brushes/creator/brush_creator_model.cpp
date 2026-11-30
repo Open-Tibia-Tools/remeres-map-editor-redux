@@ -144,19 +144,6 @@ namespace BrushCreator {
 		return {};
 	}
 
-	std::string_view PreviewLabel(Edge edge) noexcept {
-		const EdgeCell cell = PreviewCell(edge);
-		if (cell.inner) {
-			return EdgeKey(edge);
-		}
-		static constexpr std::array<std::array<std::string_view, 3>, 3> kSides { {
-			{ "NW", "N", "NE" },
-			{ "W", "", "E" },
-			{ "SW", "S", "SE" },
-		} };
-		return kSides[static_cast<size_t>(cell.row)][static_cast<size_t>(cell.column)];
-	}
-
 	bool BorderDraft::empty() const noexcept {
 		return std::ranges::none_of(edges, [](const std::optional<uint16_t>& id) { return id.has_value(); });
 	}

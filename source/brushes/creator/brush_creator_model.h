@@ -76,9 +76,6 @@ namespace BrushCreator {
 		int column = 0;
 	};
 	[[nodiscard]] EdgeCell PreviewCell(Edge edge) noexcept;
-	// The side of the ground the edge's cell shows ("N" for the cell above the ground, which holds the
-	// "s" piece); inner corners keep their key, which already names their place in the 2x2 block.
-	[[nodiscard]] std::string_view PreviewLabel(Edge edge) noexcept;
 
 	struct BorderDraft {
 		std::array<std::optional<uint16_t>, EdgeCount> edges {}; // nullopt: the edge has no item
