@@ -20,8 +20,9 @@
 #include "ui/gui.h"
 
 #include "brushes/doodad/doodad_brush.h"
-#include "game/spawn.h"
-#include <format>
+#include "brushes/creature/creature_left_out.h"
+
+#include <optional>
 
 
 namespace {
@@ -295,36 +296,54 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		batchAction->addAndCommitAction(std::move(action));
 	}
 
-	// Moved spawns reach moved creatures too (they are not back on the map yet).
-	std::vector<TileOperations::ArrivingSpawn> arriving_spawns;
+	const bool merge_move = g_settings.getInteger(Config::MERGE_MOVE) != 0;
+	// Where a moved tile lands; tiles moved off the floor range are dropped.
+	const auto destination_of = [&offset](const Tile& moved) -> std::optional<Position> {
+		const Position pos = moved.getPosition() - offset;
+		return pos.z < 0 || pos.z > MAP_MAX_LAYER ? std::nullopt : std::optional<Position>(pos);
+	};
+	// A moved tile with ground replaces the destination tile unless "Merge move" is on.
+	const auto replaces_destination = [merge_move](const Tile& moved) {
+		return !merge_move && moved.ground != nullptr;
+	};
+
+	// Moved creatures are checked against the map as the move leaves it (#1173): moved spawns reach
+	// them too (they are not back on the map yet), and destination spawns the move replaces no longer do.
+	TileOperations::CreatureArrival arrival;
+	arrival.auto_create_spawn = g_settings.getBoolean(Config::AUTO_CREATE_SPAWN);
+	arrival.spawn_kinds = editor.map.supportsZones();
 	for (const Tile* tile : tmp_storage) {
-		if (tile->spawn) {
-			const Position center = tile->getPosition() - offset;
-			arriving_spawns.push_back({ center, std::max(tile->spawn->getSize(), tile->spawn->getNpcSize()) });
+		if (const auto pos = destination_of(*tile)) {
+			arrival.noteIncomingTile(*tile, *pos, editor.map.getTile(*pos), replaces_destination(*tile));
 		}
 	}
-	int creatures_left_out = 0;
-	CreaturePlacement::Result left_out_reason = CreaturePlacement::Result::Allowed;
+	// A moved creature the rules reject, with the position it came from.
+	struct RejectedCreature {
+		Position source;
+		CreaturePlacement::Result reason;
+		std::unique_ptr<Creature> creature;
+	};
+	std::vector<RejectedCreature> rejected_creatures;
 
 	// New action for adding the destination tiles
 	action = editor.actionQueue->createAction(batchAction.get());
 	for (Tile* tile : tmp_storage) {
-		const Position old_pos = tile->getPosition();
-		Position new_pos;
-
-		new_pos = old_pos - offset;
-
-		if (new_pos.z < 0 || new_pos.z > MAP_MAX_LAYER) {
+		const std::optional<Position> destination = destination_of(*tile);
+		if (!destination) {
 			delete tile;
 			continue;
 		}
+		const Position source_position = tile->getPosition();
 		// Create the duplicate dest tile, which will replace the old one later
-		TileLocation* location = editor.map.createTileL(new_pos);
+		TileLocation* location = editor.map.createTileL(*destination);
 		Tile* old_dest_tile = location->get();
 		std::unique_ptr<Tile> new_dest_tile;
 		const bool brings_creature = tile->creature != nullptr;
+		const bool brings_only_creature = TileOperations::holdsOnlyCreature(*tile);
+		// The destination's creature a moved one replaces in a merge, until the moved one is accepted.
+		std::unique_ptr<Creature> displaced;
 
-		if (g_settings.getInteger(Config::MERGE_MOVE) || !tile->ground) {
+		if (!replaces_destination(*tile)) {
 			// Move items
 			if (old_dest_tile) {
 				new_dest_tile = TileOperations::deepCopy(old_dest_tile, editor.map);
@@ -332,7 +351,7 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 			} else {
 				new_dest_tile = editor.map.allocator(location);
 			}
-			TileOperations::merge(new_dest_tile.get(), tile, &editor.map);
+			displaced = TileOperations::mergeIncoming(new_dest_tile.get(), tile, &editor.map);
 			// Removing old tile from memory since we merged it
 			delete tile;
 		} else {
@@ -343,10 +362,15 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 
 		// A moved creature follows the creature brush's placement rules (#1173).
 		if (brings_creature) {
-			const CreaturePlacement::Result rejected = TileOperations::placeArrivingCreature(new_dest_tile.get(), arriving_spawns);
-			if (rejected != CreaturePlacement::Result::Allowed) {
-				++creatures_left_out;
-				left_out_reason = rejected;
+			TileOperations::ArrivalResult arrived = TileOperations::placeArrivingCreature(new_dest_tile.get(), arrival, std::move(displaced));
+			const bool rejected = arrived.rejected != nullptr;
+			if (rejected) {
+				rejected_creatures.push_back({ source_position, arrived.result, std::move(arrived.rejected) });
+			}
+			// When the rejected creature was all the tile brought, the destination stays as it was:
+			// no change, no undo entry and no empty tile on void (as for smears).
+			if (rejected && brings_only_creature) {
+				continue;
 			}
 		}
 
@@ -355,11 +379,36 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 
 	// Commit changes to the map
 	batchAction->addAndCommitAction(std::move(action));
-	if (creatures_left_out > 0) {
-		g_gui.SetStatusText(wxstr(std::format(
-			"{} moved creature{} left out: {}", creatures_left_out, creatures_left_out == 1 ? "" : "s",
-			CreaturePlacement::Describe(left_out_reason)
-		)));
+
+	// A rejected creature does not move: it keeps its place on its source tile, like a creature that
+	// was not selected, as long as that tile still has ground or items to stand on and no moved
+	// creature has landed there. Otherwise it is left out (reported; undo restores it).
+	CreaturePlacement::LeftOut stayed;
+	CreaturePlacement::LeftOut left_out;
+	if (!rejected_creatures.empty()) {
+		action = editor.actionQueue->createAction(batchAction.get());
+		for (RejectedCreature& rejected : rejected_creatures) {
+			const Tile* source = editor.map.getTile(rejected.source);
+			const bool footing = source && (source->ground || !source->items.empty());
+			if (!CreaturePlacement::StaysOnSource(footing, source && source->creature)) {
+				left_out.add(rejected.reason);
+				continue;
+			}
+			stayed.add(rejected.reason);
+			std::unique_ptr<Tile> restored = TileOperations::deepCopy(source, editor.map);
+			restored->creature = std::move(rejected.creature);
+			// It is no longer part of the moved selection.
+			restored->creature->deselect();
+			TileOperations::updateSelectionState(restored.get());
+			action->addChange(std::make_unique<Change>(std::move(restored)));
+		}
+		if (action->size() > 0) {
+			batchAction->addAndCommitAction(std::move(action));
+		}
+	}
+	std::string rejected_status = CreaturePlacement::DescribeLeftOut(stayed, "moved creature", "stayed in place");
+	if (const std::string lost = CreaturePlacement::DescribeLeftOut(left_out, "moved creature", "left out"); !lost.empty()) {
+		rejected_status += rejected_status.empty() ? lost : ' ' + lost;
 	}
 
 	// Create borders
@@ -452,6 +501,10 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 	// Store the action for undo
 	editor.addBatch(std::move(batchAction));
 	editor.selection.updateSelectionCount();
+	// After the selection count, which writes the same status field.
+	if (!rejected_status.empty()) {
+		g_gui.SetStatusText(wxstr(rejected_status));
+	}
 }
 
 void SelectionOperations::destroySelection(Editor& editor) {

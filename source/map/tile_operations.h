@@ -13,6 +13,7 @@
 
 class Tile;
 class BaseMap;
+class Creature;
 class WallBrush;
 class House;
 
@@ -34,18 +35,56 @@ namespace TileOperations {
 	void merge(Tile* dest, Tile* src, const BaseMap* target_map = nullptr);
 	Item* transformItem(Item* old_item, uint16_t new_id, Tile* parent = nullptr);
 
-	// A spawn arriving in the same paste or move: its centre after the operation and its radius.
-	struct ArrivingSpawn {
+	// A spawn's centre and radius (Spawn::getSize(), the radius the map's spawn count and the creature
+	// brush use for every kind of creature).
+	struct SpawnReach {
 		Position center;
 		int radius = 0;
 	};
 
-	// A creature a paste or a move brings onto `tile` (not yet on the map) follows the creature
-	// brush's rules (#1173): kept where the brush could place it, given a radius-1 spawn when it lies
-	// outside every spawn and "Place spawn with creature" is on, otherwise removed. Spawns already on
-	// the map count through the tile's location; `arriving` adds those coming with the operation.
-	// Returns the rejection when the creature was removed, Allowed otherwise.
-	CreaturePlacement::Result placeArrivingCreature(Tile* tile, const std::vector<ArrivingSpawn>& arriving);
+	// What one paste or move needs to check every creature it brings (#1173): the settings it runs
+	// with and how it changes the spawns, so each arrival is checked against the map as it will be.
+	struct CreatureArrival {
+		// "Place spawn with creature".
+		bool auto_create_spawn = false;
+		// The map records which kinds of creature a spawn holds (OTBM 5).
+		bool spawn_kinds = false;
+		// Spawns the operation brings, at their centre after the operation.
+		std::vector<SpawnReach> arriving_spawns;
+		// Spawns on the map the operation removes or replaces.
+		std::vector<SpawnReach> replaced_spawns;
+
+		// Records the spawns one incoming tile brings to `destination` and the spawn of
+		// `old_destination` it removes: a replacing tile removes it, a merged tile replaces it only
+		// when it brings a spawn of its own. Call it only for tiles the operation actually places.
+		void noteIncomingTile(const Tile& incoming, const Position& destination, const Tile* old_destination, bool replaces_tile);
+		// Whether `position` lies inside a spawn after the operation. `map_spawn_count` is the spawn
+		// count of the position before the operation.
+		[[nodiscard]] bool insideSpawn(const Position& position, int map_spawn_count) const;
+	};
+
+	// Whether the tile holds a creature and nothing else of its own (ground, items, spawn, house,
+	// flags, zones). Unlike Tile::size() it ignores what its location holds, such as the spawn count.
+	[[nodiscard]] bool holdsOnlyCreature(const Tile& tile);
+
+	// Merges `src` into `dest` like merge(); when `src` brings a creature, the creature `dest` held
+	// is handed back instead of destroyed, so placeArrivingCreature can restore it.
+	[[nodiscard]] std::unique_ptr<Creature> mergeIncoming(Tile* dest, Tile* src, const BaseMap* target_map);
+
+	// What became of one arriving creature: Allowed when it was kept; otherwise the rejection and the
+	// creature itself, so a move can return it to the tile it came from.
+	struct ArrivalResult {
+		CreaturePlacement::Result result = CreaturePlacement::Result::Allowed;
+		std::unique_ptr<Creature> rejected;
+	};
+
+	// A creature a paste or a move brought onto `tile` (merged or replaced, not yet on the map)
+	// follows the creature brush's rules: kept where the brush could place it, given a radius-1 spawn
+	// when it lies outside every spawn and "Place spawn with creature" is on (recorded in `arrival`,
+	// so later arrivals share it), otherwise taken off the tile and `displaced` (the creature the
+	// tile held before a merge) put back. A tile without ground or items counts as no tile. On maps
+	// with spawn kinds the tile's spawn gets the creature's kind.
+	ArrivalResult placeArrivingCreature(Tile* tile, CreatureArrival& arrival, std::unique_ptr<Creature> displaced);
 
 	void select(Tile* tile);
 	void deselect(Tile* tile);

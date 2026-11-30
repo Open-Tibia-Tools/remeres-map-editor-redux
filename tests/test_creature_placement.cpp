@@ -1,7 +1,9 @@
 #include "brushes/creature/creature_placement.h"
+#include "brushes/creature/creature_left_out.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <string>
 #include <string_view>
 
 using CreaturePlacement::Check;
@@ -119,4 +121,40 @@ TEST_CASE("a spawn reaches tiles within its radius on its floor", "[creature_pla
 	REQUIRE(WithinSpawn(3, -3, 0, 3));
 	REQUIRE_FALSE(WithinSpawn(4, 0, 0, 3));
 	REQUIRE_FALSE(WithinSpawn(0, 0, 1, 3));
+}
+
+TEST_CASE("a rejected moved creature stays where it was while it can stand there", "[creature_placement]") {
+	using CreaturePlacement::StaysOnSource;
+	REQUIRE(StaysOnSource(true, false));
+	REQUIRE_FALSE(StaysOnSource(false, false)); // its ground moved too
+	REQUIRE_FALSE(StaysOnSource(true, true)); // another moved creature landed there
+}
+
+TEST_CASE("creatures left out are reported per reason", "[creature_placement]") {
+	using CreaturePlacement::DescribeLeftOut;
+	using CreaturePlacement::LeftOut;
+	LeftOut none;
+	none.add(Result::Allowed);
+	REQUIRE(none.total() == 0);
+	REQUIRE(DescribeLeftOut(none, "pasted creature", "left out").empty());
+
+	LeftOut one_creature;
+	one_creature.add(Result::NoTile);
+	REQUIRE(DescribeLeftOut(one_creature, "moved creature", "stayed in place") == std::string("1 moved creature stayed in place: ") + Describe(Result::NoTile));
+
+	LeftOut one_reason;
+	one_reason.add(Result::NoSpawn);
+	one_reason.add(Result::NoSpawn);
+	REQUIRE(DescribeLeftOut(one_reason, "moved creature", "stayed in place") == std::string("2 moved creatures stayed in place: ") + Describe(Result::NoSpawn));
+
+	LeftOut mixed;
+	mixed.add(Result::TileBlocking);
+	mixed.add(Result::MonsterInProtectionZone);
+	mixed.add(Result::TileBlocking);
+	REQUIRE(mixed.total() == 3);
+	REQUIRE(mixed.counts().size() == 2);
+	REQUIRE(
+		DescribeLeftOut(mixed, "pasted creature", "left out") ==
+		std::string("3 pasted creatures left out. 2: ") + Describe(Result::TileBlocking) + " 1: " + Describe(Result::MonsterInProtectionZone)
+	);
 }
