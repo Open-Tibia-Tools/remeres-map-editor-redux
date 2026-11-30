@@ -467,6 +467,25 @@ TEST_CASE("move applies the placement rules to the map it leaves", "[creature_pl
 		CHECK_FALSE(world.At(10, 10)->creature);
 		CHECK_FALSE(world.At(12, 10)->creature);
 	}
+
+	SECTION("a rejected moved creature is left out when a moved tile lands on its tile") {
+		// A protection-zone ground moves one tile east, onto the monster's tile; the monster moves
+		// onto another protection zone and is rejected. Its tile now holds the moved ground (its flag,
+		// no spawn), which the monster was never checked against, so it does not come back there.
+		Tile* moved_ground = world.Ground(10, 10);
+		moved_ground->setMapFlags(TILESTATE_PROTECTIONZONE);
+		world.SelectGround(moved_ground);
+		Tile* source = world.Ground(11, 10);
+		world.AddSpawn(source, 3);
+		world.editor.selection.add(source, world.Put(source, monster));
+		world.Ground(12, 10)->setMapFlags(TILESTATE_PROTECTIONZONE);
+
+		SelectionOperations::moveSelection(world.editor, Position(-1, 0, 0));
+		REQUIRE(world.At(11, 10));
+		CHECK(world.At(11, 10)->ground); // the moved ground landed there
+		CHECK_FALSE(world.At(11, 10)->creature);
+		CHECK_FALSE(world.At(12, 10)->creature); // a monster in a protection zone
+	}
 }
 
 // OTBM 5 spawns can have an NPC radius of their own; the placement rules, like the map's spawn count

@@ -125,9 +125,10 @@ TEST_CASE("a spawn reaches tiles within its radius on its floor", "[creature_pla
 
 TEST_CASE("a rejected moved creature stays where it was while it can stand there", "[creature_placement]") {
 	using CreaturePlacement::StaysOnSource;
-	REQUIRE(StaysOnSource(true, false));
-	REQUIRE_FALSE(StaysOnSource(false, false)); // its ground moved too
-	REQUIRE_FALSE(StaysOnSource(true, true)); // another moved creature landed there
+	REQUIRE(StaysOnSource(true, false, false));
+	REQUIRE_FALSE(StaysOnSource(false, false, false)); // its ground moved too
+	REQUIRE_FALSE(StaysOnSource(true, true, true)); // another moved creature landed there
+	REQUIRE_FALSE(StaysOnSource(true, false, true)); // a moved tile landed there: never checked against it
 }
 
 TEST_CASE("creatures left out are reported per reason", "[creature_placement]") {

@@ -22,6 +22,7 @@
 #include "brushes/doodad/doodad_brush.h"
 #include "brushes/creature/creature_left_out.h"
 
+#include <algorithm>
 #include <optional>
 
 
@@ -324,6 +325,8 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		std::unique_ptr<Creature> creature;
 	};
 	std::vector<RejectedCreature> rejected_creatures;
+	// Where a moved tile changed the map; a rejected creature does not go back to such a tile.
+	std::vector<Position> landed_positions;
 
 	// New action for adding the destination tiles
 	action = editor.actionQueue->createAction(batchAction.get());
@@ -374,6 +377,7 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 			}
 		}
 
+		landed_positions.push_back(*destination);
 		action->addChange(std::make_unique<Change>(std::move(new_dest_tile)));
 	}
 
@@ -381,8 +385,9 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 	batchAction->addAndCommitAction(std::move(action));
 
 	// A rejected creature does not move: it keeps its place on its source tile, like a creature that
-	// was not selected, as long as that tile still has ground or items to stand on and no moved
-	// creature has landed there. Otherwise it is left out (reported; undo restores it).
+	// was not selected, as long as that tile still has ground or items to stand on and no moved tile
+	// has landed there (its flags and spawn were never checked against the creature). Otherwise it is
+	// left out (reported; undo restores it).
 	CreaturePlacement::LeftOut stayed;
 	CreaturePlacement::LeftOut left_out;
 	if (!rejected_creatures.empty()) {
@@ -390,7 +395,8 @@ void SelectionOperations::moveSelection(Editor& editor, Position offset) {
 		for (RejectedCreature& rejected : rejected_creatures) {
 			const Tile* source = editor.map.getTile(rejected.source);
 			const bool footing = source && (source->ground || !source->items.empty());
-			if (!CreaturePlacement::StaysOnSource(footing, source && source->creature)) {
+			const bool landed = std::ranges::find(landed_positions, rejected.source) != landed_positions.end();
+			if (!CreaturePlacement::StaysOnSource(footing, source && source->creature, landed)) {
 				left_out.add(rejected.reason);
 				continue;
 			}

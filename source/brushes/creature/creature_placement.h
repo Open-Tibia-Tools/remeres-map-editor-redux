@@ -72,9 +72,10 @@ namespace CreaturePlacement {
 
 	// Whether a moved creature the rules reject stays on the tile it came from, as a creature that was
 	// not selected would: only while that tile still has something to stand on (its ground may have
-	// moved too) and no other moved creature has landed there.
-	constexpr bool StaysOnSource(bool source_has_footing, bool source_has_creature) {
-		return source_has_footing && !source_has_creature;
+	// moved too), no other moved creature has landed there, and no moved tile landed there at all. A
+	// landed tile brings its own ground, flags and spawn, which the creature was never checked against.
+	constexpr bool StaysOnSource(bool source_has_footing, bool source_has_creature, bool moved_tile_landed) {
+		return source_has_footing && !source_has_creature && !moved_tile_landed;
 	}
 
 	// Whether a spawn of `radius` reaches a tile at the offset (dx, dy, dz) from its centre.
