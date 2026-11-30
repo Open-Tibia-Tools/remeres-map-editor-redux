@@ -15,6 +15,7 @@
 
 #include <wx/panel.h>
 
+class ItemButton;
 class ItemToggleButton;
 class wxCheckBox;
 class wxStaticText;
@@ -27,6 +28,8 @@ public:
 
 	void AssignToSelectedEdge(uint16_t id);
 	void SetDraft(const BrushCreator::BorderDraft& draft);
+	// The ground the border is shown around (the ground brush's first item); nullopt for none.
+	void SetGroundPreview(std::optional<uint16_t> id);
 	[[nodiscard]] const BrushCreator::BorderDraft& Draft() const noexcept {
 		return draft;
 	}
@@ -45,7 +48,10 @@ private:
 	BrushCreator::BorderDraft draft;
 	size_t selected_edge = 0;
 
+	std::optional<uint16_t> ground_id;
+
 	wxCheckBox* export_border = nullptr;
+	ItemButton* ground_preview = nullptr;
 	std::array<ItemToggleButton*, BrushCreator::EdgeCount> edge_buttons {};
 	std::array<wxStaticText*, BrushCreator::EdgeCount> edge_ids {};
 };

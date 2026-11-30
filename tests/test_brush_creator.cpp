@@ -3,8 +3,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using namespace BrushCreator;
@@ -193,4 +195,25 @@ TEST_CASE("new entries go next to the files a materials.xml section loads", "[br
 	REQUIRE_FALSE(BrushCreatorXml::EnsureCreatorInclude(materials, "brushes", brushes.relative_dir));
 	REQUIRE(Xml(materials.child("brushes")) ==
 		"<brushes><include file=\"data/brushes.xml\" /><include file=\"more.xml\" /><include file=\"data/brush_creator.xml\" /></brushes>");
+}
+
+TEST_CASE("edges are laid out where their pieces lie around the ground", "[brush_creator]") {
+	// A tile whose north neighbour is the ground takes "n": it lies south of the ground.
+	CHECK(PreviewCell(Edge::N).row == 2);
+	CHECK(PreviewCell(Edge::N).column == 1);
+	CHECK(PreviewCell(Edge::S).row == 0);
+	CHECK(PreviewCell(Edge::W).column == 2);
+	CHECK(PreviewCell(Edge::E).column == 0);
+	CHECK((PreviewCell(Edge::CNW).row == 2 && PreviewCell(Edge::CNW).column == 2));
+	CHECK((PreviewCell(Edge::CSE).row == 0 && PreviewCell(Edge::CSE).column == 0));
+	CHECK(PreviewCell(Edge::DNW).inner);
+	CHECK_FALSE(PreviewCell(Edge::CNW).inner);
+
+	// Every edge has its own cell, and none takes the ground's place (1/1 of the outer block).
+	std::set<std::tuple<bool, int, int>> cells;
+	for (const Edge edge : AllEdges()) {
+		const EdgeCell cell = PreviewCell(edge);
+		CHECK(cells.insert({ cell.inner, cell.row, cell.column }).second);
+		CHECK_FALSE((!cell.inner && cell.row == 1 && cell.column == 1));
+	}
 }

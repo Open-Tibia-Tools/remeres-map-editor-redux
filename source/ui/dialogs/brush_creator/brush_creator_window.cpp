@@ -130,7 +130,9 @@ void BrushCreatorWindow::UpdateProblems() {
 	if (!problems_label || !export_button) {
 		return; // a panel reported a change while the window was still being built
 	}
-	const std::vector<std::string> problems = BrushCreator::Validate(CollectInput());
+	const BrushCreator::ExportInput input = CollectInput();
+	border->SetGroundPreview(input.ground.variants.empty() ? std::nullopt : std::optional<uint16_t>(input.ground.variants.front().id));
+	const std::vector<std::string> problems = BrushCreator::Validate(input);
 	problems_label->SetLabel(wxstr(ProblemsText(problems)));
 	export_button->Enable(problems.empty());
 	Layout();

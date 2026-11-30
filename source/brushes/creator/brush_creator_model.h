@@ -65,6 +65,18 @@ namespace BrushCreator {
 	// Short description for the UI ("North", "Corner north-west", "Diagonal north-west").
 	[[nodiscard]] std::string_view EdgeLabel(Edge edge) noexcept;
 
+	// Where an edge's piece lies around a ground tile once the border is painted, so the editor can lay
+	// the edges out as the border will look. A tile whose north neighbour is the ground takes the "n"
+	// piece, so "n" lies south of the ground, "w" east of it, "cnw" south-east, and so on. Sides and outer
+	// corners form a 3x3 block around the ground (row and column 0..2, the ground at 1/1); the inner
+	// (diagonal) corners form a 2x2 block, each on the side of the hole its ground sides face.
+	struct EdgeCell {
+		bool inner = false;
+		int row = 0;
+		int column = 0;
+	};
+	[[nodiscard]] EdgeCell PreviewCell(Edge edge) noexcept;
+
 	struct BorderDraft {
 		std::array<std::optional<uint16_t>, EdgeCount> edges {}; // nullopt: the edge has no item
 

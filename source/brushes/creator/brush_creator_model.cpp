@@ -113,6 +113,37 @@ namespace BrushCreator {
 		return kEdgeInfo[static_cast<size_t>(edge)].label;
 	}
 
+	EdgeCell PreviewCell(Edge edge) noexcept {
+		// Follows GroundBrush's border table: the edge names the neighbour that holds the ground.
+		switch (edge) {
+			case Edge::N:
+				return { .row = 2, .column = 1 };
+			case Edge::E:
+				return { .row = 1, .column = 0 };
+			case Edge::S:
+				return { .row = 0, .column = 1 };
+			case Edge::W:
+				return { .row = 1, .column = 2 };
+			case Edge::CNW:
+				return { .row = 2, .column = 2 };
+			case Edge::CNE:
+				return { .row = 2, .column = 0 };
+			case Edge::CSW:
+				return { .row = 0, .column = 2 };
+			case Edge::CSE:
+				return { .row = 0, .column = 0 };
+			case Edge::DNW:
+				return { .inner = true, .row = 0, .column = 0 };
+			case Edge::DNE:
+				return { .inner = true, .row = 0, .column = 1 };
+			case Edge::DSW:
+				return { .inner = true, .row = 1, .column = 0 };
+			case Edge::DSE:
+				return { .inner = true, .row = 1, .column = 1 };
+		}
+		return {};
+	}
+
 	bool BorderDraft::empty() const noexcept {
 		return std::ranges::none_of(edges, [](const std::optional<uint16_t>& id) { return id.has_value(); });
 	}
