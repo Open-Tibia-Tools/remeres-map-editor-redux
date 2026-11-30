@@ -11,6 +11,7 @@
 #include "rendering/core/shader_program.h"
 #include "rendering/core/tile_instance.h"
 #include "map/spatial_change_tracker.h"
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -323,6 +324,13 @@ public:
 		return visible_animation_step_ms_;
 	}
 
+	// Animation-clock time (RenderFrameContext::elapsed_time) at which the earliest visible
+	// animated sprite of the last frame changes frame. Only tracked with the
+	// paced performance modes (Balanced, Power saver); empty when nothing visible will change.
+	[[nodiscard]] std::optional<int64_t> nextAnimationChangeAt() const noexcept {
+		return next_animation_change_at_;
+	}
+
 	// Advances the graphics clock every frame and drains the preloader. Called from the canvas.
 	[[nodiscard]] static uint64_t steadyNowMs() noexcept {
 		return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
@@ -344,9 +352,11 @@ private:
 	// Visible chunks whose last bake skipped not-yet-loaded sprites; finished after the bake pass.
 	std::vector<CachedChunk*> incomplete_visible_;
 	uint32_t visible_animation_step_ms_ = 0;
+	std::optional<int64_t> next_animation_change_at_;
 	void uploadChunk(CachedChunk& chunk, const std::vector<TileInstance>& instances);
 	// Returns false when the chunk needs a full re-bake instead.
 	bool refreshAnimatedFrames(CachedChunk& chunk, long elapsed_time);
+	void noteNextAnimationChange(const CachedChunk& chunk, long elapsed_time);
 	CachedChunk& getOrCreateChunk(const ChunkCoord& coord);
 	void evictOldest(size_t count_to_remove);
 	void recordFrameStats();

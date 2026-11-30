@@ -119,6 +119,14 @@ public:
         }
         return rme::rendering::SpriteAnimation::getFrame(*animation_data, elapsed_ms, tile_x, tile_y, tile_z);
     }
+    // Milliseconds until getAnimationFrame() can change for this tile; 0 when it never changes again.
+    [[nodiscard]] uint32_t getTimeToNextFrame(int64_t elapsed_ms, int tile_x = 0, int tile_y = 0, int tile_z = 0) const noexcept
+    {
+        if (!animation_data) {
+            return 0;
+        }
+        return rme::rendering::SpriteAnimation::getTimeToNextFrame(*animation_data, elapsed_ms, tile_x, tile_y, tile_z);
+    }
     [[nodiscard]] bool hasElevation() const noexcept
     {
         return draw_height > 0;

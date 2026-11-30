@@ -19,6 +19,7 @@
 #define RME_MAP_DRAWER_H_
 
 #include <cstdint>
+#include <optional>
 
 #include "app/definitions.h"
 #include "app/settings.h"
@@ -155,6 +156,11 @@ public:
 	// Average duration of the shortest animation frame on screen; 0 when nothing animates.
 	[[nodiscard]] uint32_t VisibleAnimationStepMs() const {
 		return chunk_cache_manager.visibleAnimationStepMs();
+	}
+	// Animation-clock time at which the last frame's visible animation next changes frame;
+	// only tracked in the paced performance modes (Balanced, Power saver).
+	[[nodiscard]] std::optional<int64_t> NextAnimationChangeAt() const {
+		return chunk_cache_manager.nextAnimationChangeAt();
 	}
 	// Whether the last frame drew chunks that were still waiting for sprites.
 	[[nodiscard]] bool HasIncompleteChunks() const {

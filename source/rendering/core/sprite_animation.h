@@ -46,6 +46,17 @@ public:
 		int tile_z = 0
 	) noexcept;
 
+	// Milliseconds from elapsed_ms until the next phase boundary, i.e. the earliest moment
+	// getFrame() can return a different frame for the same tile. Zero when the frame never
+	// changes again (single frame, empty timeline, or a finite loop that already ended).
+	[[nodiscard]] static uint32_t getTimeToNextFrame(
+		const SpriteAnimationData& data,
+		int64_t elapsed_ms,
+		int tile_x = 0,
+		int tile_y = 0,
+		int tile_z = 0
+	) noexcept;
+
 	// Fast ping-pong index reflection: 0, 1, ..., N-1, N-2, ..., 1
 	[[nodiscard]] static constexpr int getPingPongPhase(int raw_phase, int frames) noexcept {
 		if (frames <= 1) {

@@ -5,6 +5,7 @@
 #include <limits>
 
 #include "app/preferences/preferences_model.h"
+#include "rendering/core/performance_mode.h"
 
 using namespace rme::app::preferences;
 
@@ -71,6 +72,7 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.autoCreateSpawn == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);
+    REQUIRE(defaults.performanceMode == static_cast<int>(rme::rendering::kDefaultPerformanceMode));
 }
 
 TEST_CASE("NormalizeScreenshotDirectory preserves whitespace-only paths", "[preferences]")

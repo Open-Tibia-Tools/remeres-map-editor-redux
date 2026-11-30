@@ -6,6 +6,7 @@
 #include <glm/vec4.hpp>
 #include "map/position.h"
 #include "rendering/core/floor_visibility_mode.h"
+#include "rendering/core/performance_mode.h"
 #include "rendering/core/sprite_light.h"
 
 class Settings;
@@ -95,6 +96,8 @@ struct DrawingOptions {
 	bool show_preview;
 	bool show_hooks;
 	bool hide_items_when_zoomed;
+	// Render trade-offs of the Preferences > Performance mode (animation repaint pacing, animation LOD).
+	rme::rendering::PerformanceProfile performance = rme::rendering::ProfileFor(rme::rendering::kDefaultPerformanceMode);
 	bool show_towns;
 	bool always_show_zones;
 	bool extended_house_shader;

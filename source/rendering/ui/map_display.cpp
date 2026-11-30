@@ -57,6 +57,7 @@
 #include "ui/map_tab.h"
 #include "rendering/core/sprite_preloader.h"
 #include "util/phase_profiler.h"
+#include "rendering/core/animation_repaint_pacing.h"
 #include <chrono>
 #include <thread>
 
@@ -153,6 +154,12 @@ MapCanvas::MapCanvas(wxWindow* parent, Editor& editor, int* attriblist) :
 	Bind(wxEVT_PAINT, &MapCanvas::OnPaint, this);
 	Bind(wxEVT_ERASE_BACKGROUND, &MapCanvas::OnEraseBackground, this);
 	Bind(wxEVT_IDLE, &MapCanvas::OnIdle, this);
+	animation_repaint_timer_ = std::make_unique<wxTimer>(this);
+	Bind(wxEVT_TIMER, [this](wxTimerEvent&) {
+		if (IsShownOnScreen() && g_gui.IsRenderingEnabled()) {
+			QueueNativeRefresh(false);
+		}
+	}, animation_repaint_timer_->GetId());
 	Bind(wxEVT_DPI_CHANGED, [this](wxDPIChangedEvent& event) {
 		// Screen-space lasso points and the cached tile preview become stale on a DPI change.
 		CancelLasso();
@@ -421,8 +428,16 @@ void MapCanvas::OnIdle(wxIdleEvent& event) {
 	if (IsShownOnScreen() && g_gui.IsRenderingEnabled()) {
 		auto* top = wxDynamicCast(wxGetTopLevelParent(this), wxTopLevelWindow);
 		const bool is_iconized = top && top->IsIconized();
-		if (!is_iconized && IsAnimationEnabled()) {
-			if (drawer && (drawer->HasVisibleAnimation() || drawer->HasIncompleteChunks())) {
+		if (!is_iconized && IsAnimationEnabled() && drawer) {
+			// Chunks still waiting for sprites keep the continuous loop so their retry re-bakes promptly.
+			// So do the interactive previews (brush, paste, drag): they draw sprites outside the chunks,
+			// whose frame changes the pacer does not track.
+			const bool previewing = (selection_controller && selection_controller->IsDragging())
+				|| (hover_preview_active_ && GetScreenRect().Contains(wxGetMousePosition()));
+			const bool paced = drawer->getOptions().performance.pace_animation_repaints && !drawer->HasIncompleteChunks() && !previewing;
+			if (paced && drawer->HasVisibleAnimation()) {
+				ScheduleAnimationRepaint();
+			} else if (!paced && (drawer->HasVisibleAnimation() || drawer->HasIncompleteChunks())) {
 				QueueNativeRefresh(true);
 				event.RequestMore(true);
 			}
@@ -434,6 +449,19 @@ void MapCanvas::OnIdle(wxIdleEvent& event) {
 	}
 
 	event.Skip();
+}
+
+void MapCanvas::ScheduleAnimationRepaint() {
+	// No visible sprite changes frame again (finite loops ended, or only static creatures).
+	const std::optional<int64_t> next_change_at = drawer->NextAnimationChangeAt();
+	if (!next_change_at) {
+		return;
+	}
+	if (!rme::rendering::ShouldRestartAnimationRepaintTimer(animation_repaint_timer_->IsRunning(), scheduled_animation_change_at_, *next_change_at)) {
+		return;
+	}
+	scheduled_animation_change_at_ = *next_change_at;
+	animation_repaint_timer_->StartOnce(rme::rendering::AnimationRepaintDelayMs(*next_change_at, g_gui.gfx.getElapsedTime()));
 }
 
 void MapCanvas::TakeScreenshot(wxFileName path, wxString format) {

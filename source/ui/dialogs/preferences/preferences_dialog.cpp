@@ -24,6 +24,7 @@
 #include "map/position_format.h"
 #include "rendering/core/floor_visibility_mode.h"
 #include "rendering/core/hardware_profile.h"
+#include "rendering/core/performance_mode.h"
 #include "ui/controls/choice_wheel_guard.h"
 #include "ui/controls/color_swatch_button.h"
 #include "ui/controls/path_picker_row.h"
@@ -142,6 +143,9 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::HARDWARE_PROFILE_MODE, draft.hardwareProfileMode);
             g_settings.setInteger(Config::ICON_BACKGROUND, draft.iconBackground);
 
+            // Performance
+            g_settings.setInteger(Config::PERFORMANCE_MODE, draft.performanceMode);
+
             g_settings.setInteger(Config::CURSOR_SHOW_OUTLINE, draft.overlays.cursorShowOutline);
             g_settings.setInteger(Config::ZONE_BORDERS_ENABLED, draft.overlays.zoneBordersEnabled);
             for (const auto& m : kOverlayMappings) {
@@ -166,7 +170,7 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
         }
 
-        constexpr std::array<Config::Key, 40> kSnapshotIntKeys {{
+        constexpr std::array<Config::Key, 41> kSnapshotIntKeys {{
             Config::WELCOME_DIALOG,
             Config::USE_UPDATER,
             Config::ONLY_ONE_INSTANCE,
@@ -198,6 +202,7 @@ namespace rme::ui::dialogs {
             Config::SHOW_FPS_COUNTER,
             Config::HARDWARE_PROFILE_MODE,
             Config::ICON_BACKGROUND,
+            Config::PERFORMANCE_MODE,
             Config::CURSOR_SHOW_OUTLINE,
             Config::ZONE_BORDERS_ENABLED,
             Config::SWITCH_MOUSEBUTTONS,
@@ -314,6 +319,20 @@ namespace rme::ui::dialogs {
 
         constexpr int kPrefLabelWidthDip = 175;
 
+        struct PerformanceModeText {
+            const char* label;
+            const char* description;
+        };
+
+        // Indexed by rme::rendering::PerformanceMode.
+        constexpr std::array<PerformanceModeText, 3> kPerformanceModeTexts {{
+            {"Standard", "Repaints the map continuously while anything on screen animates. Smoothest, highest CPU use when idle."},
+            {"Balanced (Recommended)",
+             "Repaints only when a visible animated sprite changes frame. Animations look the same; an idle editor uses much less CPU."},
+            {"Power saver",
+             "Balanced, and animations stop when zoomed out below 25%. Lowest CPU use; water and other animations freeze at far zoom."},
+        }};
+
     } // namespace
 
     PreferencesDialog::PreferencesDialog(wxWindow* parent) :
@@ -349,8 +368,9 @@ namespace rme::ui::dialogs {
         m_tabs->AddPage(CreateGeneralTab(m_tabs), "General", true, 0);
         m_tabs->AddPage(CreateEditorTab(m_tabs), "Editor", false, 1);
         m_tabs->AddPage(CreateGraphicsTab(m_tabs), "Graphics", false, 2);
-        m_tabs->AddPage(CreateInterfaceTab(m_tabs), "Interface", false, 3);
-        m_tabs->AddPage(CreateCompatibilityTab(m_tabs), "Compatibility", false, 4);
+        m_tabs->AddPage(CreatePerformanceTab(m_tabs), "Performance", false, 3);
+        m_tabs->AddPage(CreateInterfaceTab(m_tabs), "Interface", false, 4);
+        m_tabs->AddPage(CreateCompatibilityTab(m_tabs), "Compatibility", false, 5);
 
         root->Add(m_tabs, wxSizerFlags(1).Expand().Border(wxALL, Theme::Grid(3)));
 
@@ -896,6 +916,34 @@ namespace rme::ui::dialogs {
         return scroll;
     }
 
+    wxWindow* PreferencesDialog::CreatePerformanceTab(wxWindow* parent)
+    {
+        auto* scroll = MakeScrollableTab(parent, m_scrollPages);
+        auto* layout = new wxBoxSizer(wxVERTICAL);
+
+        m_sections.push_back(std::make_unique<SectionBox>(scroll, "Map Rendering", kPrefLabelWidthDip, SectionBox::LabelAlign::Left));
+        auto* renderSec = m_sections.back().get();
+        m_performanceModeChoice = MakeChoice(renderSec->Host());
+        for (const auto& mode : kPerformanceModeTexts) {
+            m_performanceModeChoice->Append(mode.label);
+        }
+        renderSec->AddFormRow(
+            "Performance Mode:", m_performanceModeChoice, true,
+            "Sets how the map trades animation smoothness for CPU use. The text below describes the selected mode."
+        );
+        m_performanceModeLbl = new wxStaticText(renderSec->Host(), wxID_ANY, wxEmptyString);
+        m_performanceModeLbl->SetFont(Theme::GetFont(8, false));
+        m_performanceModeLbl->SetForegroundColour(Theme::Get(Theme::Role::TextSubtle));
+        m_performanceModeLbl->SetBackgroundColour(renderSec->Host()->GetBackgroundColour());
+        renderSec->AddFullRow(m_performanceModeLbl, 2);
+        m_performanceModeChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { UpdatePerformanceModeLabel(); });
+        layout->Add(renderSec->Sizer(), wxSizerFlags().Expand().Border(wxALL, Theme::Grid(3)));
+
+        scroll->SetSizer(layout);
+        scroll->FitInside();
+        return scroll;
+    }
+
     wxWindow* PreferencesDialog::CreateCompatibilityTab(wxWindow* parent)
     {
         auto* scroll = MakeScrollableTab(parent, m_scrollPages);
@@ -999,6 +1047,7 @@ namespace rme::ui::dialogs {
         const int wp = g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT);
         draft.waypointStorageFormat = (wp >= 0 && wp <= 2) ? wp : 0;
         draft.saveWithOtbMagicNumber = g_settings.getBoolean(Config::SAVE_WITH_OTB_MAGIC_NUMBER);
+        draft.performanceMode = static_cast<int>(rme::rendering::PerformanceModeFromSetting(g_settings.getInteger(Config::PERFORMANCE_MODE)));
 
         m_persistedBaseline = draft;
         PopulateFromDraft(draft);
@@ -1079,6 +1128,8 @@ namespace rme::ui::dialogs {
 
         m_waypointStorageChoice->SetSelection(std::clamp(draft.waypointStorageFormat, 0, 2));
         m_saveOtbMagicChk->SetValue(draft.saveWithOtbMagicNumber);
+        m_performanceModeChoice->SetSelection(static_cast<int>(rme::rendering::PerformanceModeFromSetting(draft.performanceMode)));
+        UpdatePerformanceModeLabel();
     }
 
     PreferenceDraft PreferencesDialog::ReadDraftFromUi() const
@@ -1142,6 +1193,7 @@ namespace rme::ui::dialogs {
 
         draft.waypointStorageFormat = std::clamp(m_waypointStorageChoice->GetSelection(), 0, 2);
         draft.saveWithOtbMagicNumber = m_saveOtbMagicChk->GetValue();
+        draft.performanceMode = static_cast<int>(rme::rendering::PerformanceModeFromSetting(m_performanceModeChoice->GetSelection()));
         return draft;
     }
 
@@ -1241,6 +1293,19 @@ namespace rme::ui::dialogs {
         }
     }
 
+    void PreferencesDialog::UpdatePerformanceModeLabel()
+    {
+        if (!m_performanceModeChoice || !m_performanceModeLbl) {
+            return;
+        }
+        const auto mode = rme::rendering::PerformanceModeFromSetting(m_performanceModeChoice->GetSelection());
+        m_performanceModeLbl->SetLabelText(kPerformanceModeTexts[static_cast<size_t>(mode)].description);
+        m_performanceModeLbl->Wrap(FromDIP(600));
+        if (auto* page = m_performanceModeLbl->GetParent()) {
+            page->Layout();
+        }
+    }
+
     void PreferencesDialog::UpdateSpeedLabels()
     {
         if (m_scrollSpeedLbl && m_scrollSpeedSlider) {
@@ -1261,6 +1326,7 @@ namespace rme::ui::dialogs {
         images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_GEAR, tint));
         images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_SLIDERS, tint));
         images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_PALETTE, tint));
+        images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_GAUGE_HIGH, tint));
         images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_COMPUTER_MOUSE, tint));
         images.push_back(IMAGE_MANAGER.GetBitmapBundle(ICON_SERVER, tint));
         m_tabs->SetImages(images);

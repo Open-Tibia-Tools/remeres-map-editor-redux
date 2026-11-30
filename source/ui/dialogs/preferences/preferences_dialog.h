@@ -54,6 +54,7 @@ namespace rme::ui::dialogs {
         wxWindow* CreateEditorTab(wxWindow* parent);
         wxWindow* CreateGraphicsTab(wxWindow* parent);
         wxWindow* CreateInterfaceTab(wxWindow* parent);
+        wxWindow* CreatePerformanceTab(wxWindow* parent);
         wxWindow* CreateCompatibilityTab(wxWindow* parent);
 
         RgbaRowControls
@@ -70,6 +71,7 @@ namespace rme::ui::dialogs {
         void UpdatePositionPreview();
         void UpdateHigherFloorShadeLabel();
         void UpdateSpeedLabels();
+        void UpdatePerformanceModeLabel();
 
         wxNotebook* m_tabs = nullptr;
         std::vector<wxScrolledWindow*> m_scrollPages;
@@ -148,6 +150,10 @@ namespace rme::ui::dialogs {
         wxChoice* m_waypointStorageChoice = nullptr;
         wxStaticText* m_compatNoticeLbl = nullptr;
         wxCheckBox* m_saveOtbMagicChk = nullptr;
+
+        // Performance
+        wxChoice* m_performanceModeChoice = nullptr;
+        wxStaticText* m_performanceModeLbl = nullptr;
     };
 
 } // namespace rme::ui::dialogs

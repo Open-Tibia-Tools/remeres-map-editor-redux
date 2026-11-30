@@ -51,6 +51,8 @@ namespace rme::app::preferences {
         std::string screenshotFormat = "png";
         OverlayDefaultsTable overlays = kOverlayDefaults;
 
+        // Performance
+        int performanceMode = 1; // rme::rendering::PerformanceMode::Balanced
         // Interface
         int theme = 0;
         std::string paletteDynamicStyle = "32x32 px";
