@@ -45,5 +45,5 @@ const auto result = BrushCreatorService::Export(request);
 - Border ids continue above the loaded borders and above borders exported but not reloaded yet.
 - Reloading the data frees sprites: detach the edge buttons first and bind them again afterwards,
   also when the reload fails.
-- "Group as border" fills edges in the order n, e, s, w, cnw, cne, csw, cse, dnw, dne, dsw, dse.
-  Clients differ, so the author checks each edge.
+- "Group as border" reads each piece's edge from its sprite (`ClassifyBorderPiece`); pieces it cannot
+  read fill the free edges and are listed for the author to check. The panel names cells as BME does.

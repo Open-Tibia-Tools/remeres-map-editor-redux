@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <set>
 #include <sstream>
 #include <string>
@@ -227,4 +228,53 @@ TEST_CASE("cells are named as in BME and show the opposite outer piece", "[brush
 	CHECK(PreviewLabel(Edge::E) == "w");
 	CHECK(PreviewCell(Edge::E).column == 0);
 	CHECK(PreviewLabel(Edge::DNW) == "dnw");
+}
+
+namespace {
+
+	// A 32x32 mask with the given rectangles opaque (x0, y0, x1, y1 inclusive).
+	PieceMask MaskWith(std::initializer_list<std::array<int, 4>> rects) {
+		PieceMask mask { .width = 32, .height = 32, .opaque = std::vector<bool>(32 * 32, false) };
+		for (const auto& [x0, y0, x1, y1] : rects) {
+			for (int y = y0; y <= y1; ++y) {
+				for (int x = x0; x <= x1; ++x) {
+					mask.opaque[static_cast<size_t>(y * 32 + x)] = true;
+				}
+			}
+		}
+		return mask;
+	}
+
+} // namespace
+
+TEST_CASE("a border piece's shape tells its edge", "[brush_creator]") {
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 0, 31, 5 } })) == Edge::N);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 26, 31, 31 } })) == Edge::S);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 26, 0, 31, 31 } })) == Edge::E);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 0, 5, 31 } })) == Edge::W);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 0, 31, 5 }, { 0, 0, 5, 31 } })) == Edge::DNW);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 26, 31, 31 }, { 26, 0, 31, 31 } })) == Edge::DSE);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 0, 0, 5, 5 } })) == Edge::CNW);
+	CHECK(ClassifyBorderPiece(MaskWith({ { 27, 27, 31, 31 } })) == Edge::CSE);
+	// A full tile, an empty sprite and two opposite sides say nothing.
+	CHECK_FALSE(ClassifyBorderPiece(MaskWith({ { 0, 0, 31, 31 } })).has_value());
+	CHECK_FALSE(ClassifyBorderPiece(MaskWith({})).has_value());
+	CHECK_FALSE(ClassifyBorderPiece(MaskWith({ { 0, 0, 31, 5 }, { 0, 26, 31, 31 } })).has_value());
+}
+
+TEST_CASE("pieces go to the edge their shape shows, the rest fill free edges", "[brush_creator]") {
+	const std::vector<uint16_t> group { 10, 11, 12, 13 };
+	const std::vector<std::optional<PieceMask>> masks {
+		MaskWith({ { 0, 26, 31, 31 } }), // s
+		MaskWith({ { 0, 0, 31, 5 } }), // n
+		std::nullopt, // unreadable
+		MaskWith({ { 0, 0, 31, 5 } }), // a second n
+	};
+	const BorderSuggestion suggestion = SuggestBorderByShape(group, masks);
+	CHECK(suggestion.draft.at(Edge::S) == 10);
+	CHECK(suggestion.draft.at(Edge::N) == 11);
+	// 12 and 13 fill the first free edges (e, w) and are reported.
+	CHECK(suggestion.draft.at(Edge::E) == 12);
+	CHECK(suggestion.draft.at(Edge::W) == 13);
+	CHECK(suggestion.unsure == std::vector<uint16_t> { 12, 13 });
 }

@@ -80,6 +80,10 @@ BorderEditorPanel::BorderEditorPanel(wxWindow* parent, std::function<void()> on_
 	blocks->Add(inner, wxSizerFlags().Top());
 	box->Add(blocks, wxSizerFlags().Border(wxALL, Theme::Grid(2)));
 
+	unsure_label = new wxStaticText(host, wxID_ANY, wxEmptyString);
+	unsure_label->SetForegroundColour(Theme::Get(Theme::Role::Warning));
+	box->Add(unsure_label, wxSizerFlags().Border(wxLEFT | wxRIGHT, gap));
+
 	auto* clear = new wxButton(host, wxID_ANY, "Clear edge");
 	clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SetEdge(selected_edge, std::nullopt); });
 	box->Add(clear, wxSizerFlags().Border(wxALL, gap));
@@ -98,7 +102,13 @@ void BorderEditorPanel::AssignToSelectedEdge(uint16_t id) {
 	SelectEdge((selected_edge + 1) % BrushCreator::EdgeCount);
 }
 
-void BorderEditorPanel::SetDraft(const BrushCreator::BorderDraft& new_draft) {
+void BorderEditorPanel::SetDraft(const BrushCreator::BorderDraft& new_draft, std::span<const uint16_t> unsure) {
+	std::string unsure_text;
+	for (const uint16_t id : unsure) {
+		unsure_text += (unsure_text.empty() ? "" : ", ") + std::format("{}", id);
+	}
+	unsure_label->SetLabel(unsure_text.empty() ? wxString() : wxstr("Check these, their edge was guessed: " + unsure_text));
+	unsure_label->Wrap(Theme::Grid(75));
 	for (size_t index = 0; index < BrushCreator::EdgeCount; ++index) {
 		SetEdge(index, new_draft.edges[index]);
 	}

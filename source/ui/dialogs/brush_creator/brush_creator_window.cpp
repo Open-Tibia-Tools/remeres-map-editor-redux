@@ -7,6 +7,8 @@
 #include "brushes/brush.h"
 #include "brushes/ground/auto_border.h"
 #include "io/brush_creator_service.h"
+#include "item_definitions/core/item_definition_store.h"
+#include "rendering/core/game_sprite.h"
 #include "ui/dialog_util.h"
 #include "ui/dialogs/brush_creator/border_editor_panel.h"
 #include "ui/dialogs/brush_creator/candidate_panel.h"
@@ -45,6 +47,35 @@ namespace {
 		return text;
 	}
 
+	// The opaque pixels of an item's sprite (first layer, first frame) for BrushCreator::ClassifyBorderPiece;
+	// empty for items without a single-tile sprite.
+	std::optional<BrushCreator::PieceMask> ReadPieceMask(uint16_t id) {
+		const auto definition = g_item_definitions.get(id);
+		if (!definition) {
+			return std::nullopt;
+		}
+		const auto* sprite = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(definition.clientId()));
+		if (!sprite || sprite->width != 1 || sprite->height != 1 || sprite->spriteList.empty()) {
+			return std::nullopt;
+		}
+		const size_t index = sprite->getIndex(0, 0, 0, 0, 0, 0, 0);
+		if (index >= sprite->spriteList.size() || !sprite->spriteList[index]) {
+			return std::nullopt;
+		}
+		auto* image = sprite->spriteList[index];
+		const auto rgba = image->getRGBAData();
+		const auto dimensions = image->getDimensions();
+		if (!rgba || dimensions.width == 0 || dimensions.height == 0) {
+			return std::nullopt;
+		}
+		BrushCreator::PieceMask mask { .width = dimensions.width, .height = dimensions.height };
+		mask.opaque.resize(dimensions.pixelCount());
+		for (size_t pixel = 0; pixel < mask.opaque.size(); ++pixel) {
+			mask.opaque[pixel] = rgba[pixel * 4 + 3] != 0;
+		}
+		return mask;
+	}
+
 	std::string FileList(const std::vector<std::string>& files) {
 		std::string text;
 		for (const std::string& file : files) {
@@ -77,7 +108,15 @@ BrushCreatorWindow::BrushCreatorWindow(wxWindow* parent) :
 				border->AssignToSelectedEdge(id);
 			}
 		},
-		.group_as_border = [this](std::span<const uint16_t> group) { border->SetDraft(BrushCreator::SuggestBorder(group)); },
+		.group_as_border = [this](std::span<const uint16_t> group) {
+			std::vector<std::optional<BrushCreator::PieceMask>> masks;
+			masks.reserve(group.size());
+			for (const uint16_t id : group) {
+				masks.push_back(ReadPieceMask(id));
+			}
+			const BrushCreator::BorderSuggestion suggestion = BrushCreator::SuggestBorderByShape(group, masks);
+			border->SetDraft(suggestion.draft, suggestion.unsure);
+		},
 		.group_as_ground = [this](std::span<const uint16_t> group) { ground->SetItems(group); },
 	});
 

@@ -95,6 +95,29 @@ namespace BrushCreator {
 	// Fills the edges with the first 12 ids of `group` in edge order; a shorter group fills what it can.
 	[[nodiscard]] BorderDraft SuggestBorder(std::span<const uint16_t> group);
 
+	// The opaque pixels of a border piece's sprite, row by row.
+	struct PieceMask {
+		int width = 0;
+		int height = 0;
+		std::vector<bool> opaque; // width * height
+	};
+
+	// The edge a border piece is drawn for, read from where its pixels sit: a strip along one side of the
+	// tile is that side ("n" along the top), an L along two sides an inner corner ("dnw" along top and
+	// left), a small patch in one corner an outer corner ("cnw" top-left). Empty when the shape says
+	// neither (a full tile, an empty sprite, pixels spread out).
+	[[nodiscard]] std::optional<Edge> ClassifyBorderPiece(const PieceMask& mask);
+
+	struct BorderSuggestion {
+		BorderDraft draft;
+		std::vector<uint16_t> unsure; // items placed in a free edge because their shape did not say which
+	};
+
+	// Like SuggestBorder, but each piece goes to the edge its shape shows; pieces without a clear shape
+	// (or a second piece for an edge already taken) fill the free edges in edge order and are listed as
+	// unsure. `masks` matches `group`; nullopt when the sprite could not be read.
+	[[nodiscard]] BorderSuggestion SuggestBorderByShape(std::span<const uint16_t> group, std::span<const std::optional<PieceMask>> masks);
+
 	struct GroundVariant {
 		uint16_t id = 0;
 		std::optional<int> chance; // nullopt: the author typed something that is not a whole number
