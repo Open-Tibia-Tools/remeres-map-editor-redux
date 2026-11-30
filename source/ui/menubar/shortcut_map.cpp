@@ -214,29 +214,31 @@ namespace rme::ui::shortcuts {
 
     std::string EffectiveShortcut(const ShortcutOverrides& overrides, std::string_view action, std::string_view default_shortcut)
     {
-        if (const auto it = overrides.find(std::string(action)); it != overrides.end()) {
+        if (const auto it = overrides.find(action); it != overrides.end()) {
             return it->second;
         }
         return std::string(default_shortcut);
     }
 
-    void SetShortcut(ShortcutOverrides& overrides, const std::string& action, const std::string& shortcut, std::string_view default_shortcut)
+    void SetShortcut(ShortcutOverrides& overrides, std::string_view action, std::string_view shortcut, std::string_view default_shortcut)
     {
         if (CanonicalShortcut(shortcut) == CanonicalShortcut(default_shortcut)) {
-            overrides.erase(action);
+            if (const auto it = overrides.find(action); it != overrides.end()) {
+                overrides.erase(it);
+            }
             return;
         }
-        overrides[action] = trim(shortcut);
+        overrides.insert_or_assign(std::string(action), trim(shortcut));
     }
 
-    void ResetToDefaults(ShortcutOverrides& overrides, const std::vector<std::string>& actions)
+    void ResetToDefaults(ShortcutOverrides& overrides, std::span<const std::string> actions)
     {
         for (const std::string& action : actions) {
             overrides.erase(action);
         }
     }
 
-    std::vector<std::vector<std::string>> FindConflicts(const std::vector<CommandShortcut>& commands)
+    std::vector<std::vector<std::string>> FindConflicts(std::span<const CommandShortcut> commands)
     {
         std::vector<std::string> keys;
         std::vector<std::vector<std::string>> groups;
@@ -250,7 +252,7 @@ namespace rme::ui::shortcuts {
                 keys.push_back(key);
                 groups.push_back({ command.action });
             } else {
-                auto& group = groups[static_cast<size_t>(it - keys.begin())];
+                auto& group = groups[static_cast<std::size_t>(it - keys.begin())];
                 if (std::ranges::find(group, command.action) == group.end()) {
                     group.push_back(command.action);
                 }
@@ -291,10 +293,10 @@ namespace rme::ui::shortcuts {
         return clashes;
     }
 
-    std::vector<size_t> VisibleCommands(const std::vector<ListedCommand>& commands, std::string_view needle, std::optional<std::string_view> keep_action)
+    std::vector<std::size_t> VisibleCommands(std::span<const ListedCommand> commands, std::string_view needle, std::optional<std::string_view> keep_action)
     {
-        std::vector<size_t> visible;
-        for (size_t i = 0; i < commands.size(); ++i) {
+        std::vector<std::size_t> visible;
+        for (std::size_t i = 0; i < commands.size(); ++i) {
             const ListedCommand& command = commands[i];
             const bool kept = keep_action && command.action == *keep_action;
             if (kept || needle.empty() || containsNoCase(command.menu_path, needle) || containsNoCase(command.shortcut, needle)) {
@@ -302,6 +304,20 @@ namespace rme::ui::shortcuts {
             }
         }
         return visible;
+    }
+
+    CaptureKeyAction DecideCaptureKey(const CapturedKey& key) noexcept
+    {
+        if (key.is_escape && !key.ctrl && !key.alt && !key.shift) {
+            return CaptureKeyAction::LeaveField;
+        }
+        if (key.is_tab && !key.ctrl && !key.alt) {
+            return CaptureKeyAction::PassOn;
+        }
+        if (key.is_modifier || !key.has_name) {
+            return CaptureKeyAction::Ignore;
+        }
+        return CaptureKeyAction::Capture;
     }
 
     ReadResult ReadOverrides(const toml::table& root)

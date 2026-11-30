@@ -250,7 +250,12 @@ void MainMenuBar::OnKeyboardShortcuts(wxCommandEvent& WXUNUSED(event)) {
 		ApplyShortcutOverrides(ReadShortcutOverrides(g_settings.getTable(), ignored));
 	}
 
-	KeyboardShortcutsDialog dialog(frame, shortcut_entries, shortcut_overrides);
+	std::vector<rme::ui::shortcuts::ShortcutCommand> commands;
+	commands.reserve(shortcut_entries.size());
+	for (const MenuBar::ShortcutEntry& entry : shortcut_entries) {
+		commands.push_back({ .action = entry.action, .menu_path = entry.menu_path, .default_shortcut = entry.default_shortcut });
+	}
+	KeyboardShortcutsDialog dialog(frame, std::move(commands), shortcut_overrides);
 	if (dialog.ShowModal() != wxID_OK) {
 		return;
 	}

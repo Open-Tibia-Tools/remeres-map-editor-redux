@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -255,11 +256,38 @@ TEST_CASE("any settings save keeps the shortcuts on disk instead of a stale copy
 
 TEST_CASE("Reset All resets only the commands of this menu", "[shortcuts]") {
 	ShortcutOverrides overrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "OTHER_BUILD_ACTION", "F12" } };
-	ResetToDefaults(overrides, { "UNDO", "SAVE", "REDO" });
+	const std::array<std::string, 3> menu_actions { "UNDO", "SAVE", "REDO" };
+	ResetToDefaults(overrides, menu_actions);
 	CHECK(overrides == ShortcutOverrides { { "OTHER_BUILD_ACTION", "F12" } });
 
 	// Saving that removes only the reset commands from config.toml.
 	toml::table root = toml::parse("[shortcuts]\nUNDO = \"Ctrl+Alt+Z\"\nSAVE = \"\"\nOTHER_BUILD_ACTION = \"F12\"\n");
 	ApplyChanges(root, DiffOverrides(ShortcutOverrides { { "UNDO", "Ctrl+Alt+Z" }, { "SAVE", "" }, { "OTHER_BUILD_ACTION", "F12" } }, overrides));
 	CHECK(ReadOverrides(root).overrides == overrides);
+}
+
+TEST_CASE("a key press in the shortcut field is captured, passed on or ignored", "[shortcuts]") {
+	// Esc alone leaves the field; with a modifier it is a shortcut like any other.
+	CHECK(DecideCaptureKey(CapturedKey { .is_escape = true }) == CaptureKeyAction::LeaveField);
+	CHECK(DecideCaptureKey(CapturedKey { .is_escape = true, .shift = true }) == CaptureKeyAction::Capture);
+	// Tab and Shift+Tab move the focus; Ctrl+Tab and Alt+Tab are captured.
+	CHECK(DecideCaptureKey(CapturedKey { .is_tab = true }) == CaptureKeyAction::PassOn);
+	CHECK(DecideCaptureKey(CapturedKey { .is_tab = true, .shift = true }) == CaptureKeyAction::PassOn);
+	CHECK(DecideCaptureKey(CapturedKey { .is_tab = true, .ctrl = true }) == CaptureKeyAction::Capture);
+	CHECK(DecideCaptureKey(CapturedKey { .is_tab = true, .alt = true }) == CaptureKeyAction::Capture);
+	// A modifier alone and a key without an accelerator name do nothing.
+	CHECK(DecideCaptureKey(CapturedKey { .is_modifier = true, .ctrl = true }) == CaptureKeyAction::Ignore);
+	CHECK(DecideCaptureKey(CapturedKey { .has_name = false }) == CaptureKeyAction::Ignore);
+	CHECK(DecideCaptureKey(CapturedKey { .ctrl = true, .shift = true }) == CaptureKeyAction::Capture);
+}
+
+TEST_CASE("key codes between ASCII and the first special key have no accelerator name", "[shortcuts]") {
+	constexpr int kFirstSpecial = 300; // WXK_START
+	CHECK_FALSE(IsUnnamedKeyCode('K', kFirstSpecial));
+	CHECK_FALSE(IsUnnamedKeyCode(127, kFirstSpecial));
+	CHECK(IsUnnamedKeyCode(128, kFirstSpecial));
+	CHECK(IsUnnamedKeyCode(0xDF, kFirstSpecial)); // ß
+	CHECK(IsUnnamedKeyCode(299, kFirstSpecial));
+	CHECK_FALSE(IsUnnamedKeyCode(kFirstSpecial, kFirstSpecial));
+	CHECK_FALSE(IsUnnamedKeyCode(340, kFirstSpecial)); // F1
 }

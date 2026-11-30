@@ -2,9 +2,11 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,7 +24,8 @@ namespace rme::ui::shortcuts {
 
     /// Action name -> shortcut as wxWidgets reads it ("Ctrl+Shift+K", "F9").
     /// An empty shortcut means the user removed the default one.
-    using ShortcutOverrides = std::map<std::string, std::string>;
+    /// Transparent comparator: lookups by std::string_view need no temporary string.
+    using ShortcutOverrides = std::map<std::string, std::string, std::less<>>;
 
     /// What one save changes, per action: a shortcut to store, or std::nullopt
     /// to drop the user's change so the default applies again.
@@ -38,11 +41,11 @@ namespace rme::ui::shortcuts {
     [[nodiscard]] std::string EffectiveShortcut(const ShortcutOverrides& overrides, std::string_view action, std::string_view default_shortcut);
 
     /// Records `shortcut` for `action`; a shortcut equal to the default removes the change.
-    void SetShortcut(ShortcutOverrides& overrides, const std::string& action, const std::string& shortcut, std::string_view default_shortcut);
+    void SetShortcut(ShortcutOverrides& overrides, std::string_view action, std::string_view shortcut, std::string_view default_shortcut);
 
     /// Drops the user's changes of `actions` so their defaults apply again;
     /// changes of other actions (not in this menu) stay.
-    void ResetToDefaults(ShortcutOverrides& overrides, const std::vector<std::string>& actions);
+    void ResetToDefaults(ShortcutOverrides& overrides, std::span<const std::string> actions);
 
     struct CommandShortcut {
         std::string action;
@@ -51,7 +54,7 @@ namespace rme::ui::shortcuts {
 
     /// Commands sharing one key combination, in the order given. Each inner
     /// list has two or more actions.
-    [[nodiscard]] std::vector<std::vector<std::string>> FindConflicts(const std::vector<CommandShortcut>& commands);
+    [[nodiscard]] std::vector<std::vector<std::string>> FindConflicts(std::span<const CommandShortcut> commands);
 
     /// What the map canvas does itself with this key combination (arrows,
     /// Tab, number keys...), or std::nullopt when the canvas ignores it. A
@@ -76,7 +79,39 @@ namespace rme::ui::shortcuts {
     /// Indexes of the commands whose menu path or shortcut contains `needle`
     /// (case-insensitive). `keep_action` stays listed even when it no longer
     /// matches: the command whose shortcut is being edited.
-    [[nodiscard]] std::vector<size_t> VisibleCommands(const std::vector<ListedCommand>& commands, std::string_view needle, std::optional<std::string_view> keep_action);
+    [[nodiscard]] std::vector<std::size_t> VisibleCommands(std::span<const ListedCommand> commands, std::string_view needle, std::optional<std::string_view> keep_action);
+
+    /// A menu command as the Keyboard Shortcuts dialog lists it.
+    struct ShortcutCommand {
+        std::string action; // name in menubar.xml, the key in config.toml [shortcuts]
+        std::string menu_path; // "Edit > Undo"
+        std::string default_shortcut; // from menubar.xml, may be empty
+    };
+
+    /// A key press in the dialog's shortcut field, with the facts that decide what it does.
+    struct CapturedKey {
+        bool is_escape = false;
+        bool is_tab = false;
+        bool is_modifier = false; // Shift, Ctrl, Alt, Windows or a lock key alone
+        bool has_name = true; // false for codes between ASCII and the first special key (Ö, ß)
+        bool ctrl = false;
+        bool alt = false;
+        bool shift = false;
+    };
+
+    enum class CaptureKeyAction : std::uint8_t {
+        LeaveField, // Esc alone: back to the list, nothing changes
+        PassOn, // Tab or Shift+Tab: the usual focus move (Tab is a map key anyway)
+        Ignore, // a modifier alone or a key without an accelerator name: nothing happens
+        Capture, // the key combination becomes the command's shortcut
+    };
+
+    [[nodiscard]] CaptureKeyAction DecideCaptureKey(const CapturedKey& key) noexcept;
+
+    /// wxWidgets has no accelerator name for codes above ASCII and below its first special key code.
+    [[nodiscard]] constexpr bool IsUnnamedKeyCode(int key_code, int first_special_code) noexcept {
+        return key_code > 127 && key_code < first_special_code;
+    }
 
     struct ReadResult {
         ShortcutOverrides overrides;

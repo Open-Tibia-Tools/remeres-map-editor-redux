@@ -1,9 +1,9 @@
 # User Keyboard Shortcuts of Menu Commands
 
 ## 1. Pattern & Key Files
-- `ui/menubar/shortcut_map.{h,cpp}` — pure, wx-free: canonical key text (`CanonicalShortcut`), conflicts (`FindConflicts`), keys the map canvas uses (`MapKeyUse`, `FindMapKeyClashes`), the dialog filter (`VisibleCommands`) and the `[shortcuts]` section of config.toml (`ReadOverrides`, `DiffOverrides`, `ApplyChanges`, `CopySavedSection`). Tested in `tests/test_shortcut_map.cpp`.
+- `ui/menubar/shortcut_map.{h,cpp}` — pure, wx-free: canonical key text (`CanonicalShortcut`), conflicts (`FindConflicts`), keys the map canvas uses (`MapKeyUse`, `FindMapKeyClashes`), the dialog filter (`VisibleCommands`), what a key press in the shortcut field does (`DecideCaptureKey`: Esc leaves, Tab moves on, a modifier alone is ignored) and the `[shortcuts]` section of config.toml (`ReadOverrides`, `DiffOverrides`, `ApplyChanges`, `CopySavedSection`). Tested in `tests/test_shortcut_map.cpp`.
 - `ui/main_menubar.{h,cpp}` — reads the overrides at load, puts them on the menu items (`ApplyShortcutOverrides`) and saves the dialog's changes.
-- `ui/dialogs/keyboard_shortcuts_dialog.{h,cpp}` — File > Keyboard Shortcuts...; edits a copy of the overrides.
+- `ui/dialogs/keyboard_shortcuts_dialog.{h,cpp}` — File > Keyboard Shortcuts...; edits a copy of the overrides. Gets `ShortcutCommand`s, so its header needs only `shortcut_map.h`.
 - Defaults stay in `data/menubar.xml` (`hotkey=`); only the user's changes go to config.toml, keyed by the menu action.
 
 ## 2. When to Use It
@@ -28,5 +28,5 @@ g_settings.saveWith([&changes](toml::table& root) {
 ## 4. Invariants & Pitfalls
 - An empty override means "no shortcut"; a missing one means "use the default". `SetShortcut` drops an override equal to the default.
 - Entries `ReadOverrides` ignores (not text, or `[shortcuts]` not a table) and texts wxWidgets cannot read are reported as load warnings and stay in config.toml. A non-table `[shortcuts]` is replaced only when a shortcut must be stored.
-- A menu accelerator wins over the map canvas, so a shortcut on a key from `MapKeyUse` takes that key from the map; the dialog warns and asks before saving.
+- A menu accelerator wins over the map canvas, so a shortcut on a key from `MapKeyUse` takes that key from the map; the dialog warns and asks before saving, for shortcuts changed in the dialog. Shared shortcuts are reported on every OK, also ones saved before.
 - Keys handled only by the canvas and Lua script shortcuts are not editable here.

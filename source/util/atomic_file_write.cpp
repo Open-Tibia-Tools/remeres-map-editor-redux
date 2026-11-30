@@ -30,17 +30,6 @@ namespace {
 		return temp_path;
 	}
 
-	bool writeInPlace(const std::filesystem::path& target, std::string_view contents) {
-		std::ofstream out(target, std::ios::binary | std::ios::trunc);
-		if (!out.is_open()) {
-			return false;
-		}
-		out.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-		out.flush();
-		out.close();
-		return !out.fail();
-	}
-
 } // namespace
 
 TempWriteResult WriteFileThroughTemp(const std::filesystem::path& target, const std::filesystem::path& temp_path, std::string_view contents) {
@@ -75,35 +64,46 @@ TempWriteResult WriteFileThroughTemp(const std::filesystem::path& target, const 
 
 	// Replaces an existing target in one step (MoveFileExW with MOVEFILE_REPLACE_EXISTING on
 	// Windows, rename(2) elsewhere). On Windows a process reading the file for a moment
-	// (another editor instance, a virus scanner) makes the replace fail, so it is retried.
-	constexpr int kAttempts = 10;
-	for (int attempt = 0; attempt < kAttempts; ++attempt) {
+	// (another editor instance, a virus scanner) makes the replace fail; only that is retried.
+	const bool target_is_directory = std::filesystem::is_directory(target, ec);
+	for (int attempt = 0; attempt < kReplaceAttempts; ++attempt) {
 		ec.clear();
 		std::filesystem::rename(temp_path, target, ec);
 		if (!ec) {
 			return TempWriteResult::Written;
 		}
-		if (attempt + 1 < kAttempts) {
-			std::this_thread::sleep_for(std::chrono::milliseconds(50));
+		if (attempt + 1 >= kReplaceAttempts || !ShouldRetryReplace(ec, target_is_directory)) {
+			break;
 		}
+		std::this_thread::sleep_for(kReplaceRetryDelay);
 	}
 	remove_temp();
 	return TempWriteResult::ReplaceFailed;
 }
 
-bool WriteFileAtomically(const std::filesystem::path& target, const std::filesystem::path& temp_path, std::string_view contents) {
-	switch (WriteFileThroughTemp(target, temp_path, contents)) {
-		case TempWriteResult::Written:
-			return true;
-		case TempWriteResult::WriteFailed:
-			// The same write into the real file would fail as well and cut it off.
-			return false;
-		case TempWriteResult::TempNotCreated:
-		case TempWriteResult::ReplaceFailed:
-			// The complete contents could be written, only not next to or over `target`.
-			return !target.empty() && target.has_filename() && writeInPlace(target, contents);
+bool ShouldRetryReplace(const std::error_code& ec, bool target_is_directory) noexcept {
+#ifdef _WIN32
+	// ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION: another process has the
+	// file open for a moment. A folder in the target's place denies access for good.
+	constexpr int kAccessDenied = 5;
+	constexpr int kSharingViolation = 32;
+	constexpr int kLockViolation = 33;
+	if (!ec || target_is_directory || ec.category() != std::system_category()) {
+		return false;
 	}
+	return ec.value() == kAccessDenied || ec.value() == kSharingViolation || ec.value() == kLockViolation;
+#else
+	// rename(2) replaces a file other processes have open, so a failure does not go away by waiting.
+	(void)ec;
+	(void)target_is_directory;
 	return false;
+#endif
+}
+
+bool WriteFileAtomically(const std::filesystem::path& target, const std::filesystem::path& temp_path, std::string_view contents) {
+	// No in-place fallback: writing the real file truncates it first, so a failed write would
+	// leave it cut off. A failed save keeps the old file on every path.
+	return WriteFileThroughTemp(target, temp_path, contents) == TempWriteResult::Written;
 }
 
 bool WriteFileAtomically(const std::filesystem::path& target, std::string_view contents) {

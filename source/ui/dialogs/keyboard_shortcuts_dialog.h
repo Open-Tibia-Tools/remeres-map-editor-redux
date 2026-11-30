@@ -2,8 +2,9 @@
 #ifndef RME_UI_DIALOGS_KEYBOARD_SHORTCUTS_DIALOG_H_
 #define RME_UI_DIALOGS_KEYBOARD_SHORTCUTS_DIALOG_H_
 
-#include "ui/main_menubar.h"
+#include "ui/menubar/shortcut_map.h"
 
+#include <cstddef>
 #include <map>
 #include <optional>
 #include <string>
@@ -22,15 +23,15 @@ class wxTextCtrl;
 /// Works on a copy; the caller saves GetOverrides() after OK.
 class KeyboardShortcutsDialog : public wxDialog {
 public:
-	KeyboardShortcutsDialog(wxWindow* parent, std::vector<MenuBar::ShortcutEntry> entries, rme::ui::shortcuts::ShortcutOverrides overrides);
+	KeyboardShortcutsDialog(wxWindow* parent, std::vector<rme::ui::shortcuts::ShortcutCommand> entries, rme::ui::shortcuts::ShortcutOverrides overrides);
 
 	[[nodiscard]] const rme::ui::shortcuts::ShortcutOverrides& GetOverrides() const {
 		return overrides_;
 	}
 
 private:
-	[[nodiscard]] std::string ShortcutOf(const MenuBar::ShortcutEntry& entry) const;
-	[[nodiscard]] const MenuBar::ShortcutEntry* SelectedEntry() const;
+	[[nodiscard]] std::string ShortcutOf(const rme::ui::shortcuts::ShortcutCommand& entry) const;
+	[[nodiscard]] const rme::ui::shortcuts::ShortcutCommand* SelectedEntry() const;
 
 	// keep_action stays listed even when it no longer matches the filter.
 	void RebuildList(const std::optional<std::string>& keep_action);
@@ -42,13 +43,13 @@ private:
 	void OnCharHook(wxKeyEvent& event);
 	void OnOk();
 
-	std::vector<MenuBar::ShortcutEntry> entries_;
+	std::vector<rme::ui::shortcuts::ShortcutCommand> entries_;
 	const rme::ui::shortcuts::ShortcutOverrides initial_overrides_;
 	rme::ui::shortcuts::ShortcutOverrides overrides_;
 	// action -> menu paths of the other commands on the same key combination
 	std::map<std::string, std::vector<std::string>> conflicts_;
 	// row -> index in entries_
-	std::vector<size_t> rows_;
+	std::vector<std::size_t> rows_;
 
 	wxTextCtrl* filter_ = nullptr;
 	wxListView* list_ = nullptr;

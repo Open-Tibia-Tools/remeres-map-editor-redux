@@ -4,6 +4,7 @@
 #include "ui/dialogs/keyboard_shortcuts_dialog.h"
 
 #include "ui/dialog_util.h"
+#include "ui/main_menubar.h"
 #include "ui/theme.h"
 #include "util/common.h"
 
@@ -22,7 +23,10 @@
 namespace {
 
 	using rme::ui::shortcuts::CanonicalShortcut;
+	using rme::ui::shortcuts::CaptureKeyAction;
+	using rme::ui::shortcuts::CapturedKey;
 	using rme::ui::shortcuts::CommandShortcut;
+	using rme::ui::shortcuts::DecideCaptureKey;
 	using rme::ui::shortcuts::DiffOverrides;
 	using rme::ui::shortcuts::EffectiveShortcut;
 	using rme::ui::shortcuts::FindConflicts;
@@ -31,12 +35,13 @@ namespace {
 	using rme::ui::shortcuts::MapKeyUse;
 	using rme::ui::shortcuts::ResetToDefaults;
 	using rme::ui::shortcuts::SetShortcut;
+	using rme::ui::shortcuts::ShortcutCommand;
 	using rme::ui::shortcuts::VisibleCommands;
 
-	enum Column {
-		COLUMN_COMMAND,
-		COLUMN_SHORTCUT,
-		COLUMN_DEFAULT,
+	enum class Column : long {
+		Command,
+		Shortcut,
+		Default,
 	};
 
 	bool isModifierOnly(int key_code) {
@@ -45,13 +50,22 @@ namespace {
 			|| key_code == WXK_NUMLOCK || key_code == WXK_SCROLL || key_code == WXK_NONE;
 	}
 
-	// The key combination as a menu label writes it ("Ctrl+Shift+K"); empty for a modifier alone.
+	CapturedKey capturedKey(const wxKeyEvent& event) {
+		const int key_code = event.GetKeyCode();
+		return CapturedKey {
+			.is_escape = key_code == WXK_ESCAPE,
+			.is_tab = key_code == WXK_TAB,
+			.is_modifier = isModifierOnly(key_code),
+			.has_name = !rme::ui::shortcuts::IsUnnamedKeyCode(key_code, WXK_START),
+			.ctrl = event.ControlDown(),
+			.alt = event.AltDown(),
+			.shift = event.ShiftDown(),
+		};
+	}
+
+	// The key combination as a menu label writes it ("Ctrl+Shift+K"), for a key DecideCaptureKey captures.
 	std::string shortcutFromKey(const wxKeyEvent& event) {
 		const int key_code = event.GetKeyCode();
-		// Codes between ASCII and WXK_START (keys like Ö or ß) have no accelerator name.
-		if (isModifierOnly(key_code) || (key_code > 127 && key_code < WXK_START)) {
-			return {};
-		}
 		int flags = wxACCEL_NORMAL;
 		if (event.ControlDown()) {
 			flags |= wxACCEL_CTRL;
@@ -68,7 +82,7 @@ namespace {
 
 } // namespace
 
-KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<MenuBar::ShortcutEntry> entries, rme::ui::shortcuts::ShortcutOverrides overrides) :
+KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<ShortcutCommand> entries, rme::ui::shortcuts::ShortcutOverrides overrides) :
 	wxDialog(parent, wxID_ANY, "Keyboard Shortcuts", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
 	entries_(std::move(entries)),
 	initial_overrides_(overrides),
@@ -93,10 +107,8 @@ KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<M
 	capture_->SetHint("Click here and press the new key combination (Tab or Esc leaves the field)");
 	editSizer->Add(capture_, wxSizerFlags(1).CenterVertical());
 	clear_button_ = new wxButton(this, wxID_ANY, "Clear");
-	clear_button_->SetToolTip("Remove the shortcut from this command.");
 	editSizer->Add(clear_button_, wxSizerFlags().CenterVertical().Border(wxLEFT, gap));
 	reset_button_ = new wxButton(this, wxID_ANY, "Reset");
-	reset_button_->SetToolTip("Give this command its default shortcut again.");
 	editSizer->Add(reset_button_, wxSizerFlags().CenterVertical().Border(wxLEFT, gap));
 	sizer->Add(editSizer, wxSizerFlags().Expand().Border(wxALL, margin));
 
@@ -110,7 +122,6 @@ KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<M
 
 	auto* buttonSizer = new wxBoxSizer(wxHORIZONTAL);
 	auto* resetAllButton = new wxButton(this, wxID_ANY, "Reset All");
-	resetAllButton->SetToolTip("Give every command its default shortcut again.");
 	buttonSizer->Add(resetAllButton);
 	buttonSizer->AddStretchSpacer(1);
 	auto* okButton = new wxButton(this, wxID_OK, "OK");
@@ -127,16 +138,16 @@ KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<M
 	list_->Bind(wxEVT_LIST_ITEM_DESELECTED, [this](wxListEvent&) { RefreshSelection(); });
 	clear_button_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { SetSelectedShortcut(std::string()); });
 	reset_button_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-		if (const MenuBar::ShortcutEntry* entry = SelectedEntry()) {
+		if (const ShortcutCommand* entry = SelectedEntry()) {
 			SetSelectedShortcut(entry->default_shortcut);
 		}
 	});
 	resetAllButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) {
-		const MenuBar::ShortcutEntry* selected = SelectedEntry();
+		const ShortcutCommand* selected = SelectedEntry();
 		const std::optional<std::string> keep = selected ? std::optional<std::string>(selected->action) : std::nullopt;
 		std::vector<std::string> actions;
 		actions.reserve(entries_.size());
-		for (const MenuBar::ShortcutEntry& entry : entries_) {
+		for (const ShortcutCommand& entry : entries_) {
 			actions.push_back(entry.action);
 		}
 		ResetToDefaults(overrides_, actions);
@@ -151,11 +162,11 @@ KeyboardShortcutsDialog::KeyboardShortcutsDialog(wxWindow* parent, std::vector<M
 	RebuildList(std::nullopt);
 }
 
-std::string KeyboardShortcutsDialog::ShortcutOf(const MenuBar::ShortcutEntry& entry) const {
+std::string KeyboardShortcutsDialog::ShortcutOf(const ShortcutCommand& entry) const {
 	return EffectiveShortcut(overrides_, entry.action, entry.default_shortcut);
 }
 
-const MenuBar::ShortcutEntry* KeyboardShortcutsDialog::SelectedEntry() const {
+const ShortcutCommand* KeyboardShortcutsDialog::SelectedEntry() const {
 	const long row = list_->GetFirstSelected();
 	if (row < 0 || static_cast<size_t>(row) >= rows_.size()) {
 		return nullptr;
@@ -165,12 +176,12 @@ const MenuBar::ShortcutEntry* KeyboardShortcutsDialog::SelectedEntry() const {
 
 void KeyboardShortcutsDialog::RebuildList(const std::optional<std::string>& keep_action) {
 	const std::string needle = filter_->GetValue().ToStdString(wxConvUTF8);
-	const MenuBar::ShortcutEntry* selected = SelectedEntry();
+	const ShortcutCommand* selected = SelectedEntry();
 	const std::string selected_action = selected ? selected->action : std::string();
 
 	std::vector<ListedCommand> commands;
 	commands.reserve(entries_.size());
-	for (const MenuBar::ShortcutEntry& entry : entries_) {
+	for (const ShortcutCommand& entry : entries_) {
 		commands.push_back(ListedCommand { .action = entry.action, .menu_path = entry.menu_path, .shortcut = ShortcutOf(entry) });
 	}
 	std::vector<size_t> rows = VisibleCommands(commands, needle, keep_action ? std::optional<std::string_view>(*keep_action) : std::nullopt);
@@ -202,16 +213,16 @@ void KeyboardShortcutsDialog::RefreshRows() {
 	const wxColour normal = list_->GetTextColour();
 	const wxColour conflict = Theme::Get(Theme::Role::Error);
 	for (size_t row = 0; row < rows_.size(); ++row) {
-		const MenuBar::ShortcutEntry& entry = entries_[rows_[row]];
+		const ShortcutCommand& entry = entries_[rows_[row]];
 		const long item = static_cast<long>(row);
-		list_->SetItem(item, COLUMN_SHORTCUT, wxstr(ShortcutOf(entry)));
-		list_->SetItem(item, COLUMN_DEFAULT, wxstr(entry.default_shortcut));
+		list_->SetItem(item, static_cast<long>(Column::Shortcut), wxstr(ShortcutOf(entry)));
+		list_->SetItem(item, static_cast<long>(Column::Default), wxstr(entry.default_shortcut));
 		list_->SetItemTextColour(item, conflicts_.contains(entry.action) ? conflict : normal);
 	}
 }
 
 void KeyboardShortcutsDialog::RefreshSelection() {
-	const MenuBar::ShortcutEntry* entry = SelectedEntry();
+	const ShortcutCommand* entry = SelectedEntry();
 	capture_->Enable(entry != nullptr);
 	clear_button_->Enable(entry != nullptr && !ShortcutOf(*entry).empty());
 	reset_button_->Enable(entry != nullptr && CanonicalShortcut(ShortcutOf(*entry)) != CanonicalShortcut(entry->default_shortcut));
@@ -238,7 +249,7 @@ void KeyboardShortcutsDialog::RefreshSelection() {
 void KeyboardShortcutsDialog::UpdateConflicts() {
 	std::vector<CommandShortcut> commands;
 	commands.reserve(entries_.size());
-	for (const MenuBar::ShortcutEntry& entry : entries_) {
+	for (const ShortcutCommand& entry : entries_) {
 		commands.push_back(CommandShortcut { .action = entry.action, .shortcut = ShortcutOf(entry) });
 	}
 
@@ -250,7 +261,7 @@ void KeyboardShortcutsDialog::UpdateConflicts() {
 				if (other == action) {
 					continue;
 				}
-				const auto entry = std::ranges::find(entries_, other, &MenuBar::ShortcutEntry::action);
+				const auto entry = std::ranges::find(entries_, other, &ShortcutCommand::action);
 				others.push_back(entry != entries_.end() ? entry->menu_path : other);
 			}
 		}
@@ -258,7 +269,7 @@ void KeyboardShortcutsDialog::UpdateConflicts() {
 }
 
 void KeyboardShortcutsDialog::SetSelectedShortcut(const std::string& shortcut) {
-	const MenuBar::ShortcutEntry* entry = SelectedEntry();
+	const ShortcutCommand* entry = SelectedEntry();
 	if (!entry) {
 		return;
 	}
@@ -274,15 +285,18 @@ void KeyboardShortcutsDialog::OnCharHook(wxKeyEvent& event) {
 		event.Skip();
 		return;
 	}
-	if (event.GetKeyCode() == WXK_ESCAPE && !event.HasAnyModifiers()) {
-		// Leaves the field without a change; Esc alone is not taken as a shortcut.
-		list_->SetFocus();
-		return;
-	}
-	if (event.GetKeyCode() == WXK_TAB && !event.ControlDown() && !event.AltDown()) {
-		// Tab and Shift+Tab move the focus as everywhere else; Tab is a map key anyway.
-		event.Skip();
-		return;
+	switch (DecideCaptureKey(capturedKey(event))) {
+		case CaptureKeyAction::LeaveField:
+			// Leaves the field without a change; Esc alone is not taken as a shortcut.
+			list_->SetFocus();
+			return;
+		case CaptureKeyAction::PassOn:
+			event.Skip();
+			return;
+		case CaptureKeyAction::Ignore:
+			return;
+		case CaptureKeyAction::Capture:
+			break;
 	}
 	const std::string shortcut = shortcutFromKey(event);
 	if (!shortcut.empty() && MainMenuBar::IsValidShortcut(shortcut)) {
@@ -296,12 +310,14 @@ void KeyboardShortcutsDialog::OnOk() {
 	if (!conflicts_.empty()) {
 		problems += std::format("{} commands share a shortcut with another command; only one of them runs when the keys are pressed.\n\n", conflicts_.size());
 	}
-	// Only new shortcuts are asked about; the ones saved before were accepted then.
+	// Every shared shortcut is reported, also one saved before: only one of the commands runs.
+	// Map-key clashes are asked about only for shortcuts changed in this dialog; the ones saved
+	// before were accepted then.
 	const auto clashes = FindMapKeyClashes(DiffOverrides(initial_overrides_, overrides_));
 	if (!clashes.empty()) {
 		problems += "These shortcuts take a key from the map:\n";
 		for (const auto& clash : clashes) {
-			const auto entry = std::ranges::find(entries_, clash.action, &MenuBar::ShortcutEntry::action);
+			const auto entry = std::ranges::find(entries_, clash.action, &ShortcutCommand::action);
 			problems += std::format("- {} ({}): on the map this key {}.\n", entry != entries_.end() ? entry->menu_path : clash.action, clash.shortcut, clash.map_use);
 		}
 		problems += "\n";

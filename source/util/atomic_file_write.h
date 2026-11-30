@@ -2,8 +2,10 @@
 #ifndef RME_UTIL_ATOMIC_FILE_WRITE_H_
 #define RME_UTIL_ATOMIC_FILE_WRITE_H_
 
+#include <chrono>
 #include <filesystem>
 #include <string_view>
+#include <system_error>
 
 enum class TempWriteResult {
 	Written,
@@ -12,6 +14,15 @@ enum class TempWriteResult {
 	ReplaceFailed, // the rename over `target` failed, e.g. another process holds it open
 };
 
+// How often and how far apart a rename over `target` is tried again after a transient failure.
+inline constexpr int kReplaceAttempts = 10;
+inline constexpr std::chrono::milliseconds kReplaceRetryDelay { 50 };
+
+// True when a failed rename over `target` may succeed a moment later: on Windows when another
+// process has the file open (access denied, sharing or lock violation) and `target` is not a
+// folder. Elsewhere, and for every other error, the failure is final.
+[[nodiscard]] bool ShouldRetryReplace(const std::error_code& ec, bool target_is_directory) noexcept;
+
 // Writes `contents` to `temp_path` (in the folder of `target`), flushes and
 // closes it, then renames it over `target`. When a step fails, `target`
 // keeps its old contents and the temporary file is removed.
@@ -19,8 +30,8 @@ enum class TempWriteResult {
 
 // Saves `contents` to `target` without ever leaving it cut off by a failed
 // write: through WriteFileThroughTemp with a uniquely named temporary file.
-// Only when no temporary file can be created, or the complete file cannot be
-// renamed over `target`, it writes `target` in place, as a plain save would.
+// Returns false when any step fails; `target` then keeps its old contents.
+// There is no in-place fallback, because it would truncate `target` first.
 // A symlinked `target` is written through to the file it points at, and an
 // existing file's permissions are kept. The data is not forced to the disk,
 // so a power loss right after a save is not covered.

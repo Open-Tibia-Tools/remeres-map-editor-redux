@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <system_error>
 
 namespace {
 
@@ -77,15 +78,16 @@ TEST_CASE("a failed write keeps the old file", "[atomic_file_write]") {
 	CHECK(readFile(target) == "kept = true\n");
 }
 
-TEST_CASE("without a temporary file the save falls back to writing in place", "[atomic_file_write]") {
+TEST_CASE("without a temporary file the save fails and keeps the old file", "[atomic_file_write]") {
 	const TempDir dir;
 	const auto target = dir.path() / "config.toml";
 	writeFile(target, "old = true\n");
 
+	// No in-place fallback: it would truncate the file before writing it.
 	const auto temp = dir.path() / "config.toml.tmp";
 	std::filesystem::create_directories(temp / "busy");
-	REQUIRE(WriteFileAtomically(target, temp, "new = true\n"));
-	CHECK(readFile(target) == "new = true\n");
+	CHECK_FALSE(WriteFileAtomically(target, temp, "new = true\n"));
+	CHECK(readFile(target) == "old = true\n");
 }
 
 TEST_CASE("a failed replace removes the temporary file", "[atomic_file_write]") {
@@ -98,7 +100,6 @@ TEST_CASE("a failed replace removes the temporary file", "[atomic_file_write]") 
 	CHECK(WriteFileThroughTemp(target, temp, "lost = true\n") == TempWriteResult::ReplaceFailed);
 	CHECK(std::filesystem::is_directory(target / "busy"));
 	CHECK(entryCount(dir.path()) == 1);
-	// Writing in place fails as well, so the save reports the failure.
 	CHECK_FALSE(WriteFileAtomically(target, "lost = true\n"));
 	CHECK(std::filesystem::is_directory(target / "busy"));
 	CHECK(entryCount(dir.path()) == 1);
@@ -117,4 +118,36 @@ TEST_CASE("an atomic write into a missing folder fails", "[atomic_file_write]") 
 	const TempDir dir;
 	CHECK_FALSE(WriteFileAtomically(dir.path() / "missing" / "config.toml", "x = 1\n"));
 	CHECK_FALSE(WriteFileAtomically({}, "x = 1\n"));
+}
+
+TEST_CASE("only a transient Windows error retries the replace", "[atomic_file_write]") {
+	const std::error_code access_denied(5, std::system_category());
+	const std::error_code sharing_violation(32, std::system_category());
+	const std::error_code lock_violation(33, std::system_category());
+	const std::error_code not_found(2, std::system_category());
+
+	CHECK_FALSE(ShouldRetryReplace({}, false));
+	CHECK_FALSE(ShouldRetryReplace(not_found, false));
+	CHECK_FALSE(ShouldRetryReplace(std::make_error_code(std::errc::permission_denied), false));
+	// A folder in the target's place denies access for good.
+	CHECK_FALSE(ShouldRetryReplace(access_denied, true));
+#ifdef _WIN32
+	CHECK(ShouldRetryReplace(access_denied, false));
+	CHECK(ShouldRetryReplace(sharing_violation, false));
+	CHECK(ShouldRetryReplace(lock_violation, false));
+#else
+	CHECK_FALSE(ShouldRetryReplace(access_denied, false));
+	CHECK_FALSE(ShouldRetryReplace(sharing_violation, false));
+	CHECK_FALSE(ShouldRetryReplace(lock_violation, false));
+#endif
+}
+
+TEST_CASE("a replace over a folder fails without waiting for retries", "[atomic_file_write]") {
+	const TempDir dir;
+	const auto target = dir.path() / "config.toml";
+	std::filesystem::create_directories(target / "busy");
+
+	const auto start = std::chrono::steady_clock::now();
+	CHECK(WriteFileThroughTemp(target, dir.path() / "config.toml.tmp", "lost = true\n") == TempWriteResult::ReplaceFailed);
+	CHECK(std::chrono::steady_clock::now() - start < kReplaceRetryDelay * (kReplaceAttempts - 1));
 }

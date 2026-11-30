@@ -19,14 +19,14 @@ std::ostringstream text;
 text << table;
 if (!WriteFileAtomically(path, text.str())) {
 	spdlog::error("Failed to write {}", FileSystem::PathToUtf8(path));
-	return false; // config.toml is not cut off
+	return false; // config.toml keeps its old contents
 }
 ```
 
 ## 4. Invariants & Pitfalls
 - A failed write of the temporary file (e.g. full disk) leaves `target` untouched and removes the temporary file.
-- `std::filesystem::rename` replaces an existing file (MoveFileExW with MOVEFILE_REPLACE_EXISTING on MSVC, rename(2) on POSIX). On Windows a reader holding the file open makes it fail, so it is retried 10 times, 50 ms apart.
-- Only when no temporary file can be created (folder not writable) or the rename keeps failing, `WriteFileAtomically` writes `target` in place, as the old plain save did; the contents were written completely once, so the disk has room.
+- `std::filesystem::rename` replaces an existing file (MoveFileExW with MOVEFILE_REPLACE_EXISTING on MSVC, rename(2) on POSIX). On Windows a reader holding the file open makes it fail; only that (access denied, sharing or lock violation, target not a folder: `ShouldRetryReplace`) is retried, `kReplaceAttempts` times, `kReplaceRetryDelay` apart. Every other failure ends the save at once.
+- There is no in-place fallback. When no temporary file can be created (folder not writable) or the rename keeps failing, `WriteFileAtomically` returns false and `target` keeps its old contents: writing the real file would truncate it first.
 - A symlinked target is written through to its end file; an existing file's permissions are copied to the new one.
 - The data is not forced to disk (no fsync), so a power loss right after a save is not covered.
 - Each save uses its own temporary name, so two instances never write into one file; the last rename wins.
