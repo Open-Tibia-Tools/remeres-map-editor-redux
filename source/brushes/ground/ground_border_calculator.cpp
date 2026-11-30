@@ -456,18 +456,19 @@ void GroundBorderCalculator::applyWithOptions(
 	const GroundBrush* active = options.preservesOtherBrushes() ? options.active_brush : nullptr;
 
 	// Slot 0 is the active brush; the rest is the ownership of every other ground
-	// brush that can justify a border on this tile: its own ground and its 8
-	// neighbours. Item ids shared with one of them are kept.
-	std::array<const BorderUpdate::BorderOwnership*, 10> owners {};
-	std::size_t owner_count = 0;
+	// brush that can justify a border on this tile: its own ground, its 8
+	// neighbours and the grounds this stroke just removed around it. Item ids
+	// shared with one of them are kept. Reused across calls, like specificList in
+	// calculate(), so a large scoped stroke does not allocate per tile.
+	static std::vector<const BorderUpdate::BorderOwnership*> owners;
+	owners.clear();
 	const auto addOwner = [&](const GroundBrush* brush) {
 		if (!active || !brush) {
 			return;
 		}
 		const BorderUpdate::BorderOwnership* ownership = &brush->getBorderOwnership();
-		const auto owners_end = owners.begin() + owner_count;
-		if (std::find(owners.begin(), owners_end, ownership) == owners_end) {
-			owners[owner_count++] = ownership;
+		if (std::ranges::find(owners, ownership) == owners.end()) {
+			owners.push_back(ownership);
 		}
 	};
 	addOwner(active);
@@ -475,6 +476,10 @@ void GroundBorderCalculator::applyWithOptions(
 	for (const auto& neighbour : neighbours) {
 		addOwner(neighbour.second);
 	}
+	for (const GroundBrush* removed : options.removed_ground_brushes) {
+		addOwner(removed);
+	}
+	const std::size_t owner_count = owners.size();
 	const std::span<const BorderUpdate::BorderOwnership* const> active_and_context(owners.data(), owner_count);
 	const std::span<const BorderUpdate::BorderOwnership* const> context = owner_count > 0 ? active_and_context.subspan(1) : active_and_context;
 

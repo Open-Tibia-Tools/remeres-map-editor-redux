@@ -49,6 +49,11 @@ namespace BorderUpdate {
 		Scope scope = Scope::AllBrushes;
 		Placement placement = Placement::Bottom;
 		const GroundBrush* active_brush = nullptr;
+		// Ground brushes the same stroke just removed from the tile or its 8 neighbours (a
+		// floor-below erase). Their ground is gone, so the calculator no longer finds them around
+		// the tile, but the borders they placed are still theirs: a scoped update treats them as
+		// context brushes and keeps the ids they share with the active brush.
+		std::span<const GroundBrush* const> removed_ground_brushes {};
 
 		// CurrentBrushOnly needs a brush to scope to; without one it means AllBrushes.
 		[[nodiscard]] constexpr bool preservesOtherBrushes() const noexcept {

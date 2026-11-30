@@ -5,8 +5,11 @@
 #include "app/main.h"
 #include <format>
 #include "editor/operations/draw_operations.h"
+#include <unordered_map>
 #include <unordered_set>
+#include <algorithm>
 #include <array>
+#include <span>
 #include "editor/editor.h"
 #include "editor/action_queue.h"
 #include "ui/gui.h"
@@ -703,8 +706,17 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		}
 	}
 
+	const auto borderKey = [](int x, int y, int z) -> int64_t {
+		return (static_cast<int64_t>(z & 0xFF) << 48)
+			| (static_cast<int64_t>(x & 0xFFFFFF) << 24)
+			| (static_cast<int64_t>(y & 0xFFFFFF));
+	};
+
 	// 2. Erase ground on current floor (z)
 	PositionVector erased_on_current_floor;
+	// The ground brush each erased tile had: a scoped border pass still counts it as the owner of
+	// the borders it placed (see BorderUpdate::Options::removed_ground_brushes).
+	std::unordered_map<int64_t, const GroundBrush*> erased_brushes;
 	for (const auto& pos : tilestodraw) {
 		if (!pos.isValid()) {
 			continue;
@@ -712,6 +724,9 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		Tile* tile = editor.map.getTile(pos);
 		if (!tile || !tile->hasGround()) {
 			continue;
+		}
+		if (const GroundBrush* erased = tile->getGroundBrush()) {
+			erased_brushes.emplace(borderKey(pos.x, pos.y, pos.z), erased);
 		}
 		std::unique_ptr<Tile> new_tile = TileOperations::deepCopy(tile, editor.map);
 		if (border_options.clearsAllBordersOfErasedGround(g_settings.getInteger(Config::USE_AUTOMAGIC) != 0)) {
@@ -748,17 +763,32 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 
 		// Borders around hole on current floor (z)
 		std::unordered_set<int64_t> border_seen;
-		const auto borderKey = [](int x, int y, int z) -> int64_t {
-			return (static_cast<int64_t>(z & 0xFF) << 48)
-				| (static_cast<int64_t>(x & 0xFFFFFF) << 24)
-				| (static_cast<int64_t>(y & 0xFFFFFF));
-		};
 
 		static constexpr std::array<std::pair<int, int>, 9> offsets = {{
 			{ -1, -1 }, { 0, -1 }, { 1, -1 },
 			{ -1,  0 }, { 0,  0 }, { 1,  0 },
 			{ -1,  1 }, { 0,  1 }, { 1,  1 }
 		}};
+
+		// Borderizes a current-floor tile with the brushes erased on it and its 8 neighbours as
+		// context, so a scoped pass keeps their borders even where the active brush shares an id.
+		const auto borderizeCurrentFloor = [&](Tile* tile, const Position& at) {
+			std::array<const GroundBrush*, offsets.size()> removed {};
+			std::size_t removed_count = 0;
+			for (const auto& [dx, dy] : offsets) {
+				const auto it = erased_brushes.find(borderKey(at.x + dx, at.y + dy, at.z));
+				if (it == erased_brushes.end()) {
+					continue;
+				}
+				const auto removed_end = removed.begin() + removed_count;
+				if (std::find(removed.begin(), removed_end, it->second) == removed_end) {
+					removed[removed_count++] = it->second;
+				}
+			}
+			BorderUpdate::Options options = border_options;
+			options.removed_ground_brushes = std::span<const GroundBrush* const>(removed.data(), removed_count);
+			TileOperations::borderize(tile, &editor.map, options);
+		};
 
 		for (const auto& pos : erased_on_current_floor) {
 			for (const auto& [dx, dy] : offsets) {
@@ -777,11 +807,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 				auto* t = location->get();
 				if (t) {
 					std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-					TileOperations::borderize(new_t.get(), &editor.map, border_options);
+					borderizeCurrentFloor(new_t.get(), neighbor_pos);
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				} else {
 					std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-					TileOperations::borderize(new_t.get(), &editor.map, border_options);
+					borderizeCurrentFloor(new_t.get(), neighbor_pos);
 					if (!new_t->empty()) {
 						action->addChange(std::make_unique<Change>(std::move(new_t)));
 					}
@@ -801,11 +831,11 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 			auto* t = location->get();
 			if (t) {
 				std::unique_ptr<Tile> new_t = TileOperations::deepCopy(t, editor.map);
-				TileOperations::borderize(new_t.get(), &editor.map, border_options);
+				borderizeCurrentFloor(new_t.get(), pos);
 				action->addChange(std::make_unique<Change>(std::move(new_t)));
 			} else {
 				std::unique_ptr<Tile> new_t(editor.map.allocator(location));
-				TileOperations::borderize(new_t.get(), &editor.map, border_options);
+				borderizeCurrentFloor(new_t.get(), pos);
 				if (!new_t->empty()) {
 					action->addChange(std::make_unique<Change>(std::move(new_t)));
 				}
