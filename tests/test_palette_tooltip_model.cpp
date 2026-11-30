@@ -277,6 +277,7 @@ TEST_CASE("ground brush auto-detects 2-column card with variants and 3x3 autobor
 }
 
 TEST_CASE("wall, carpet, and table brushes auto-detect directional layouts", "[palette_tooltip]") {
+	// Classic 4-piece wall ({Pole, H, V, NW}) resolves a hollow 3x3 room via half_border_table fallback.
 	BrushFactsInput wall;
 	wall.name = "stone wall";
 	wall.kind = "Wall";
@@ -285,28 +286,126 @@ TEST_CASE("wall, carpet, and table brushes auto-detect directional layouts", "[p
 	wall.wall_alignments[6] = 1025; // H
 	wall.wall_alignments[9] = 1026; // V
 	wall.wall_alignments[3] = 1028; // NW
-	wall.wall_alignments[5] = 1029; // NE (ignored)
-	wall.wall_alignments[10] = 1030; // SW (ignored)
-	wall.wall_alignments[14] = 1031; // NT (ignored)
-	wall.wall_alignments[15] = 1032; // + (ignored)
+	wall.wall_alignments[14] = 1031; // NT (not part of 3x3 room)
+	wall.wall_alignments[15] = 1032; // + (not part of 3x3 room)
 	wall.wall_doors = { 1212, 1213 };
 	const CardData wall_card = BuildBrushCardData(wall);
 	REQUIRE(wall_card.two_column);
-	REQUIRE(wall_card.spatial_grids.size() == 2);
-	CHECK(wall_card.spatial_grids[0].title == "Wall Pieces");
-	CHECK(wall_card.spatial_grids[0].cols == 2);
-	CHECK(wall_card.spatial_grids[0].rows == 2);
-	REQUIRE(wall_card.spatial_grids[0].slots.size() == 4);
-	CHECK(wall_card.spatial_grids[0].slots[0].tag == "Pole");
-	CHECK(wall_card.spatial_grids[0].slots[0].item_id == 1027);
-	CHECK(wall_card.spatial_grids[0].slots[1].tag == "H");
-	CHECK(wall_card.spatial_grids[0].slots[1].item_id == 1025);
-	CHECK(wall_card.spatial_grids[0].slots[2].tag == "V");
-	CHECK(wall_card.spatial_grids[0].slots[2].item_id == 1026);
-	CHECK(wall_card.spatial_grids[0].slots[3].tag == "NW");
-	CHECK(wall_card.spatial_grids[0].slots[3].item_id == 1028);
-	CHECK(wall_card.spatial_grids[1].title == "Doors");
-	REQUIRE(wall_card.spatial_grids[1].slots.size() == 2);
+	REQUIRE(wall_card.wall_layout_composite.has_value());
+	const auto& wall_cells = wall_card.wall_layout_composite->cells;
+	REQUIRE(wall_cells.size() == 8);
+	// NW->SE diagonal Painter's order: (0,0) Pole, (1,0) H, (0,1) V, (2,0) H, (0,2) V, (2,1) V, (1,2) H, (2,2) NW
+	CHECK(wall_cells[0].x == 0);
+	CHECK(wall_cells[0].y == 0);
+	CHECK(wall_cells[0].item_id == 1027);
+	CHECK(wall_cells[1].x == 1);
+	CHECK(wall_cells[1].y == 0);
+	CHECK(wall_cells[1].item_id == 1025);
+	CHECK(wall_cells[2].x == 0);
+	CHECK(wall_cells[2].y == 1);
+	CHECK(wall_cells[2].item_id == 1026);
+	CHECK(wall_cells[3].x == 2);
+	CHECK(wall_cells[3].y == 0);
+	CHECK(wall_cells[3].item_id == 1025);
+	CHECK(wall_cells[4].x == 0);
+	CHECK(wall_cells[4].y == 2);
+	CHECK(wall_cells[4].item_id == 1026);
+	CHECK(wall_cells[7].x == 2);
+	CHECK(wall_cells[7].y == 2);
+	CHECK(wall_cells[7].item_id == 1028);
+	REQUIRE(wall_card.spatial_grids.size() == 1);
+	CHECK(wall_card.spatial_grids[0].title == "Doors");
+	REQUIRE(wall_card.spatial_grids[0].slots.size() == 2);
+
+	const CardLayout wall_layout = ComputeLayout(wall_card, FixedMeasure, 1.0f);
+	REQUIRE(wall_layout.right_sections.size() == 2);
+	CHECK(wall_layout.right_sections[0].title == "Wall Layout");
+	CHECK(wall_layout.right_sections[1].title == "Doors");
+	REQUIRE(wall_layout.right_sections[0].group_frames.size() == 1);
+	REQUIRE(wall_layout.right_sections[0].slots.size() == 8);
+	CHECK(wall_layout.right_sections[0].group_frames[0].w == Catch::Approx(3.0f * 32.0f + 4.0f));
+	CHECK(wall_layout.right_sections[0].group_frames[0].h == Catch::Approx(3.0f * 32.0f + 4.0f));
+	CHECK(wall_layout.right_sections[0].slots[0].flush_in_group);
+	CHECK(wall_layout.right_sections[0].slots[1].slot_rect.x == Catch::Approx(
+		wall_layout.right_sections[0].slots[0].slot_rect.x + wall_layout.right_sections[0].slots[0].slot_rect.w
+	));
+
+	// Full diagonal wall (e.g. store counter) maps SE/SW/NE/NW to all 4 corners cleanly.
+	BrushFactsInput counter = wall;
+	counter.name = "store counter";
+	counter.wall_alignments[12] = 1630; // SE
+	counter.wall_alignments[10] = 1631; // SW
+	counter.wall_alignments[5] = 1628;  // NE
+	counter.wall_alignments[3] = 1629;  // NW
+	const CardData counter_card = BuildBrushCardData(counter);
+	REQUIRE(counter_card.wall_layout_composite.has_value());
+	const auto& c_cells = counter_card.wall_layout_composite->cells;
+	REQUIRE(c_cells.size() == 8);
+	CHECK(c_cells[0].item_id == 1630); // (0,0) SE
+	CHECK(c_cells[3].item_id == 1631); // (2,0) SW
+	CHECK(c_cells[4].item_id == 1628); // (0,2) NE
+	CHECK(c_cells[7].item_id == 1629); // (2,2) NW
+
+	// Mixed 2x2 corners (offset 0,0) and 1x1 straight counters (offset 8,8) align by subtracting offset / 32 * sprite_sz.
+	counter.wall_alignment_spans[12] = SpriteSpan { 2, 2, 0, 0 }; // SE
+	counter.wall_alignment_spans[10] = SpriteSpan { 2, 2, 0, 0 }; // SW
+	counter.wall_alignment_spans[5] = SpriteSpan { 2, 2, 0, 0 };  // NE
+	counter.wall_alignment_spans[3] = SpriteSpan { 2, 2, 0, 0 };  // NW
+	counter.wall_alignment_spans[6] = SpriteSpan { 1, 1, 8, 8 };  // H
+	counter.wall_alignment_spans[9] = SpriteSpan { 1, 1, 8, 8 };  // V
+	const CardLayout counter_layout = ComputeLayout(BuildBrushCardData(counter), FixedMeasure, 1.0f);
+	REQUIRE(counter_layout.right_sections.size() >= 1);
+	const auto& c_slots = counter_layout.right_sections[0].slots;
+	REQUIRE(c_slots.size() == 8);
+	// SE slot[0] is at (frame_x+2, frame_y+2) size 64x64; top H slot[1] shifts up-left by 8px from tile (64,32) to (56,24).
+	CHECK(c_slots[0].slot_rect.w == Catch::Approx(64.0f));
+	CHECK(c_slots[1].slot_rect.w == Catch::Approx(32.0f));
+	CHECK(c_slots[1].slot_rect.x == Catch::Approx(c_slots[0].slot_rect.x + 56.0f));
+	CHECK(c_slots[1].slot_rect.y == Catch::Approx(c_slots[0].slot_rect.y + 24.0f));
+	// Left V slot[2] shifts up-left by 8px from tile (32,64) to (24,56).
+	CHECK(c_slots[2].slot_rect.x == Catch::Approx(c_slots[0].slot_rect.x + 24.0f));
+	CHECK(c_slots[2].slot_rect.y == Catch::Approx(c_slots[0].slot_rect.y + 56.0f));
+
+	// Tall 1x2 wall sprites (32x64) expand the normalized room frame to 3x4 tiles at 1:1 sprite scale.
+	BrushFactsInput tall_wall = wall;
+	tall_wall.name = "tall brick wall";
+	tall_wall.wall_alignment_spans[0] = SpriteSpan { 1, 2 };
+	tall_wall.wall_alignment_spans[3] = SpriteSpan { 1, 2 };
+	tall_wall.wall_alignment_spans[6] = SpriteSpan { 1, 2 };
+	tall_wall.wall_alignment_spans[9] = SpriteSpan { 1, 2 };
+	const CardLayout tall_layout = ComputeLayout(BuildBrushCardData(tall_wall), FixedMeasure, 1.0f);
+	REQUIRE(tall_layout.right_sections[0].group_frames.size() == 1);
+	CHECK(tall_layout.right_sections[0].group_frames[0].w == Catch::Approx(3.0f * 32.0f + 4.0f));
+	CHECK(tall_layout.right_sections[0].group_frames[0].h == Catch::Approx(4.0f * 32.0f + 4.0f));
+	CHECK(tall_layout.right_sections[0].slots[0].slot_rect.w == Catch::Approx(32.0f));
+	CHECK(tall_layout.right_sections[0].slots[0].slot_rect.h == Catch::Approx(64.0f));
+
+	// H/V-only walls (e.g. bridge) and untouchable-only walls fall back to a compact "Wall Pieces" strip.
+	BrushFactsInput bridge;
+	bridge.name = "bridge";
+	bridge.kind = "Wall";
+	bridge.primary_item_id = 500;
+	bridge.wall_alignments[6] = 500;
+	bridge.wall_alignments[9] = 501;
+	const CardData bridge_card = BuildBrushCardData(bridge);
+	CHECK_FALSE(bridge_card.wall_layout_composite.has_value());
+	REQUIRE(bridge_card.spatial_grids.size() == 1);
+	CHECK(bridge_card.spatial_grids[0].title == "Wall Pieces");
+	REQUIRE(bridge_card.spatial_grids[0].slots.size() == 2);
+	CHECK(bridge_card.spatial_grids[0].slots[0].tag == "H");
+	CHECK(bridge_card.spatial_grids[0].slots[1].tag == "V");
+
+	BrushFactsInput untouchable;
+	untouchable.name = "static fence";
+	untouchable.kind = "Wall";
+	untouchable.wall_alignments[16] = 600;
+	const CardData untouchable_card = BuildBrushCardData(untouchable);
+	CHECK_FALSE(untouchable_card.wall_layout_composite.has_value());
+	REQUIRE(untouchable_card.spatial_grids.size() == 1);
+	CHECK(untouchable_card.spatial_grids[0].title == "Wall Pieces");
+	REQUIRE(untouchable_card.spatial_grids[0].slots.size() == 1);
+	CHECK(untouchable_card.spatial_grids[0].slots[0].item_id == 600);
+	CHECK(untouchable_card.spatial_grids[0].slots[0].tag.empty());
 
 	BrushFactsInput carpet;
 	carpet.name = "red carpet";

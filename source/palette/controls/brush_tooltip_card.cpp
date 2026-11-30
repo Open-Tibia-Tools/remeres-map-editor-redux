@@ -501,6 +501,57 @@ namespace PaletteTooltip {
 			DrawSlotTag(vg, ps.slot_rect, slot.tag, slot.tag_anchor, s);
 		}
 
+		[[nodiscard]] SpriteSpan QuerySpriteGridSpan(uint32_t item_id) {
+			if (item_id == 0) {
+				return {};
+			}
+			const ItemDefinitionView def = g_item_definitions.get(item_id);
+			if (!def) {
+				return {};
+			}
+			const auto* gs = dynamic_cast<const GameSprite*>(g_gui.gfx.getSprite(def.clientId()));
+			if (!gs) {
+				return {};
+			}
+			const auto [draw_off_x, draw_off_y] = gs->getDrawOffset();
+			const int pat_x = (def.hasFlag(ItemFlag::IsHangable) && gs->pattern_x > 1) ? 1 : 0;
+			const int grid_cols = std::max<int>(1, static_cast<int>(gs->width));
+			const int grid_rows = std::max<int>(1, static_cast<int>(gs->height));
+			if (grid_cols == 1 && grid_rows == 1) {
+				return SpriteSpan { 1, 1, draw_off_x, draw_off_y };
+			}
+			int min_col = grid_cols;
+			int max_col = -1;
+			int min_row = grid_rows;
+			int max_row = -1;
+			for (int l = 0; l < gs->layers; ++l) {
+				for (int w = 0; w < grid_cols; ++w) {
+					for (int h = 0; h < grid_rows; ++h) {
+						const size_t sprite_idx = gs->getIndex(w, h, l, pat_x, 0, 0, 0);
+						if (sprite_idx >= gs->spriteList.size() || !gs->spriteList[sprite_idx]) {
+							continue;
+						}
+						// Match CreateCompositeRGBA ordering: column w runs right-to-left, row h bottom-to-top.
+						const int col = (grid_cols - 1) - w;
+						const int row = (grid_rows - 1) - h;
+						min_col = std::min(min_col, col);
+						max_col = std::max(max_col, col);
+						min_row = std::min(min_row, row);
+						max_row = std::max(max_row, row);
+					}
+				}
+			}
+			if (max_col < min_col || max_row < min_row) {
+				return SpriteSpan { grid_cols, grid_rows, draw_off_x, draw_off_y };
+			}
+			return SpriteSpan {
+				.x = std::max(1, max_col - min_col + 1),
+				.y = std::max(1, max_row - min_row + 1),
+				.offset_x = draw_off_x,
+				.offset_y = draw_off_y,
+			};
+		}
+
 	} // namespace
 
 	BrushFactsInput CollectBrushTooltipInput(Brush& brush) {
@@ -544,6 +595,7 @@ namespace PaletteTooltip {
 				const auto& node = wb->items.getWallNode(alignment);
 				if (!node.items.empty()) {
 					input.wall_alignments[alignment] = node.items.front().id;
+					input.wall_alignment_spans[alignment] = QuerySpriteGridSpan(node.items.front().id);
 					for (const auto& item : node.items) {
 						AppendUniqueId(input.variant_ids, item.id);
 					}
@@ -611,21 +663,16 @@ namespace PaletteTooltip {
 							}
 							const uint32_t id = item->getID();
 							AppendUniqueId(input.variant_ids, id);
-							int span_x = 1;
-							int span_y = 1;
-							if (const auto def = g_item_definitions.get(id)) {
-								if (const auto* gs = dynamic_cast<const GameSprite*>(g_gui.gfx.getSprite(def.clientId()))) {
-									span_x = std::max(1, static_cast<int>(gs->width));
-									span_y = std::max(1, static_cast<int>(gs->height));
-								}
-							}
+							const SpriteSpan span = QuerySpriteGridSpan(id);
 							comp.cells.push_back(CompositeCell {
 								.x = pos.x,
 								.y = pos.y,
 								.item_id = id,
-								.span_x = span_x,
-								.span_y = span_y,
+								.span_x = span.x,
+								.span_y = span.y,
 								.z = pos.z,
+								.offset_x = span.offset_x,
+								.offset_y = span.offset_y,
 							});
 						}
 					}

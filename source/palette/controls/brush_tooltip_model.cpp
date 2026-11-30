@@ -5,6 +5,7 @@
 #include "palette/controls/brush_tooltip_model.h"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 
@@ -279,17 +280,59 @@ namespace PaletteTooltip {
 			out.push_back(TileSlot { .overflow_count = static_cast<uint16_t>(ids.size() - shown) });
 		}
 
-		[[nodiscard]] std::pair<int, int> ComputeCompositeSize(const DoodadCompositeInput& comp) noexcept {
-			int w = 1;
-			int h = 1;
+		struct CompositeBoundsF {
+			float min_x = 0.0f;
+			float min_y = 0.0f;
+			float width = 1.0f;
+			float height = 1.0f;
+		};
+
+		[[nodiscard]] CompositeBoundsF ComputeCompositeBoundsF(const DoodadCompositeInput& comp) noexcept {
+			bool has_any = false;
+			float min_x = 0.0f;
+			float min_y = 0.0f;
+			float max_x = 1.0f;
+			float max_y = 1.0f;
 			for (const CompositeCell& cell : comp.cells) {
 				if (cell.item_id == 0) {
 					continue;
 				}
-				w = std::max(w, cell.x + 1);
-				h = std::max(h, cell.y + 1);
+				const float sx = static_cast<float>(std::max(1, cell.span_x));
+				const float sy = static_cast<float>(std::max(1, cell.span_y));
+				const float left = static_cast<float>(cell.x) - (sx - 1.0f) - static_cast<float>(cell.offset_x) / 32.0f;
+				const float top = static_cast<float>(cell.y) - (sy - 1.0f) - static_cast<float>(cell.offset_y) / 32.0f;
+				const float right = left + sx;
+				const float bottom = top + sy;
+				if (!has_any) {
+					min_x = left;
+					min_y = top;
+					max_x = right;
+					max_y = bottom;
+					has_any = true;
+				} else {
+					min_x = std::min(min_x, left);
+					min_y = std::min(min_y, top);
+					max_x = std::max(max_x, right);
+					max_y = std::max(max_y, bottom);
+				}
 			}
-			return { w, h };
+			if (!has_any) {
+				return {};
+			}
+			return CompositeBoundsF {
+				.min_x = min_x,
+				.min_y = min_y,
+				.width = std::max(1.0f, max_x - min_x),
+				.height = std::max(1.0f, max_y - min_y),
+			};
+		}
+
+		[[nodiscard]] std::pair<int, int> ComputeCompositeSize(const DoodadCompositeInput& comp) noexcept {
+			const CompositeBoundsF b = ComputeCompositeBoundsF(comp);
+			return {
+				std::max(1, static_cast<int>(std::ceil(b.width))),
+				std::max(1, static_cast<int>(std::ceil(b.height))),
+			};
 		}
 
 		[[nodiscard]] DoodadCompositeInput NormalizeCompositeCells(const DoodadCompositeInput& comp) {
@@ -331,6 +374,8 @@ namespace PaletteTooltip {
 						.span_x = std::max(1, c.span_x),
 						.span_y = std::max(1, c.span_y),
 						.z = c.z,
+						.offset_x = c.offset_x,
+						.offset_y = c.offset_y,
 					});
 				}
 			}
@@ -480,33 +525,77 @@ namespace PaletteTooltip {
 			return grid;
 		}
 
-		std::optional<SpatialGrid> BuildWallAlignmentsGrid(const std::array<uint32_t, 17>& wall_alignments) {
+		[[nodiscard]] bool HasWallCornerOrPole(const std::array<uint32_t, 17>& wall_alignments) noexcept {
+			return wall_alignments[0] != 0 || wall_alignments[3] != 0 || wall_alignments[5] != 0
+				|| wall_alignments[10] != 0 || wall_alignments[12] != 0;
+		}
+
+		[[nodiscard]] std::optional<DoodadCompositeInput> BuildWallLayoutComposite(
+			const std::array<uint32_t, 17>& wall_alignments,
+			const std::array<SpriteSpan, 17>& spans
+		) {
+			if (!HasWallCornerOrPole(wall_alignments)) {
+				return std::nullopt;
+			}
+			// Perimeter of a hollow 3x3 closed room following WallBrush full_border_table -> half_border_table fallback.
+			struct RoomSlotSpec {
+				int x;
+				int y;
+				size_t primary;
+				size_t fallback;
+			};
+			static constexpr std::array<RoomSlotSpec, 8> kRoomPerimeter { {
+				{ 0, 0, 12, 0 }, // E|S -> SE diagonal, fallback Pole
+				{ 1, 0, 6, 6 },  // W|E -> H
+				{ 2, 0, 10, 6 }, // W|S -> SW diagonal, fallback H
+				{ 0, 1, 9, 9 },  // N|S -> V
+				{ 2, 1, 9, 9 },  // N|S -> V
+				{ 0, 2, 5, 9 },  // N|E -> NE diagonal, fallback V
+				{ 1, 2, 6, 6 },  // W|E -> H
+				{ 2, 2, 3, 3 },  // N|W -> NW diagonal
+			} };
+
+			DoodadCompositeInput raw;
+			for (const RoomSlotSpec& spec : kRoomPerimeter) {
+				const size_t chosen = (wall_alignments[spec.primary] != 0) ? spec.primary : spec.fallback;
+				const uint32_t item_id = wall_alignments[chosen];
+				if (item_id == 0) {
+					continue;
+				}
+				raw.cells.push_back(CompositeCell {
+					.x = spec.x,
+					.y = spec.y,
+					.item_id = item_id,
+					.span_x = std::max(1, spans[chosen].x),
+					.span_y = std::max(1, spans[chosen].y),
+					.offset_x = spans[chosen].offset_x,
+					.offset_y = spans[chosen].offset_y,
+				});
+			}
+			if (raw.cells.empty()) {
+				return std::nullopt;
+			}
+			return NormalizeCompositeCells(raw);
+		}
+
+		[[nodiscard]] std::optional<SpatialGrid> BuildWallLinearGrid(const std::array<uint32_t, 17>& wall_alignments) {
 			struct AlignmentSpec {
 				size_t index;
 				std::string_view tag;
 			};
-			static constexpr std::array<AlignmentSpec, 4> kCore { {
-				{ 0, "Pole" },
+			static constexpr std::array<AlignmentSpec, 3> kLinearSpecs { {
 				{ 6, "H" },
 				{ 9, "V" },
-				{ 3, "NW" },
+				{ 16, "" },
 			} };
 
-			const bool has_core = std::ranges::any_of(kCore, [&](const AlignmentSpec& s) {
-				return wall_alignments[s.index] != 0;
-			});
-			if (!has_core) {
-				return std::nullopt;
+			std::vector<TileSlot> slots;
+			for (const AlignmentSpec& spec : kLinearSpecs) {
+				if (wall_alignments[spec.index] != 0) {
+					slots.push_back(MakeBorderSlot(wall_alignments[spec.index], spec.tag, TagAnchor::TopLeft));
+				}
 			}
-
-			SpatialGrid grid;
-			grid.title = "Wall Pieces";
-			grid.cols = 2;
-			grid.rows = 2;
-			for (const auto& spec : kCore) {
-				grid.slots.push_back(MakeBorderSlot(wall_alignments[spec.index], spec.tag, TagAnchor::TopLeft));
-			}
-			return grid;
+			return FinalizeLinearGrid("Wall Pieces", std::move(slots));
 		}
 
 		std::optional<SpatialGrid> BuildCarpetGrid(const std::array<uint32_t, 14>& carpet) {
@@ -709,7 +798,9 @@ namespace PaletteTooltip {
 		if (input.optional_border.has_value() && AnyNonZero(*input.optional_border)) {
 			card.spatial_grids.push_back(Build3x3BorderGrid("Optional Border", *input.optional_border, 0, {}, false, false));
 		}
-		if (auto wall_grid = BuildWallAlignmentsGrid(input.wall_alignments)) {
+		if (auto wall_comp = BuildWallLayoutComposite(input.wall_alignments, input.wall_alignment_spans)) {
+			card.wall_layout_composite = std::move(wall_comp);
+		} else if (auto wall_grid = BuildWallLinearGrid(input.wall_alignments)) {
 			card.spatial_grids.push_back(std::move(*wall_grid));
 		}
 		if (!input.wall_doors.empty()) {
@@ -741,7 +832,7 @@ namespace PaletteTooltip {
 		}
 
 		// Variant & doodad composition tiles.
-		const bool has_directional_grids = !card.spatial_grids.empty();
+		const bool has_directional_grids = !card.spatial_grids.empty() || card.wall_layout_composite.has_value();
 		if (has_directional_grids) {
 			if (input.variant_ids.size() > 1) {
 				card.variants_title = (input.accent == CardAccent::Ground) ? "Ground Variants" : "Variants";
@@ -806,7 +897,8 @@ namespace PaletteTooltip {
 			card.spatial_grids.push_back(std::move(*decay_grid));
 		}
 
-		card.two_column = !card.variant_slots.empty() || !card.spatial_grids.empty() || !card.composites.empty();
+		card.two_column = !card.variant_slots.empty() || card.wall_layout_composite.has_value()
+			|| !card.spatial_grids.empty() || !card.composites.empty();
 		return card;
 	}
 
@@ -1097,6 +1189,7 @@ namespace PaletteTooltip {
 				int r = 0;
 				int w = 1;
 				int h = 1;
+				CompositeBoundsF bounds;
 				RectF frame;
 			};
 
@@ -1104,9 +1197,10 @@ namespace PaletteTooltip {
 			std::vector<PackedBox> packed;
 			packed.reserve(comps.size());
 			for (const auto& comp : comps) {
+				const CompositeBoundsF bounds = ComputeCompositeBoundsF(comp);
 				const auto [w, h] = ComputeCompositeSize(comp);
 				max_w = std::max(max_w, w);
-				packed.push_back(PackedBox { .w = w, .h = h });
+				packed.push_back(PackedBox { .w = w, .h = h, .bounds = bounds });
 			}
 
 			int min_cols = 4;
@@ -1153,8 +1247,8 @@ namespace PaletteTooltip {
 					}
 				}
 
-				const float bw = static_cast<float>(box.w) * sprite_sz + frame_inset * 2.0f;
-				const float bh = static_cast<float>(box.h) * sprite_sz + frame_inset * 2.0f;
+				const float bw = box.bounds.width * sprite_sz + frame_inset * 2.0f;
+				const float bh = box.bounds.height * sprite_sz + frame_inset * 2.0f;
 				float bx = right_x;
 				float by = right_y;
 				for (size_t prev = 0; prev < idx; ++prev) {
@@ -1175,19 +1269,22 @@ namespace PaletteTooltip {
 			float max_right = right_x + measure_text(sec.title, typo.section_font);
 			float max_bottom = right_y;
 			for (size_t idx = 0; idx < comps.size(); ++idx) {
-				const RectF& f = packed[idx].frame;
+				const PackedBox& box = packed[idx];
+				const RectF& f = box.frame;
 				max_right = std::max(max_right, f.x + f.w);
 				max_bottom = std::max(max_bottom, f.y + f.h);
 				for (const CompositeCell& cell : comps[idx].cells) {
 					if (cell.item_id == 0) {
 						continue;
 					}
-					const int span_x = std::max(1, cell.span_x);
-					const int span_y = std::max(1, cell.span_y);
-					const float sx = f.x + frame_inset + static_cast<float>(cell.x - (span_x - 1)) * sprite_sz;
-					const float sy = f.y + frame_inset + static_cast<float>(cell.y - (span_y - 1)) * sprite_sz;
-					const float sw = static_cast<float>(span_x) * sprite_sz;
-					const float sh = static_cast<float>(span_y) * sprite_sz;
+					const float span_x_f = static_cast<float>(std::max(1, cell.span_x));
+					const float span_y_f = static_cast<float>(std::max(1, cell.span_y));
+					const float rel_x = static_cast<float>(cell.x) - (span_x_f - 1.0f) - static_cast<float>(cell.offset_x) / 32.0f - box.bounds.min_x;
+					const float rel_y = static_cast<float>(cell.y) - (span_y_f - 1.0f) - static_cast<float>(cell.offset_y) / 32.0f - box.bounds.min_y;
+					const float sx = f.x + frame_inset + rel_x * sprite_sz;
+					const float sy = f.y + frame_inset + rel_y * sprite_sz;
+					const float sw = span_x_f * sprite_sz;
+					const float sh = span_y_f * sprite_sz;
 					sec.slots.push_back(PositionedSlot {
 						.slot_rect = RectF { sx, sy, sw, sh },
 						.slot = TileSlot { .item_id = cell.item_id },
@@ -1214,6 +1311,9 @@ namespace PaletteTooltip {
 					: 0;
 				append_grid_section(card.variants_title, card.variant_cols, card.variant_slots);
 				band1_is_compact = (variant_rows == 1);
+			} else if (card.wall_layout_composite.has_value()) {
+				append_packed_composites("Wall Layout", std::span(&*card.wall_layout_composite, 1));
+				band1_is_compact = false;
 			} else if (!card.spatial_grids.empty()) {
 				const SpatialGrid& first = card.spatial_grids[sg_idx++];
 				if (first.dock_right_of_previous) {
@@ -1239,6 +1339,10 @@ namespace PaletteTooltip {
 				right_y = band2_y;
 				left_divider_y = band2_y - 7.0f * k;
 				attr_start_y = band2_y;
+			}
+
+			if (!card.variant_slots.empty() && card.wall_layout_composite.has_value()) {
+				append_packed_composites("Wall Layout", std::span(&*card.wall_layout_composite, 1));
 			}
 
 			for (; sg_idx < card.spatial_grids.size(); ++sg_idx) {

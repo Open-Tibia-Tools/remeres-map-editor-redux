@@ -150,11 +150,21 @@ namespace PaletteTooltip {
 		int span_x = 1;
 		int span_y = 1;
 		int z = 0;
+		// Client sprite draw offset in 32px tile pixels (subtracted on draw, e.g. 8,8 on counters).
+		int offset_x = 0;
+		int offset_y = 0;
 	};
 
 	struct DoodadCompositeInput {
 		int alternative_index = 0;
 		std::vector<CompositeCell> cells;
+	};
+
+	struct SpriteSpan {
+		int x = 1;
+		int y = 1;
+		int offset_x = 0;
+		int offset_y = 0;
 	};
 
 	struct SpatialGrid {
@@ -187,6 +197,7 @@ namespace PaletteTooltip {
 		bool default_autoborder_outer = true;
 		std::optional<std::array<uint32_t, 13>> optional_border;
 		std::array<uint32_t, 17> wall_alignments {};
+		std::array<SpriteSpan, 17> wall_alignment_spans {};
 		std::vector<uint32_t> wall_doors;
 		std::array<uint32_t, 14> carpet_alignments {};
 		std::array<uint32_t, 7> table_alignments {};
@@ -226,6 +237,7 @@ namespace PaletteTooltip {
 		int variant_cols = 4;
 		std::vector<TileSlot> variant_slots;
 		std::vector<SpatialGrid> spatial_grids;
+		std::optional<DoodadCompositeInput> wall_layout_composite;
 		std::string composites_title = "Composites";
 		std::vector<DoodadCompositeInput> composites;
 		bool two_column = false;
