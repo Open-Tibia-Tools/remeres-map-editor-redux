@@ -20,6 +20,8 @@
 
 #include "brushes/brush.h"
 
+struct GroundBorderZOrderContext; // brushes/ground/ground_border_z_order.h
+
 //=============================================================================
 
 class GroundBrush : public TerrainBrush {
@@ -82,8 +84,12 @@ public:
 		return 0;
 	}
 
-	static void doBorders(BaseMap* map, Tile* tile);
-	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second);
+	// `z_order`: the z-order mode for the brush being painted (nullptr: the brush data decides).
+	static void doBorders(BaseMap* map, Tile* tile, const GroundBorderZOrderContext* z_order = nullptr);
+	// The border block between the tile's ground (`first`) and a neighbouring ground (`second`).
+	static const BorderBlock* getBrushTo(GroundBrush* first, GroundBrush* second, const GroundBorderZOrderContext* z_order = nullptr);
+	// The z-order `brush` counts with under `z_order` (its own z-order without a context).
+	[[nodiscard]] static int64_t effectiveZOrder(const GroundBrush* brush, const GroundBorderZOrderContext* z_order);
 
 	int32_t getZ() const override {
 		return z_order;
@@ -133,7 +139,7 @@ protected: // Members
 
 	struct BorderCluster {
 		uint32_t alignment;
-		int32_t z;
+		int64_t z; // a GroundZOrderKey: brush z-orders plus the painted ground's and the optional border's ranks
 		const AutoBorder* border;
 
 		bool operator<(const BorderCluster& other) const {

@@ -376,6 +376,7 @@ bool Settings::IO(IOMode mode)
 	Bool(SHOW_PREVIEW, true);
 	Bool(SHOW_AUTOBORDER_PREVIEW, false);
 	Bool(DRAW_ON_FLOOR_BELOW, false);
+	Int(GROUND_BORDER_Z_ORDER, 0); // GroundBorderZOrder: 0 off, 1 higher, 2 border only, 3 lower
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_X, -1);
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_Y, -1);
 	Bool(SHOW_WALL_HOOKS, false);

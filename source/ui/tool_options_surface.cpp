@@ -255,6 +255,18 @@ void ToolOptionsSurface::BuildUi() {
 	draw_below_row->Add(draw_on_floor_below_config_button, wxSizerFlags().CenterVertical().Border(wxLEFT, FromDIP(4)));
 	draw_below_panel->SetSizer(draw_below_row);
 
+	// Who borders whom where the painted ground meets another (as in BME).
+	z_order_panel = new wxPanel(other_sizer->GetStaticBox(), wxID_ANY);
+	auto* z_order_row = new wxBoxSizer(wxHORIZONTAL);
+	z_order_row->Add(new wxStaticText(z_order_panel, wxID_ANY, "Z-order"), wxSizerFlags().CenterVertical().Border(wxRIGHT, FromDIP(6)));
+	z_order_choice = new wxChoice(z_order_panel, wxID_ANY);
+	z_order_choice->Append("Off (brush data)");
+	z_order_choice->Append("Higher (painted wins)");
+	z_order_choice->Append("Border only");
+	z_order_choice->Append("Lower (painted yields)");
+	z_order_row->Add(z_order_choice, wxSizerFlags(1).CenterVertical());
+	z_order_panel->SetSizer(z_order_row);
+
 	lock_doors_checkbox = new wxCheckBox(other_sizer->GetStaticBox(), wxID_ANY, "Lock Doors (Shift)");
 	randomize_doodads_checkbox = new wxCheckBox(other_sizer->GetStaticBox(), wxID_ANY, "Randomize Doodads");
 	randomize_doodads_checkbox->SetValue(g_settings.getBoolean(Config::RANDOMIZE_DOODADS));
@@ -273,6 +285,7 @@ void ToolOptionsSurface::BuildUi() {
 	enable_autoborder_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnEnableAutoborderToggled, this);
 	preview_border_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnPreviewBorderToggled, this);
 	draw_on_floor_below_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnDrawOnFloorBelowToggled, this);
+	z_order_choice->Bind(wxEVT_CHOICE, &ToolOptionsSurface::OnZOrderChosen, this);
 	draw_on_floor_below_config_button->Bind(wxEVT_BUTTON, &ToolOptionsSurface::OnDrawOnFloorBelowConfigClicked, this);
 	lock_doors_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnLockDoorsToggled, this);
 	randomize_doodads_checkbox->Bind(wxEVT_CHECKBOX, &ToolOptionsSurface::OnRandomizeDoodadsToggled, this);
@@ -414,6 +427,8 @@ void ToolOptionsSurface::RefreshFromState() {
 	preview_border_checkbox->SetValue(g_settings.getInteger(Config::SHOW_AUTOBORDER_PREVIEW));
 	draw_on_floor_below_checkbox->SetValue(g_settings.getBoolean(Config::DRAW_ON_FLOOR_BELOW));
 	draw_on_floor_below_config_button->Enable(g_settings.getBoolean(Config::DRAW_ON_FLOOR_BELOW));
+	const GroundBorderZOrder z_order = GroundBorderZOrderFromSetting(g_settings.getInteger(Config::GROUND_BORDER_Z_ORDER));
+	z_order_choice->SetSelection(GroundBorderZOrderToSetting(z_order));
 	lock_doors_checkbox->SetValue(g_settings.getInteger(Config::DRAW_LOCKED_DOOR));
 	const int thickness_percent = g_brush_manager.UseCustomThickness() ? std::clamp(static_cast<int>(g_brush_manager.GetCustomThicknessMod() * 100.0f), MIN_THICKNESS, MAX_THICKNESS) : MAX_THICKNESS;
 	thickness_slider->SetValue(thickness_percent);
@@ -458,6 +473,7 @@ void ToolOptionsSurface::UpdateSectionVisibility() {
 	DetachWindowIfPresent(other_sizer, enable_autoborder_checkbox);
 	DetachWindowIfPresent(other_sizer, preview_border_checkbox);
 	DetachWindowIfPresent(other_sizer, draw_below_panel);
+	DetachWindowIfPresent(other_sizer, z_order_panel);
 	DetachWindowIfPresent(other_sizer, lock_doors_checkbox);
 	DetachWindowIfPresent(other_sizer, randomize_doodads_checkbox);
 
@@ -478,6 +494,8 @@ void ToolOptionsSurface::UpdateSectionVisibility() {
 	}
 	if (show_draw_on_floor_below) {
 		AddWindowToSizer(other_sizer, draw_below_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
+		// Ground brushes only, like Draw on floor below.
+		AddWindowToSizer(other_sizer, z_order_panel, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
 	}
 	if (show_lock_doors) {
 		AddWindowToSizer(other_sizer, lock_doors_checkbox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
@@ -577,6 +595,24 @@ bool ToolOptionsSurface::HasAutoborderControls() const {
 
 bool ToolOptionsSurface::HasDrawOnFloorBelowControl() const {
 	return active_brush && active_brush->is<GroundBrush>();
+}
+
+void ToolOptionsSurface::OnZOrderChosen(wxCommandEvent& event) {
+	if (IsMutatingUi()) {
+		return;
+	}
+	const GroundBorderZOrder mode = GroundBorderZOrderFromSetting(z_order_choice->GetSelection());
+	g_settings.setInteger(Config::GROUND_BORDER_Z_ORDER, GroundBorderZOrderToSetting(mode));
+	if (MapTab* map_tab = g_gui.GetCurrentMapTab()) {
+		if (auto* canvas = map_tab->GetCanvas()) {
+			const Position cursor_pos = canvas->GetCursorPosition();
+			if (cursor_pos.isValid()) {
+				g_gui.UpdateAutoborderPreview(cursor_pos);
+			}
+		}
+	}
+	g_gui.RefreshView();
+	g_gui.FocusCurrentMapCanvas();
 }
 
 void ToolOptionsSurface::OnDrawOnFloorBelowToggled(wxCommandEvent& event) {

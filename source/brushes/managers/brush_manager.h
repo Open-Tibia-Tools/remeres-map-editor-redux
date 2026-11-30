@@ -8,6 +8,8 @@
 #include "app/main.h"
 #include "brushes/brush_enums.h"
 #include "brushes/brush_footprint.h"
+#include "brushes/ground/ground_border_z_order.h"
+#include <optional>
 
 class Brush;
 class HouseBrush;
@@ -66,6 +68,9 @@ public:
 		return brush_variation;
 	}
 	[[nodiscard]] int GetSpawnTime() const;
+	// The ground border z-order mode (Config::GROUND_BORDER_Z_ORDER) for the current brush, or
+	// nothing when the current brush is not a ground brush or the mode is Off.
+	[[nodiscard]] std::optional<GroundBorderZOrderContext> GetGroundBorderZOrder() const;
 
 	// Additional brush parameters
 	void SetSpawnTime(int time) {
