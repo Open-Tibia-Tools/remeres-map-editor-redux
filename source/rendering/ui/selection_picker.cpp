@@ -9,6 +9,7 @@
 #include "map/map.h"
 #include "map/position.h"
 #include "map/tile.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include "rendering/core/game_sprite.h"
 #include "rendering/core/graphics.h"
 #include "rendering/core/image.h"
@@ -211,17 +212,21 @@ namespace {
 			return BoxHit(pixel_x, pixel_y, 0, 0, TILE_SIZE, TILE_SIZE) ? PixelTestResult::Hit : PixelTestResult::Miss;
 		}
 
-		const long elapsed_time = g_gui.gfx.getElapsedTime();
+		// Same sprite and frame as CreatureDrawer draws, so clicks match the animated outfit.
+		const bool animate = g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
+		const int64_t elapsed_ms = rme::rendering::animation::ElapsedMs();
 		const int direction = static_cast<int>(creature.getDirection());
-		const int body_frame = body->isAnimated() ? body->getAnimationFrame(elapsed_time) : 0;
+		const auto standing_body = rme::rendering::animation::ResolveStandingCreatureSprite(*body, animate, elapsed_ms);
+		body = standing_body.sprite;
+		const int body_frame = standing_body.frame;
 
 		bool unavailable = false;
 
 		int body_pattern_z = 0;
 		if (draw_outfit->lookMount != 0) {
-			if (GameSprite* mount = g_gui.gfx.getCreatureSprite(draw_outfit->lookMount)) {
-				const int mount_frame = mount->isAnimated() ? mount->getAnimationFrame(elapsed_time) : 0;
-				const PixelTestResult mount_result = HitTestOutfitSprite(*mount, direction, 0, 0, mount_frame, pixel_x, pixel_y);
+			if (GameSprite* idle_mount = g_gui.gfx.getCreatureSprite(draw_outfit->lookMount)) {
+				const auto mount = rme::rendering::animation::ResolveStandingCreatureSprite(*idle_mount, animate, elapsed_ms);
+				const PixelTestResult mount_result = HitTestOutfitSprite(*mount.sprite, direction, 0, 0, mount.frame, pixel_x, pixel_y);
 				if (mount_result == PixelTestResult::Hit) {
 					return PixelTestResult::Hit;
 				}

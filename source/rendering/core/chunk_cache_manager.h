@@ -70,10 +70,14 @@ struct CachedChunk {
 	// does not depend on the repaint cadence.
 	uint64_t rebake_at_ms = 0;
 	bool force_load = false;
-	// Average duration of one frame of the creature's sprite animation in the chunk, or 0
-	// when the chunk holds no creature. Creatures animate, so a visible chunk that has one
-	// keeps the animation repaint loop alive.
+	// Shortest step of the creatures this chunk draws per frame (animated_creature_mask), or 0
+	// when none animates. A visible chunk that has one keeps the animation repaint loop alive.
 	uint16_t creature_animation_step_ms = 0;
+	// Whether the chunk holds a creature whose outfit animates, and whether the last bake left
+	// such creatures out of the VBO to draw them per frame. When Show Creature Animation or the
+	// LOD range flips this decision, only chunks that hold animated creatures re-bake.
+	bool has_animated_creatures = false;
+	bool creatures_drawn_dynamic = false;
 	// Shortest average frame duration among the chunk's animated sprites, or 0 when none.
 	// Constant per animated sprite, so it is resolved once per bake instead of scanning every
 	// AnimatedSpriteFrame on every frame to pace the repaint loop.
@@ -87,6 +91,10 @@ struct CachedChunk {
 	// Tiles whose ground or items emit light, for the Show Light Strength overlay. Built on
 	// every bake whatever the option is, because toggling the option does not re-bake.
 	ChunkTileMask light_tile_mask;
+
+	// Tiles whose animated creature is not baked but drawn by the dynamic pass every frame
+	// (Show Creature Animation), so animating creatures never re-bakes the chunk.
+	ChunkTileMask animated_creature_mask;
 
 	CachedChunk() = default;
 	~CachedChunk() {
@@ -112,12 +120,15 @@ struct CachedChunk {
 		rebake_at_ms(other.rebake_at_ms),
 		force_load(other.force_load),
 		creature_animation_step_ms(other.creature_animation_step_ms),
+		has_animated_creatures(other.has_animated_creatures),
+		creatures_drawn_dynamic(other.creatures_drawn_dynamic),
 		animated_step_ms(other.animated_step_ms),
 		animated_sprites(std::move(other.animated_sprites)),
 		animated_runs(std::move(other.animated_runs)),
 		animated_shadow(std::move(other.animated_shadow)),
 		dynamic_tile_mask(other.dynamic_tile_mask),
-		light_tile_mask(other.light_tile_mask) {
+		light_tile_mask(other.light_tile_mask),
+		animated_creature_mask(other.animated_creature_mask) {
 		other.vbo = 0;
 		other.vbo_capacity = 0;
 		other.instance_count = 0;
@@ -125,6 +136,7 @@ struct CachedChunk {
 		other.item_instance_count = 0;
 		other.dynamic_tile_mask.clear();
 		other.light_tile_mask.clear();
+		other.animated_creature_mask.clear();
 	}
 
 	CachedChunk& operator=(CachedChunk&& other) noexcept {
@@ -147,12 +159,15 @@ struct CachedChunk {
 			rebake_at_ms = other.rebake_at_ms;
 			force_load = other.force_load;
 			creature_animation_step_ms = other.creature_animation_step_ms;
+			has_animated_creatures = other.has_animated_creatures;
+			creatures_drawn_dynamic = other.creatures_drawn_dynamic;
 			animated_step_ms = other.animated_step_ms;
 			animated_sprites = std::move(other.animated_sprites);
 			animated_runs = std::move(other.animated_runs);
 			animated_shadow = std::move(other.animated_shadow);
 			dynamic_tile_mask = other.dynamic_tile_mask;
 			light_tile_mask = other.light_tile_mask;
+			animated_creature_mask = other.animated_creature_mask;
 			other.vbo = 0;
 			other.vbo_capacity = 0;
 			other.instance_count = 0;
@@ -160,6 +175,7 @@ struct CachedChunk {
 			other.item_instance_count = 0;
 			other.dynamic_tile_mask.clear();
 			other.light_tile_mask.clear();
+			other.animated_creature_mask.clear();
 		}
 		return *this;
 	}

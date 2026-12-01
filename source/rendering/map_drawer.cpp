@@ -33,6 +33,7 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/render_frame_context.h"
 #include "rendering/drawers/overlays/map_overlay_collector.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include "rendering/io/screen_capture.h"
 #include "rendering/core/gl_resources.h"
 #include "rendering/shaders/sprite_batch_shader.h"
@@ -172,7 +173,8 @@ void MapDrawer::Draw(const InteractionRenderState& interaction) {
 		options,
 		view,
 		g_graphics.getElapsedTime(),
-		static_cast<uint32_t>(options.current_house_id)
+		static_cast<uint32_t>(options.current_house_id),
+		rme::rendering::animation::ElapsedMs()
 	};
 
 	// Begin Batches

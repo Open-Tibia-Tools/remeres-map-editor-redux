@@ -18,6 +18,7 @@
 #include "app/settings.h"
 #include "rendering/core/text_renderer.h"
 #include "rendering/core/render_frame_context.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -82,6 +83,8 @@ namespace IngamePreview {
 
 		DrawingOptions options;
 		options.SetIngame();
+		options.show_tile_animation = g_settings.getBoolean(Config::SHOW_PREVIEW);
+		options.show_creature_animation = g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 		options.show_lights = lighting_enabled;
 		options.show_shade = g_settings.getBoolean(Config::SHOW_SHADE);
 		options.server_light = SpriteLight {
@@ -121,7 +124,8 @@ namespace IngamePreview {
 			.options = options,
 			.view = view,
 			.elapsed_time = g_gui.gfx.getElapsedTime(),
-			.current_house_id = 0
+			.current_house_id = 0,
+			.creature_elapsed_ms = rme::rendering::animation::ElapsedMs()
 		};
 
 		sprite_batch->begin(view.projectionMatrix, *atlas);

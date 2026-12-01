@@ -503,7 +503,7 @@ void TileRenderer::DrawTile(SpriteBatch& sprite_batch, const TileLocation* locat
 	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, /*render_creature_sprites=*/true, /*render_markers=*/true);
 }
 
-void TileRenderer::RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, int draw_x, int draw_y, const Tile* tile_above) const {
+void TileRenderer::RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, int draw_x, int draw_y, const Tile* tile_above, bool render_creature_sprite) const {
 	if (!location) {
 		return;
 	}
@@ -517,7 +517,7 @@ void TileRenderer::RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLoca
 		return;
 	}
 
-	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, /*render_creature_sprites=*/false, /*render_markers=*/false);
+	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, render_creature_sprite, /*render_markers=*/false);
 }
 
 void TileRenderer::RenderLightStrength(SpriteBatch& sprite_batch, const Tile& tile, const RenderFrameContext& ctx, int draw_x, int draw_y) const {

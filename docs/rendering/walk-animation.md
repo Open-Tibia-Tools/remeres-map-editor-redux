@@ -11,7 +11,7 @@
 ## 2. When to Use It
 
 - Any feature that needs "which frame does a walking creature show": pass the caller's `walk_progress` and let `WalkAnimation::Frame` decide. Never derive frames in the drawer again.
-- `walk_progress` comes from one place: the entity that knows the steps (the in-game preview canvas). Everything else uses the `CreatureDrawOptions::walkProgress` default `-1.0f`, which means standing and reproduces the pre-walk behaviour exactly.
+- `walk_progress` comes from one place: the entity that knows the steps (the in-game preview canvas). Everything else uses the `CreatureDrawOptions::walkProgress` default `-1.0f`, which means standing; a standing outfit takes its frame from the shared creature rules instead ([creature-animation.md](creature-animation.md)).
 - A walking frame group is optional data: outfits without one walk on the standing sprite's frames 1..n-1 with the classic two-frame pace (4 frame changes per step).
 
 ## 3. Minimal Usage

@@ -183,7 +183,7 @@ MapCanvas::~MapCanvas() {
 }
 
 bool MapCanvas::IsAnimationEnabled() const {
-	return g_settings.getBoolean(Config::SHOW_PREVIEW);
+	return g_settings.getBoolean(Config::SHOW_PREVIEW) || g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 }
 
 void MapCanvas::QueueNativeRefresh(bool immediate) {

@@ -329,6 +329,9 @@ rme_add_catch2_test(test_magic_wand tests/test_magic_wand.cpp)
 # --- Unit test for outfit walk animation frames ---
 rme_add_catch2_test(test_walk_animation tests/test_walk_animation.cpp)
 
+# --- Unit tests for the shared creature animation rules: map, In-Game Preview and UI (#1194) ---
+rme_add_catch2_test(test_creature_animation tests/test_creature_animation.cpp)
+
 # --- Unit test for Autoborder UI state, preview preconditions, and labels ---
 rme_add_catch2_test(test_autoborder_state tests/test_autoborder_state.cpp)
 

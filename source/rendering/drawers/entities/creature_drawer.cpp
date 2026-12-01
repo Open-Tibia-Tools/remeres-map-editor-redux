@@ -11,6 +11,8 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/sprite_animation.h"
 #include "rendering/core/walk_animation.h"
+#include "rendering/core/creature_animation_sprite.h"
+#include "rendering/core/drawing_options.h"
 #include "rendering/core/light_buffer.h"
 #include "rendering/core/render_view.h"
 #include "rendering/core/render_frame_context.h"
@@ -134,17 +136,22 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 			spr = walking_spr;
 		}
 
-		if (options.light_buffer && options.view && spr->hasLight()) {
-			registerCreatureSpriteLight(*options.light_buffer, *options.view, *spr, screenx, screeny, spr->getLight(), false);
-		}
-
-		// Resolve animation frame for creature
-		const long elapsed_time = options.ctx ? options.ctx->elapsed_time : 0;
+		// A standing outfit animates by the shared creature rules (Idle, AnimateAlways,
+		// walking_group fallback) while Show Creature Animation is on. The In-Game Preview's
+		// standing local player keeps its body still, as before; its mount still animates.
+		const bool animate_creatures = options.ctx->options.show_creature_animation;
+		const int64_t creature_elapsed_ms = options.ctx->creature_elapsed_ms;
 		int resolvedFrame = 0;
 		if (walking) {
 			resolvedFrame = WalkAnimation::Frame(spr->frames, options.walkProgress, walking_spr != nullptr);
-		} else if (spr->isAnimated() && !options.preview_local_player) {
-			resolvedFrame = spr->getAnimationFrame(elapsed_time);
+		} else {
+			const auto standing = rme::rendering::animation::ResolveStandingCreatureSprite(*spr, animate_creatures && !options.preview_local_player, creature_elapsed_ms);
+			spr = standing.sprite;
+			resolvedFrame = standing.frame;
+		}
+
+		if (options.light_buffer && options.view && spr->hasLight()) {
+			registerCreatureSpriteLight(*options.light_buffer, *options.view, *spr, screenx, screeny, spr->getLight(), false);
 		}
 
 		// mount and addon drawing thanks to otc code
@@ -156,6 +163,14 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 				GameSprite* const walking_mount = walking ? mountSpr->getWalkingGroup() : nullptr;
 				if (walking_mount) {
 					mountSpr = walking_mount;
+				}
+				int mount_frame = 0;
+				if (walking) {
+					mount_frame = WalkAnimation::Frame(mountSpr->frames, options.walkProgress, walking_mount != nullptr);
+				} else {
+					const auto standing_mount = rme::rendering::animation::ResolveStandingCreatureSprite(*mountSpr, animate_creatures, creature_elapsed_ms);
+					mountSpr = standing_mount.sprite;
+					mount_frame = standing_mount.frame;
 				}
 				// Generate mount colors and metrics once so rendering and light placement stay aligned.
 				Outfit mountOutfit;
@@ -169,13 +184,6 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 				const bool is_simple_mount = (mountSpr->width == 1 && mountSpr->height == 1);
 				GameSprite::SpriteLayoutMetrics mount_metrics {};
 				bool has_mount_metrics = false;
-
-				int mount_frame = 0;
-				if (walking) {
-					mount_frame = WalkAnimation::Frame(mountSpr->frames, options.walkProgress, walking_mount != nullptr);
-				} else if (mountSpr->isAnimated()) {
-					mount_frame = mountSpr->getAnimationFrame(elapsed_time);
-				}
 
 				if (options.light_buffer && options.view && mountSpr->hasLight()) {
 					mount_metrics = mountSpr->getOutfitLayoutMetrics(static_cast<int>(dir), 0, 0, mount_frame);
