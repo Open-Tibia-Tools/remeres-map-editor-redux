@@ -410,29 +410,33 @@ int NanoVGCanvas::GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& out
 	if (CellAnimates()) {
 		const auto body_target = rme::ui::animation::SelectCreatureAnimationSprite(sprite);
 		const auto mount_target = mount ? rme::ui::animation::SelectCreatureAnimationSprite(*mount) : rme::ui::animation::CreatureUiTarget {};
-		const int body_now = body_target.sprite
-			? rme::ui::animation::CreatureFrame(*body_target.sprite, body_target.using_walking_group)
-			: 0;
-		const int mount_now = mount_target.sprite
-			? rme::ui::animation::CreatureFrame(*mount_target.sprite, mount_target.using_walking_group)
-			: 0;
-		if (const auto token = rme::ui::animation::OutfitFrameToken(body_now, mount_now)) {
-			body_frame = body_now;
-			mount_frame = mount_now;
-			frame_token = *token;
-			body_walking = body_target.using_walking_group;
-			mount_walking = mount_target.using_walking_group;
-			if (body_target.sprite) {
-				NoteAnimatedStep(
-					body_target.sprite->frames,
-					rme::ui::animation::CreatureRepaintDelayMs(*body_target.sprite, body_walking)
-				);
-			}
-			if (mount_target.sprite) {
-				NoteAnimatedStep(
-					mount_target.sprite->frames,
-					rme::ui::animation::CreatureRepaintDelayMs(*mount_target.sprite, mount_walking)
-				);
+		const int body_frames = body_target.sprite ? static_cast<int>(body_target.sprite->frames) : 0;
+		const int mount_frames = mount_target.sprite ? static_cast<int>(mount_target.sprite->frames) : 0;
+		if (rme::ui::animation::OutfitTargetFramesFit(body_frames, mount_frames)) {
+			const int body_now = body_target.sprite
+				? rme::ui::animation::CreatureFrame(*body_target.sprite, body_target.using_walking_group)
+				: 0;
+			const int mount_now = mount_target.sprite
+				? rme::ui::animation::CreatureFrame(*mount_target.sprite, mount_target.using_walking_group)
+				: 0;
+			if (const auto token = rme::ui::animation::OutfitFrameToken(body_now, mount_now)) {
+				body_frame = body_now;
+				mount_frame = mount_now;
+				frame_token = *token;
+				body_walking = body_target.using_walking_group;
+				mount_walking = mount_target.using_walking_group;
+				if (body_target.sprite) {
+					NoteAnimatedStep(
+						body_target.sprite->frames,
+						rme::ui::animation::CreatureRepaintDelayMs(*body_target.sprite, body_walking)
+					);
+				}
+				if (mount_target.sprite) {
+					NoteAnimatedStep(
+						mount_target.sprite->frames,
+						rme::ui::animation::CreatureRepaintDelayMs(*mount_target.sprite, mount_walking)
+					);
+				}
 			}
 		}
 	}

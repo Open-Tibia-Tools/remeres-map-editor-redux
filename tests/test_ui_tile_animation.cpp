@@ -43,6 +43,12 @@ TEST_CASE("body and mount frames pack into one frame token", "[ui_animation]") {
 	CHECK_FALSE(OutfitFrameToken(kOutfitFrameLimit, 0).has_value());
 	CHECK_FALSE(OutfitFrameToken(0, kOutfitFrameLimit).has_value());
 	CHECK_FALSE(OutfitFrameToken(-1, 0).has_value());
+
+	using rme::ui::animation::OutfitTargetFramesFit;
+	CHECK(OutfitTargetFramesFit(kOutfitFrameLimit, kOutfitFrameLimit));
+	CHECK_FALSE(OutfitTargetFramesFit(kOutfitFrameLimit + 1, 0));
+	CHECK_FALSE(OutfitTargetFramesFit(1, kOutfitFrameLimit + 1));
+	CHECK_FALSE(OutfitTargetFramesFit(-1, 0));
 }
 
 TEST_CASE("each outfit look has its own tagged cache key", "[ui_animation]") {

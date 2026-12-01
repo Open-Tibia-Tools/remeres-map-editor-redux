@@ -82,6 +82,13 @@ namespace rme::ui::animation {
 	// Each of the body and mount frames gets 7 of the 14 frame bits of a key.
 	inline constexpr int kOutfitFrameLimit = 1 << 7;
 
+	/// Whether both body and mount sprites fit inside the outfit frame key bits
+	/// (allowing up to `kOutfitFrameLimit` frames, indices 0..127).
+	[[nodiscard]] constexpr bool OutfitTargetFramesFit(int body_frames, int mount_frames) noexcept {
+		return body_frames >= 0 && mount_frames >= 0
+			&& body_frames <= kOutfitFrameLimit && mount_frames <= kOutfitFrameLimit;
+	}
+
 	/// The frame of an outfit (body and mount) as one FrameCacheKey frame, or
 	/// nullopt when a frame does not fit; such an outfit is shown still.
 	[[nodiscard]] constexpr std::optional<int> OutfitFrameToken(int body_frame, int mount_frame) noexcept {
