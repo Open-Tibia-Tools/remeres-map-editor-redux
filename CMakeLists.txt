@@ -360,6 +360,11 @@ rme_add_catch2_test(test_creature_placement tests/test_creature_placement.cpp)
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
+# --- Protobuf appearance flags mapped to item fragments (real parser on a scratch appearances.dat) ---
+rme_add_full_editor_test(test_protobuf_appearance_flags tests/test_protobuf_appearance_flags.cpp)
+target_link_libraries(test_protobuf_appearance_flags PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_protobuf_appearance_flags COMMAND test_protobuf_appearance_flags)
+
 # --- Full-map tests for Search -> Find Missing Grounds ---
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)
