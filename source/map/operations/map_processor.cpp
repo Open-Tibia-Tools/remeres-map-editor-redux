@@ -48,6 +48,11 @@ void MapProcessor::randomizeMap(Editor& editor, bool showdialog) {
 		Tile* tile = tileLocation.get();
 		ASSERT(tile);
 
+		if (tile->ground && tile->ground->borderBaseGroundId() != 0) {
+			++tiles_done;
+			continue;
+		}
+
 		GroundBrush* groundBrush = tile->getGroundBrush();
 		if (groundBrush) {
 			Item* oldGround = tile->ground.get();

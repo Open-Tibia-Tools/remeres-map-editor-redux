@@ -101,9 +101,14 @@ public:
 		return borders;
 	}
 
+	uint64_t generation() const noexcept {
+		return generation_;
+	}
+
 protected:
 	BrushMap brushes;
 	BorderMap borders;
+	uint64_t generation_ = 0;
 
 	friend class AutoBorder;
 	friend class GroundBrush;
@@ -204,7 +209,7 @@ public:
 		usesCollection = true;
 	}
 
-	virtual void getRelatedItems(std::vector<uint16_t>& items) { }
+	virtual void getRelatedItems(std::vector<uint16_t>& items) const { }
 
 protected:
 	static uint32_t id_counter;

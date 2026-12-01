@@ -2,7 +2,10 @@
 #include "ui/controls/collection_brush_grid.h"
 
 #include "brushes/brush.h"
+#include "palette/controls/brush_decay_check.h"
+#include "palette/controls/brush_tooltip_card.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 #include "ui/gui.h"
 #include "util/common.h"
 
@@ -25,14 +28,29 @@ CollectionBrushGrid::CollectionBrushGrid(wxWindow* parent, wxWindowID id) :
 	m_gridSpacing = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
 	m_itemSize = rme::ui::grid::CellWidth(m_iconSize);
 
+	m_tooltipController = std::make_unique<rme::ui::tooltip::NanoVGTooltipController>(
+		this,
+		[this](const wxPoint& client_pos) { return HitTest(client_pos.x, client_pos.y); },
+		[this](int index) -> std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> {
+			if (index < 0 || static_cast<size_t>(index) >= m_filteredBrushes.size() || !m_filteredBrushes[index]) {
+				return nullptr;
+			}
+			return PaletteTooltip::MakeBrushTooltipRenderer(*m_filteredBrushes[index]);
+		}
+	);
+
 	Bind(wxEVT_LEFT_DOWN, &CollectionBrushGrid::OnMouseDown, this);
 	Bind(wxEVT_MOTION, &CollectionBrushGrid::OnMotion, this);
 	Bind(wxEVT_LEAVE_WINDOW, &CollectionBrushGrid::OnLeave, this);
+	Bind(wxEVT_MOUSEWHEEL, &CollectionBrushGrid::OnWheel, this);
+	Bind(wxEVT_SHOW, &CollectionBrushGrid::OnShow, this);
 	Bind(wxEVT_SIZE, &CollectionBrushGrid::OnSize, this);
 	Bind(wxEVT_TIMER, &CollectionBrushGrid::OnTimer, this, m_animTimer.GetId());
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
 }
 
 CollectionBrushGrid::~CollectionBrushGrid() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
 	if (m_animTimer.IsRunning()) {
 		m_animTimer.Stop();
 	}
@@ -139,6 +157,9 @@ void CollectionBrushGrid::ApplyFilterAndSort() {
 		});
 	}
 
+	if (m_tooltipController) {
+		m_tooltipController->OnListRebuilt();
+	}
 	UpdateLayout();
 	Refresh();
 }
@@ -210,7 +231,7 @@ wxRect CollectionBrushGrid::GetItemRect(int index) const {
 	);
 }
 
-void CollectionBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) {
+void CollectionBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect, bool showDecayMarkers) {
 	Brush* brush = (i < static_cast<int>(m_filteredBrushes.size())) ? m_filteredBrushes[i] : nullptr;
 	if (!brush) {
 		return;
@@ -247,6 +268,9 @@ void CollectionBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rec
 		const NVGcolor catNVG = rme::ui::grid::GetStandardCategoryColor(brush);
 		rme::ui::grid::DrawDogEarBadge(vg, iconRect, catNVG);
 	}
+	if (showDecayMarkers && rme::ui::palette::BrushHasDecay(*brush, m_decayScratch)) {
+		rme::ui::grid::DrawDecayBadge(vg, iconRect);
+	}
 
 	if (m_showLabels) {
 		rme::ui::grid::DrawCellLabel(vg, drawn, wxstr(brush->getName()), selected, m_labelCache);
@@ -267,8 +291,9 @@ void CollectionBrushGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	int startIdx = startRow * m_columns;
 	int endIdx = std::min(static_cast<int>(m_filteredBrushes.size()), endRow * m_columns);
 
+	const bool showDecayMarkers = g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
 	for (int i = startIdx; i < endIdx; ++i) {
-		DrawBrushItem(vg, i, GetItemRect(i));
+		DrawBrushItem(vg, i, GetItemRect(i), showDecayMarkers);
 	}
 }
 
@@ -289,6 +314,9 @@ void CollectionBrushGrid::SetGridSpacing(int spacingPx) {
 }
 
 void CollectionBrushGrid::OnMouseDown(wxMouseEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnClick();
+	}
 	int idx = HitTest(event.GetX(), event.GetY());
 	if (idx != -1 && idx < static_cast<int>(m_filteredBrushes.size())) {
 		wxRect cell = GetItemRect(idx);
@@ -327,14 +355,14 @@ void CollectionBrushGrid::OnMotion(wxMouseEvent& event) {
 		if (m_hoverIndex != -1) {
 			m_hoverAnim = 0.0f;
 			SetCursor(wxCursor(wxCURSOR_HAND));
-			if (static_cast<size_t>(m_hoverIndex) < m_filteredBrushes.size()) {
-				SetToolTip(wxstr(m_filteredBrushes[m_hoverIndex]->getName()));
-			}
 		} else {
 			SetCursor(wxNullCursor);
-			UnsetToolTip();
 		}
 		Refresh();
+	}
+
+	if (m_tooltipController) {
+		m_tooltipController->OnHoverIndex(idx);
 	}
 
 	if (m_hoverIndex != -1 && !m_animTimer.IsRunning()) {
@@ -347,8 +375,24 @@ void CollectionBrushGrid::OnLeave(wxMouseEvent& event) {
 	m_badgeHovered = false;
 	if (m_hoverIndex != -1) {
 		m_hoverIndex = -1;
-		UnsetToolTip();
 		Refresh();
+	}
+	if (m_tooltipController) {
+		m_tooltipController->OnLeave();
+	}
+	event.Skip();
+}
+
+void CollectionBrushGrid::OnWheel(wxMouseEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnWheel();
+	}
+	event.Skip();
+}
+
+void CollectionBrushGrid::OnShow(wxShowEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnShow(event.IsShown());
 	}
 	event.Skip();
 }

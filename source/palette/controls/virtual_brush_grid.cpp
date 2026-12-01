@@ -11,6 +11,9 @@
 
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/find_item_window_model.h"
+#include "palette/controls/brush_decay_check.h"
+#include "palette/controls/brush_tooltip_card.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -39,17 +42,33 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 
 	item_size = rme::ui::grid::CellWidth(icon_size_px);
 
+	m_tooltipController = std::make_unique<rme::ui::tooltip::NanoVGTooltipController>(
+		this,
+		[this](const wxPoint& client_pos) { return HitTest(client_pos.x, client_pos.y); },
+		[this](int index) -> std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> {
+			if (index < 0 || static_cast<size_t>(index) >= m_display_brushes.size() || !m_display_brushes[index]) {
+				return nullptr;
+			}
+			return PaletteTooltip::MakeBrushTooltipRenderer(*m_display_brushes[index]);
+		}
+	);
+
 	Bind(wxEVT_LEFT_DOWN, &VirtualBrushGrid::OnMouseDown, this);
 	Bind(wxEVT_MOTION, &VirtualBrushGrid::OnMotion, this);
+	Bind(wxEVT_LEAVE_WINDOW, &VirtualBrushGrid::OnLeave, this);
+	Bind(wxEVT_MOUSEWHEEL, &VirtualBrushGrid::OnWheel, this);
 	Bind(wxEVT_SIZE, &VirtualBrushGrid::OnSize, this);
 	Bind(wxEVT_SHOW, &VirtualBrushGrid::OnShow, this);
 	Bind(wxEVT_TIMER, &VirtualBrushGrid::OnTimer, this);
 
 	RefreshBrushList();
 	UpdateLayout();
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
 }
 
-VirtualBrushGrid::~VirtualBrushGrid() = default;
+VirtualBrushGrid::~VirtualBrushGrid() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
+}
 
 void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 	if (display_mode != mode) {
@@ -61,6 +80,10 @@ void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 }
 
 void VirtualBrushGrid::RefreshBrushList() {
+	// Indices change with the list (filter, sort, tileset change): drop a pending or shown tip.
+	if (m_tooltipController) {
+		m_tooltipController->OnListRebuilt();
+	}
 	m_labelCache.Clear();
 	Brush* selectedBrush = GetSelectedBrush();
 	m_display_brushes.clear();
@@ -249,12 +272,13 @@ void VirtualBrushGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	int endIdx = std::min(static_cast<int>(m_display_brushes.size()), endRow * columns);
 
 	// Draw visible items
+	const bool showDecayMarkers = g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY);
 	for (int i = startIdx; i < endIdx; ++i) {
-		DrawBrushItem(vg, i, GetItemRect(i));
+		DrawBrushItem(vg, i, GetItemRect(i), showDecayMarkers);
 	}
 }
 
-void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) {
+void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect, bool showDecayMarkers) {
 	Brush* brush = (i < static_cast<int>(m_display_brushes.size())) ? m_display_brushes[i] : nullptr;
 	if (!brush) {
 		return;
@@ -294,6 +318,9 @@ void VirtualBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rect) 
 		const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);
 		const NVGcolor catNVG = rme::ui::grid::GetStandardCategoryColor(brush);
 		rme::ui::grid::DrawDogEarBadge(vg, iconRect, catNVG);
+	}
+	if (showDecayMarkers && rme::ui::palette::BrushHasDecay(*brush, m_decayScratch)) {
+		rme::ui::grid::DrawDecayBadge(vg, iconRect);
 	}
 
 	if (listMode) {
@@ -377,6 +404,9 @@ int VirtualBrushGrid::HitTest(int x, int y) const {
 }
 
 void VirtualBrushGrid::OnMouseDown(wxMouseEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnClick();
+	}
 	int index = HitTest(event.GetX(), event.GetY());
 	if (index != -1) {
 		if (m_hasOverrideBrushes && index >= 0 && static_cast<size_t>(index) < m_display_brushes.size()) {
@@ -448,19 +478,32 @@ void VirtualBrushGrid::OnMotion(wxMouseEvent& event) {
 		m_animTimer.Start(TIMER_INTERVAL);
 	}
 
-	// Tooltip
-	if (index >= 0 && static_cast<size_t>(index) < m_display_brushes.size()) {
-		Brush* brush = m_display_brushes[index];
-		if (brush) {
-			wxString tip = wxstr(brush->getName());
-			if (GetToolTipText() != tip) {
-				SetToolTip(tip);
-			}
-		}
-	} else {
-		UnsetToolTip();
+	if (m_tooltipController) {
+		m_tooltipController->OnHoverIndex(index);
 	}
 
+	event.Skip();
+}
+
+void VirtualBrushGrid::OnLeave(wxMouseEvent& event) {
+	// Without this the hover highlight stayed on the last cell after the pointer left the grid.
+	if (hover_index != -1) {
+		hover_index = -1;
+		if (!m_animTimer.IsRunning()) {
+			m_animTimer.Start(TIMER_INTERVAL);
+		}
+		Refresh();
+	}
+	if (m_tooltipController) {
+		m_tooltipController->OnLeave();
+	}
+	event.Skip();
+}
+
+void VirtualBrushGrid::OnWheel(wxMouseEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnWheel();
+	}
 	event.Skip();
 }
 
@@ -487,6 +530,9 @@ void VirtualBrushGrid::OnSize(wxSizeEvent& event) {
 }
 
 void VirtualBrushGrid::OnShow(wxShowEvent& event) {
+	if (m_tooltipController) {
+		m_tooltipController->OnShow(event.IsShown());
+	}
 	if (event.IsShown() && m_pendingScrollToSelected) {
 		// Sizers lay the page out after it is shown; scroll once that is done.
 		CallAfter([this]() {

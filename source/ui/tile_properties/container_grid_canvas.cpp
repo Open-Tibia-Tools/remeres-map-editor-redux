@@ -81,9 +81,8 @@ void ContainerGridCanvas::RecalculateLayout() {
 }
 
 wxSize ContainerGridCanvas::DoGetBestClientSize() const {
-	int width = static_cast<int>(std::ceil(m_cols * m_slot_size));
-	int height = static_cast<int>(std::ceil(m_rows * m_slot_size));
-	return FromDIP(wxSize(width, height));
+	const int slotPx = FromDIP(static_cast<int>(m_slot_size));
+	return wxSize(m_cols * slotPx, m_rows * slotPx);
 }
 
 int ContainerGridCanvas::HitTest(int x, int y) const {
@@ -96,11 +95,9 @@ int ContainerGridCanvas::HitTest(int x, int y) const {
 		return -1;
 	}
 
-	float dip_x = x / GetDPIScaleFactor();
-	float dip_y = y / GetDPIScaleFactor();
-
-	int col = static_cast<int>(std::floor(dip_x / m_slot_size));
-	int row = static_cast<int>(std::floor(dip_y / m_slot_size));
+	const float slotSize = static_cast<float>(FromDIP(static_cast<int>(m_slot_size)));
+	int col = static_cast<int>(std::floor(static_cast<float>(x) / slotSize));
+	int row = static_cast<int>(std::floor(static_cast<float>(y) / slotSize));
 
 	if (col >= 0 && col < m_cols && row >= 0 && row < m_rows) {
 		int index = row * m_cols + col;
@@ -271,19 +268,21 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	nvgFillColor(vg, nvgRGBA(bgColour.Red(), bgColour.Green(), bgColour.Blue(), 255));
 	nvgFill(vg);
 
-	int img_size = m_large ? 32 : 16;
-	float btn_size_x = m_slot_size - m_padding * 2;
-	float btn_size_y = m_slot_size - m_padding * 2;
+	const float slot_size = static_cast<float>(FromDIP(static_cast<int>(m_slot_size)));
+	const float padding = static_cast<float>(FromDIP(static_cast<int>(m_padding)));
+	const int img_size = FromDIP(m_large ? 32 : 16);
+	const float btn_size_x = slot_size - padding * 2.0f;
+	const float btn_size_y = slot_size - padding * 2.0f;
 
-	float offset_x = (btn_size_x - img_size) / 2.0f;
-	float offset_y = (btn_size_y - img_size) / 2.0f;
+	const float offset_x = (btn_size_x - static_cast<float>(img_size)) / 2.0f;
+	const float offset_y = (btn_size_y - static_cast<float>(img_size)) / 2.0f;
 
 	for (int index = 0; index < capacity; ++index) {
 		int col = index % m_cols;
 		int row = index / m_cols;
 
-		float slot_x = col * m_slot_size + m_padding;
-		float slot_y = row * m_slot_size + m_padding;
+		float slot_x = col * slot_size + padding;
+		float slot_y = row * slot_size + padding;
 
 		// 1. Draw Slot Background (Black DCButton style backdrop)
 		nvgBeginPath(vg);
@@ -332,14 +331,21 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					}
 				}
 				if (tex > 0) {
-					rme::ui::grid::DrawSpriteFitted(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size, tex);
+					rme::ui::grid::DrawSpriteFitted(
+						vg,
+						slot_x + offset_x,
+						slot_y + offset_y,
+						static_cast<float>(img_size),
+						static_cast<float>(img_size),
+						tex
+					);
 				}
 			}
 
 			// Draw Count if > 1
 			if (item->getCount() > 1 && item->isStackable()) {
 				std::string countStr = std::to_string(item->getCount());
-				nvgFontSize(vg, 10.0f);
+				nvgFontSize(vg, static_cast<float>(FromDIP(10)));
 				nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BOTTOM);
 
 				float text_x = slot_x + btn_size_x - offset_x + 1.0f;

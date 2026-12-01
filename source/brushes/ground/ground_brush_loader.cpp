@@ -10,8 +10,40 @@
 #include "ext/pugixml.hpp"
 #include "util/common.h"
 #include <wx/string.h>
+#include <optional>
 
 extern Brushes g_brushes;
+
+namespace {
+
+	[[nodiscard]] std::optional<uint16_t> validateBorderBaseGround(
+		const pugi::xml_node& node,
+		const GroundBrush& brush,
+		std::vector<std::string>& warnings
+	) {
+		const pugi::xml_attribute attribute = node.attribute("ground_equivalent");
+		if (!attribute) {
+			return std::nullopt;
+		}
+
+		const uint16_t border_base_ground_id = attribute.as_ushort();
+		const auto definition = g_item_definitions.get(border_base_ground_id);
+		if (!definition) {
+			warnings.push_back("Invalid id of ground dependency equivalent item.\n");
+			return std::nullopt;
+		}
+		if (!definition.isGroundTile()) {
+			warnings.push_back("Ground dependency equivalent is not a ground item.\n");
+			return std::nullopt;
+		}
+		if (definition.editorData().brush && definition.editorData().brush != &brush) {
+			warnings.push_back("Ground dependency equivalent does not use the same brush as ground border.\n");
+			return std::nullopt;
+		}
+		return border_base_ground_id;
+	}
+
+} // namespace
 
 bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vector<std::string>& warnings) {
 	pugi::xml_attribute attribute;
@@ -84,34 +116,7 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 				continue;
 			}
 
-			if ((attribute = childNode.attribute("ground_equivalent"))) {
-				const uint16_t border_base_ground_id = attribute.as_ushort();
-
-				// Load from inline definition
-				const auto definition = g_item_definitions.get(border_base_ground_id);
-				if (!definition) {
-					warnings.push_back("Invalid id of ground dependency equivalent item.\n");
-					continue;
-				} else if (!definition.isGroundTile()) {
-					warnings.push_back("Ground dependency equivalent is not a ground item.\n");
-					continue;
-				} else if (definition.editorData().brush && definition.editorData().brush != &brush) {
-					warnings.push_back("Ground dependency equivalent does not use the same brush as ground border.\n");
-					continue;
-				}
-
-				auto autoBorder = std::make_unique<AutoBorder>(0);
-				autoBorder->ground = true;
-				autoBorder->load(childNode, warnings, &brush, border_base_ground_id);
-				brush.owned_optional_border = std::move(autoBorder);
-				brush.optional_border = brush.owned_optional_border.get();
-			} else {
-				// Load from ID
-				if (!(attribute = childNode.attribute("id"))) {
-					warnings.push_back("\nMissing tag id for border node");
-					continue;
-				}
-
+			if ((attribute = childNode.attribute("id"))) {
 				uint16_t id = attribute.as_ushort();
 				auto it = g_brushes.borders.find(id);
 				if (it == g_brushes.borders.end() || !it->second) {
@@ -119,39 +124,43 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 					continue;
 				}
 
+				if (const auto border_base_ground_id = validateBorderBaseGround(childNode, brush, warnings)) {
+					it->second->bindGroundEquivalent(&brush, *border_base_ground_id, warnings);
+				}
 				brush.optional_border = it->second.get();
+			} else if (childNode.attribute("ground_equivalent")) {
+				const auto border_base_ground_id = validateBorderBaseGround(childNode, brush, warnings);
+				if (!border_base_ground_id) {
+					continue;
+				}
+
+				auto autoBorder = std::make_unique<AutoBorder>(0);
+				autoBorder->ground = true;
+				autoBorder->load(childNode, warnings, &brush, *border_base_ground_id);
+				brush.owned_optional_border = std::move(autoBorder);
+				brush.optional_border = brush.owned_optional_border.get();
+			} else {
+				warnings.push_back("\nMissing tag id for border node");
+				continue;
 			}
 		} else if (std::ranges::equal(childName, std::string_view("border"), iequal)) {
 			std::unique_ptr<AutoBorder> newAutoBorder;
 			AutoBorder* autoBorderPtr = nullptr;
 
 			if (!(attribute = childNode.attribute("id"))) {
-				if (!(attribute = childNode.attribute("ground_equivalent"))) {
+				if (!childNode.attribute("ground_equivalent")) {
 					continue;
 				}
 
-				const uint16_t border_base_ground_id = attribute.as_ushort();
-				const auto definition = g_item_definitions.get(border_base_ground_id);
-				bool valid = true;
-				if (!definition) {
-					warnings.push_back("Invalid id of ground dependency equivalent item.\n");
-					valid = false;
-				} else if (!definition.isGroundTile()) {
-					warnings.push_back("Ground dependency equivalent is not a ground item.\n");
-					valid = false;
-				} else if (definition.editorData().brush && definition.editorData().brush != &brush) {
-					warnings.push_back("Ground dependency equivalent does not use the same brush as ground border.\n");
-					valid = false;
-				}
-
-				if (valid) {
-					newAutoBorder = std::make_unique<AutoBorder>(0);
-					newAutoBorder->ground = true;
-					newAutoBorder->load(childNode, warnings, &brush, border_base_ground_id);
-					autoBorderPtr = newAutoBorder.get();
-				} else {
+				const auto border_base_ground_id = validateBorderBaseGround(childNode, brush, warnings);
+				if (!border_base_ground_id) {
 					continue;
 				}
+
+				newAutoBorder = std::make_unique<AutoBorder>(0);
+				newAutoBorder->ground = true;
+				newAutoBorder->load(childNode, warnings, &brush, *border_base_ground_id);
+				autoBorderPtr = newAutoBorder.get();
 			} else {
 				int32_t id = attribute.as_int();
 				if (id == 0) {
@@ -163,6 +172,9 @@ bool GroundBrushLoader::load(GroundBrush& brush, pugi::xml_node node, std::vecto
 						continue;
 					}
 					autoBorderPtr = it->second.get();
+					if (const auto border_base_ground_id = validateBorderBaseGround(childNode, brush, warnings)) {
+						autoBorderPtr->bindGroundEquivalent(&brush, *border_base_ground_id, warnings);
+					}
 				}
 			}
 

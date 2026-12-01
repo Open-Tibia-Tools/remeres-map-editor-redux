@@ -57,6 +57,11 @@ struct ItemEditorTable {
 	std::vector<ItemEditorData> data;
 };
 
+struct ItemDecayTable {
+	std::vector<ItemDecayInfo> info;
+	std::vector<ItemDecayState> states;
+};
+
 class ItemDefinitionView {
 public:
 	ItemDefinitionView() = default;
@@ -78,6 +83,8 @@ public:
 	uint64_t flagMask() const;
 	int64_t attribute(ItemAttributeKey key) const;
 	const ItemEditorData& editorData() const;
+	ItemDecayInfo decayInfo() const;
+	ItemDecayState decayState() const;
 
 	bool isGroundTile() const;
 	bool isSplash() const;
@@ -127,6 +134,9 @@ public:
 	ServerItemId getMaxID() const {
 		return maxServerId();
 	}
+	uint64_t generation() const noexcept {
+		return generation_;
+	}
 
 	void setEditorData(ServerItemId server_id, const ItemEditorData& editor_data);
 	ItemEditorData& mutableEditorData(ServerItemId server_id);
@@ -161,11 +171,13 @@ private:
 	ItemPassiveMetadataTable passive_metadata_;
 	ItemVisualTable visual_;
 	ItemEditorTable editor_;
+	ItemDecayTable decay_;
 
 	std::vector<DefinitionId> server_to_index_;
 	std::unordered_map<ClientItemId, std::vector<ServerItemId>> client_to_servers_;
 	mutable std::vector<ServerItemId> empty_client_results_;
 	ServerItemId max_server_id_ = 0;
+	uint64_t generation_ = 0;
 };
 
 extern ItemDefinitionStore g_item_definitions;

@@ -173,6 +173,9 @@ MapCanvas::~MapCanvas() {
 		spdlog::warn("MapCanvas: Destroying canvas without a current OpenGL context. Cleanup might fail or assert.");
 	}
 
+	if (m_nvg) {
+		IMAGE_MANAGER.InvalidateNanoVGContext(m_nvg.get());
+	}
 	drawer.reset();
 	m_nvg.reset();
 

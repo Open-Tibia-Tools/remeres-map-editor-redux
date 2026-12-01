@@ -408,4 +408,7 @@ void ItemDefinitionResolver::applyXmlOverrides(const XmlItemFragment& xml, Resol
 	if (xml.way_speed.has_value()) {
 		row.way_speed = *xml.way_speed;
 	}
+	if (xml.decay.has_value()) {
+		row.decay_info = *xml.decay;
+	}
 }

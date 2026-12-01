@@ -56,6 +56,7 @@ public:
 		TOOL_TOGGLE_LABELS,
 		TOOL_CHANGE_SIZE,
 		TOOL_BRUSH_INDICATORS,
+		TOOL_DECAY_MARKERS,
 		TOOL_GRID_SPACING,
 		TOOL_FILTER_ALL,
 	};
@@ -73,6 +74,7 @@ public:
 		Part_Search = 1u << 4,
 		Part_Indicators = 1u << 5,
 		Part_Spacing = 1u << 6,
+		Part_DecayMarkers = 1u << 7,
 		Part_Standard = Part_Sort | Part_Labels | Part_Size | Part_Indicators | Part_Spacing | Part_Search,
 	};
 

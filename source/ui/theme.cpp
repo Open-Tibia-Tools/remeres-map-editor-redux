@@ -168,6 +168,8 @@ wxColour Theme::GetDark(Role role) {
 			return wxColour(255, 255, 255);
 		case Role::TooltipSubtitleText:
 			return wxColour(160, 165, 175);
+		case Role::TooltipTagShadow:
+			return wxColour(0, 0, 0);
 		case Role::BrushCategoryGround:
 			return wxColour(85, 230, 85);
 		case Role::BrushCategoryWall:
@@ -296,6 +298,8 @@ wxColour Theme::GetLight(Role role) {
 			return wxColour(20, 20, 24);
 		case Role::TooltipSubtitleText:
 			return wxColour(90, 95, 105);
+		case Role::TooltipTagShadow:
+			return wxColour(0, 0, 0);
 		case Role::BrushCategoryGround:
 			return wxColour(30, 155, 40);
 		case Role::BrushCategoryWall:

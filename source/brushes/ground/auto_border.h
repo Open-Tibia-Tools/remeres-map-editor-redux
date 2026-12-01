@@ -58,6 +58,25 @@ public:
 	bool load(pugi::xml_node node, std::vector<std::string>& warnings, GroundBrush* owner = nullptr, uint16_t border_base_ground_id = 0);
 
 	/**
+	 * @brief Binds ground_equivalent metadata onto a single ground-group border item.
+	 */
+	static void bindGroundEquivalentItem(
+		uint16_t itemid,
+		GroundBrush* owner,
+		uint16_t border_base_ground_id,
+		std::vector<std::string>& warnings
+	);
+
+	/**
+	 * @brief Binds ground_equivalent metadata onto all ground-group items in this border.
+	 */
+	void bindGroundEquivalent(
+		GroundBrush* owner,
+		uint16_t border_base_ground_id,
+		std::vector<std::string>& warnings
+	);
+
+	/**
 	 * @brief Array of tile IDs for each border direction.
 	 * Indices correspond to the direction mapping (e.g., NORTH_HORIZONTAL).
 	 */

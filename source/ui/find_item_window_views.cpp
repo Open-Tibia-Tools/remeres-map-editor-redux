@@ -1,8 +1,10 @@
+#include "app/preferences/preferences_model.h"
 #include "app/settings.h"
 #include "util/grid_cell_renderer.h"
 #include "ui/find_item_window_views.h"
 
 #include "brushes/creature/creature_brush.h"
+#include "palette/controls/brush_decay_check.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
 
@@ -18,6 +20,11 @@ AdvancedFinderResultsView::AdvancedFinderResultsView(wxWindow* parent, wxWindowI
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	grid_spacing_ = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
 	bindEvents();
+	rme::ui::palette::RegisterDecayIndicatorTarget(this);
+}
+
+AdvancedFinderResultsView::~AdvancedFinderResultsView() {
+	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
 }
 
 void AdvancedFinderResultsView::bindEvents() {
@@ -260,7 +267,7 @@ void AdvancedFinderResultsView::onContextMenu(wxContextMenuEvent& event) {
 }
 
 void AdvancedFinderResultsView::SetIconSize(int size) {
-	const int validSize = (size == 64 || size == 128) ? size : 32;
+	const int validSize = rme::app::preferences::NormalizePaletteTileSize(size);
 	if (icon_size_ != validSize) {
 		icon_size_ = validSize;
 		updateLayoutMetrics(cached_width_ > 0 ? cached_width_ : GetClientSize().x);

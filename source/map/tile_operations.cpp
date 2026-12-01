@@ -14,6 +14,7 @@
 #include "editor/editor.h"
 #include "ui/gui.h"
 #include "brushes/ground/ground_brush.h"
+#include "brushes/ground/ground_border_placement.h"
 #include "brushes/wall/wall_brush.h"
 #include "brushes/table/table_brush.h"
 #include "brushes/carpet/carpet_brush.h"
@@ -99,6 +100,12 @@ namespace TileOperations {
 	}
 
 	void cleanBorders(Tile* tile) {
+		if (tile->ground) {
+			if (const auto base_id = rme::brushes::ground::DecideBorderGroundReset(
+					true, tile->ground->isInvalidOTBMItem(), tile->ground->borderBaseGroundId())) {
+				tile->ground->setID(*base_id);
+			}
+		}
 		cleanItems(tile, [](const auto& item) { return item->isBorder(); });
 		TileOperations::update(tile);
 	}
@@ -429,7 +436,24 @@ namespace TileOperations {
 			return;
 		}
 		ASSERT(item->isBorder());
-		tile->items.insert(tile->items.begin(), std::move(item));
+
+		const bool has_ground = tile->ground != nullptr;
+		const bool ground_invalid = has_ground && tile->ground->isInvalidOTBMItem();
+		const uint16_t ground_id = has_ground ? tile->ground->getID() : 0;
+		const uint16_t ground_base_id = (has_ground && !ground_invalid) ? tile->ground->borderBaseGroundId() : 0;
+		const auto action = rme::brushes::ground::DecideBorderItemPlacement(
+			has_ground,
+			ground_invalid,
+			ground_id,
+			ground_base_id,
+			item->isGroundTile(),
+			item->borderBaseGroundId()
+		);
+		if (action == rme::brushes::ground::BorderPlacementAction::ReplaceTileGround) {
+			tile->ground->setID(item->getID());
+		} else {
+			tile->items.insert(tile->items.begin(), std::move(item));
+		}
 		TileOperations::update(tile);
 	}
 
@@ -492,6 +516,9 @@ namespace TileOperations {
 			}
 			if (tile->ground->hasLight()) {
 				tile->statflags |= TILESTATE_HAS_LIGHT;
+			}
+			if (tile->ground->getDefinition().hasFlag(ItemFlag::IsOptionalBorder)) {
+				tile->statflags |= TILESTATE_OP_BORDER;
 			}
 		}
 

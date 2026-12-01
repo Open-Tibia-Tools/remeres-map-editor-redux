@@ -191,7 +191,7 @@ public:
 	void addWaypointTooltip(Position pos, std::string_view name);
 
 	// Draw all tooltips
-	void draw(NVGcontext* vg, const RenderView& view);
+	void draw(NVGcontext* vg, const RenderView& view, float slotSize = 32.0f);
 
 	// Clear all tooltips
 	void clear();
@@ -240,7 +240,16 @@ protected:
 		float valueStartX = 0.0f;
 		float fieldsHeight = 0.0f;
 		float textBoxHeight = 0.0f;
-		float gridSlotSize = 34.0f;
+		float tileScale = 1.0f;
+		float titleFontSize = 12.0f;
+		float subtitleFontSize = 10.0f;
+		float bodyFontSize = 11.0f;
+		float summaryFontSize = 11.5f;
+		float countFontSize = 10.0f;
+		float padding = 8.0f;
+		float headerGap = 8.0f;
+		float slotSize = 32.0f;     // Header & container inner item slot dimension
+		float gridSlotSize = 34.0f; // Container slot stride / pitch (slotSize + 2.0f)
 		int containerCols = 0;
 		int containerRows = 0;
 		float containerHeight = 0.0f;
@@ -250,7 +259,15 @@ protected:
 	};
 
 	void prepareFields(const TooltipData& tooltip);
-	LayoutMetrics calculateLayout(NVGcontext* vg, const TooltipData& tooltip, float maxWidth, float minWidth, float padding, float fontSize);
+	LayoutMetrics calculateLayout(
+		NVGcontext* vg,
+		const TooltipData& tooltip,
+		float maxWidth,
+		float minWidth,
+		float padding,
+		float fontSize,
+		float slotSize
+	);
 
 	// Classic Tibia window drawing helpers
 	void drawWindowFrame(NVGcontext* vg, float x, float y, float width, float height, const TooltipData& tooltip);

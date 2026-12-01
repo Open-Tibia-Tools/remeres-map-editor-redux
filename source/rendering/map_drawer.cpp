@@ -308,7 +308,7 @@ void MapDrawer::DrawGrid(const ViewBounds& bounds, const AtlasManager& atlas) {
 
 void MapDrawer::DrawTooltips(NVGcontext* vg) {
 	if (!tooltip_drawer.empty() && view.zoom <= 10.0f) {
-		tooltip_drawer.draw(vg, view);
+		tooltip_drawer.draw(vg, view, static_cast<float>(options.map_tooltip_tile_size));
 	}
 }
 

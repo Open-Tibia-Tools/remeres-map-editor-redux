@@ -1,4 +1,5 @@
 #include "item_definitions/formats/xml/xml_item_parser.h"
+#include "item_definitions/core/item_decay.h"
 
 #include "ext/pugixml.hpp"
 #include "io/xml_file_loader.h"
@@ -61,33 +62,43 @@ namespace {
 		else if (value == "east") fragment.flags |= flagMask(ItemFlag::FloorChangeEast);
 	}
 
-	void applyAttribute(XmlItemFragment& fragment, pugi::xml_node attribute_node) {
-		const std::string key = as_lower_str(attribute_node.attribute("key").as_string());
-		const std::string value = attribute_node.attribute("value").as_string();
+	void applyAttribute(XmlItemFragment& fragment, const std::string& key, pugi::xml_attribute val_attr) {
+		const std::string value = val_attr.as_string();
+		if (value.empty()) {
+			return;
+		}
 
 		if (key == "type") parseType(fragment, value);
 		else if (key == "name") fragment.name = value;
 		else if (key == "description") fragment.description = value;
-		else if (key == "speed") fragment.way_speed = attribute_node.attribute("value").as_ushort();
-		else if (key == "weight") fragment.weight = attribute_node.attribute("value").as_int() / 100.f;
-		else if (key == "attack") fragment.attack = attribute_node.attribute("value").as_int();
-		else if (key == "armor") fragment.armor = attribute_node.attribute("value").as_int();
-		else if (key == "defense") fragment.defense = attribute_node.attribute("value").as_int();
+		else if (key == "speed") fragment.way_speed = val_attr.as_ushort();
+		else if (key == "weight") fragment.weight = val_attr.as_int() / 100.f;
+		else if (key == "attack") fragment.attack = val_attr.as_int();
+		else if (key == "armor") fragment.armor = val_attr.as_int();
+		else if (key == "defense") fragment.defense = val_attr.as_int();
 		else if (key == "slottype") parseSlot(fragment, value);
 		else if (key == "weapontype") parseWeapon(fragment, value);
-		else if (key == "rotateto") fragment.rotate_to = attribute_node.attribute("value").as_ushort();
-		else if (key == "containersize") fragment.volume = attribute_node.attribute("value").as_ushort();
-		else if (key == "readable" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::CanReadText);
-		else if (key == "writeable" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::CanReadText) | flagMask(ItemFlag::CanWriteText);
-		else if (key == "maxtextlen" || key == "maxtextlength") fragment.max_text_len = attribute_node.attribute("value").as_ushort();
-		else if (key == "allowdistread" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::AllowDistRead);
-		else if (key == "forceuse" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::ForceUse);
-		else if (key == "multiuse" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::MultiUse);
-		else if (key == "usable" && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::ForceUse);
-		else if ((key == "fulltile" || key == "fullground") && attribute_node.attribute("value").as_bool()) fragment.flags |= flagMask(ItemFlag::FullTile);
-		else if (key == "charges") { fragment.charges = attribute_node.attribute("value").as_uint(); fragment.flags |= flagMask(ItemFlag::ExtraChargeable); }
-		else if ((key == "decayto" || key == "decaytime" || key == "decay") && !value.empty()) fragment.flags |= flagMask(ItemFlag::Decays);
+		else if (key == "rotateto") fragment.rotate_to = val_attr.as_ushort();
+		else if (key == "containersize") fragment.volume = val_attr.as_ushort();
+		else if (key == "readable" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::CanReadText);
+		else if (key == "writeable" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::CanReadText) | flagMask(ItemFlag::CanWriteText);
+		else if (key == "maxtextlen" || key == "maxtextlength") fragment.max_text_len = val_attr.as_ushort();
+		else if (key == "allowdistread" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::AllowDistRead);
+		else if (key == "forceuse" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::ForceUse);
+		else if (key == "multiuse" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::MultiUse);
+		else if (key == "usable" && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::ForceUse);
+		else if ((key == "fulltile" || key == "fullground") && val_attr.as_bool()) fragment.flags |= flagMask(ItemFlag::FullTile);
+		else if (key == "charges") { fragment.charges = val_attr.as_uint(); fragment.flags |= flagMask(ItemFlag::ExtraChargeable); }
 		else if (key == "floorchange") parseFloorChange(fragment, value);
+		else if (ApplyItemDecayAttribute(key, value, fragment.decay) == ItemDecayAttribute::Applied) {
+			fragment.flags |= flagMask(ItemFlag::Decays);
+		}
+	}
+
+	bool isStructuralItemAttribute(std::string_view key) noexcept {
+		return key == "id" || key == "fromid" || key == "toid" || key == "clientid"
+			|| key == "fromclientid" || key == "toclientid" || key == "name"
+			|| key == "article" || key == "plural" || key == "editorsuffix";
 	}
 }
 
@@ -132,23 +143,39 @@ bool XmlItemParser::parse(const ItemDefinitionLoadInput& input, ItemDefinitionFr
 		}
 
 		for (uint32_t server_id = from_id; server_id <= to_id; ++server_id) {
-			XmlItemFragment fragment;
+			// Merge into any existing entry so duplicate <item id="..."> blocks (e.g. 7.40 items.xml)
+			// never erase previously parsed decay/duration/rotate metadata.
+			XmlItemFragment& fragment = fragments.xml[static_cast<ServerItemId>(server_id)];
 			fragment.server_id = static_cast<ServerItemId>(server_id);
-			fragment.name = item_node.attribute("name").as_string();
-			fragment.editor_suffix = item_node.attribute("editorsuffix").as_string();
-			if (from_client_id != 0) {
+			const std::string parsed_name = item_node.attribute("name").as_string();
+			if (fragment.name.empty() && !parsed_name.empty()) {
+				fragment.name = parsed_name;
+			}
+			const std::string parsed_suffix = item_node.attribute("editorsuffix").as_string();
+			if (fragment.editor_suffix.empty() && !parsed_suffix.empty()) {
+				fragment.editor_suffix = parsed_suffix;
+			}
+			if (!fragment.client_id.has_value() && from_client_id != 0) {
 				const uint32_t offset = server_id - from_id;
 				fragment.client_id = static_cast<ClientItemId>(from_client_id + offset);
 			}
 
-			for (pugi::xml_node attribute_node = item_node.first_child(); attribute_node; attribute_node = attribute_node.next_sibling()) {
-				if (!attribute_node.attribute("key")) {
+			for (pugi::xml_attribute attr = item_node.first_attribute(); attr; attr = attr.next_attribute()) {
+				const std::string key = as_lower_str(attr.name());
+				if (isStructuralItemAttribute(key)) {
 					continue;
 				}
-				applyAttribute(fragment, attribute_node);
+				applyAttribute(fragment, key, attr);
 			}
 
-			fragments.xml[fragment.server_id] = std::move(fragment);
+			for (pugi::xml_node attribute_node = item_node.first_child(); attribute_node; attribute_node = attribute_node.next_sibling()) {
+				const pugi::xml_attribute key_attr = attribute_node.attribute("key");
+				const pugi::xml_attribute val_attr = attribute_node.attribute("value");
+				if (!key_attr || !val_attr) {
+					continue;
+				}
+				applyAttribute(fragment, as_lower_str(key_attr.as_string()), val_attr);
+			}
 		}
 
 		return true;

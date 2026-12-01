@@ -87,6 +87,7 @@ void ItemGridPanel::UpdateMultiSelection(int index, bool ctrl, bool shift) {
 }
 
 void ItemGridPanel::OnMouseDown(wxMouseEvent& event) {
+	HideItemTooltipOnClick();
 	const int index = HitTest(event.GetX(), event.GetY());
 	if (index < 0) {
 		event.Skip();
@@ -182,12 +183,6 @@ wxString ItemGridPanel::GetItemName(size_t index) const {
 	return name.IsEmpty() ? wxstr(std::format("{}", GetItem(index))) : name;
 }
 
-wxString ItemGridPanel::GetItemTooltip(size_t index) const {
-	const uint16_t id = GetItem(index);
-	const wxString name = GetRawName(index);
-	return name.IsEmpty() ? wxstr(std::format("{}", id)) : wxstr(std::format("{} - {}", id, name.ToStdString()));
-}
-
 void ItemGridPanel::OnItemSelected(int index) {
 	if (index >= 0 && index < (int)filteredItems.size()) {
 		uint16_t id = filteredItems[index];
@@ -205,6 +200,7 @@ void ItemGridPanel::OnMotion(wxMouseEvent& event) {
 	// events into it, so a re-entry guard is what stops a drag being restarted
 	// on every mouse move.
 	if (event.Dragging() && m_draggable && !m_dragInProgress) {
+		HideItemTooltipOnClick();
 		// A drag gesture has begun: cancel any deferred deselection so the
 		// full selection is preserved and dragged.
 		m_pendingSingleSelectIndex = -1;

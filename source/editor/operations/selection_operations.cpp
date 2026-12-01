@@ -125,6 +125,9 @@ void SelectionOperations::randomizeSelection(Editor& editor) {
 	std::unique_ptr<Action> action = editor.actionQueue->createAction(ACTION_RANDOMIZE);
 	for (Tile* tile : editor.selection) {
 		std::unique_ptr<Tile> newTile = TileOperations::deepCopy(tile, editor.map);
+		if (newTile->ground && newTile->ground->borderBaseGroundId() != 0) {
+			continue;
+		}
 		GroundBrush* groundBrush = newTile->getGroundBrush();
 		if (groundBrush && groundBrush->isReRandomizable()) {
 			groundBrush->draw(&editor.map, newTile.get(), nullptr);

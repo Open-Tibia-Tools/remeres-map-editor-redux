@@ -63,8 +63,12 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 
 NanoVGCanvas::~NanoVGCanvas() {
 	m_animationTimer.Stop();
+	if (m_nvg) {
+		IMAGE_MANAGER.InvalidateNanoVGContext(m_nvg.get());
+	}
 	if (m_glContext && MakeContextCurrent()) {
 		ClearImageCache();
+		m_nvg.reset();
 	}
 	// Without a current GL context the images cannot be deleted; forget them.
 	m_imageCache.ForEachImage([](NvgImageHandle& image) { image.Release(); });
@@ -82,7 +86,9 @@ void NanoVGCanvas::InitGL() {
 		return;
 	}
 
-	SetCurrent(*m_glContext);
+	if (!MakeContextCurrent()) {
+		return;
+	}
 
 	if (!gladLoadGL()) {
 		return;
@@ -137,6 +143,11 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 	nvgTranslate(vg, 0, static_cast<float>(-m_scrollPos));
 
 	// Call subclass implementation
+	const bool smooth = rme::ui::animation::UseSmoothUiSprites();
+	if (smooth != m_smoothFiltering) {
+		ClearImageCache();
+		m_smoothFiltering = smooth;
+	}
 	m_animationDelayMs = 0;
 	m_paintAnimatedFrames = 0;
 	m_animateHovered = false;
@@ -223,16 +234,25 @@ void NanoVGCanvas::NoteAnimatedSprite(const GameSprite& sprite) {
 }
 
 void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
-	UpdateScrollbar(m_contentHeight);
+	if (HasFlag(wxVSCROLL)) {
+		UpdateScrollbar(m_contentHeight);
+	}
 	Refresh();
 	evt.Skip();
 }
 
 void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
+	if (!HasFlag(wxVSCROLL)) {
+		evt.Skip();
+		return;
+	}
 	ApplyScroll(rme::ui::scroll::AfterWheel(m_scrollPos, evt.GetWheelRotation(), m_scrollStep, m_contentHeight, GetClientSize().y));
 }
 
 void NanoVGCanvas::ApplyScroll(int position) {
+	if (!HasFlag(wxVSCROLL)) {
+		return;
+	}
 	const rme::ui::scroll::State before = ScrollState();
 	m_scrollPos = rme::ui::scroll::Clamp(position, m_contentHeight, GetClientSize().y);
 	UpdateScrollbar(m_contentHeight);
@@ -307,7 +327,7 @@ void NanoVGCanvas::SetScrollPosition(int pos) {
 	ApplyScroll(pos);
 }
 
-int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
+int NanoVGCanvas::GetOrCreateItemImage(uint32_t itemId, std::optional<uint16_t> subtype) {
 	int frame = 0;
 	if (const auto definition = g_item_definitions.get(itemId)) {
 		if (const auto* gs = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(definition.clientId()))) {
@@ -318,8 +338,7 @@ int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> 
 	if (const rme::ui::CachedImageState cached = GetCachedImage(imageKey); cached.Known()) {
 		return cached.Drawable();
 	}
-	// Item images keep their smooth filtering when scaled.
-	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::Item(itemId, subtype, frame), true);
+	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::Item(itemId, subtype, frame));
 }
 
 int NanoVGCanvas::GetOrCreateStaticImage(const std::string& assetPath) {
@@ -355,7 +374,7 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 
 	// GameSprite: the shared frame from the UI sprite factory.
 	if (gs && !gs->spriteList.empty()) {
-		return CreateFrameTexture(spriteId, rme::ui::UiSpriteFactory::GameSpriteFrame(*gs, frame), false);
+		return CreateFrameTexture(spriteId, rme::ui::UiSpriteFactory::GameSpriteFrame(*gs, frame));
 	}
 
 	// Generic Fallback (Slow Path via wxDC)
@@ -399,10 +418,10 @@ int NanoVGCanvas::GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& out
 	if (const rme::ui::CachedImageState cached = GetCachedImage(imageKey); cached.Known()) {
 		return cached.Drawable();
 	}
-	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame), false);
+	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame));
 }
 
-int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame, bool smooth) {
+int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame) {
 	ScopedGLContext ctx(this);
 	// No context yet (asked before the first paint): try again later.
 	if (!m_nvg) {
@@ -412,7 +431,8 @@ int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& f
 		MarkImageMissing(key);
 		return 0;
 	}
-	const int tex = nvgCreateImageRGBA(m_nvg.get(), frame.width, frame.height, smooth ? 0 : NVG_IMAGE_NEAREST, frame.rgba.get());
+	const int flags = rme::ui::animation::UseSmoothUiSprites() ? 0 : NVG_IMAGE_NEAREST;
+	const int tex = nvgCreateImageRGBA(m_nvg.get(), frame.width, frame.height, flags, frame.rgba.get());
 	if (tex > 0) {
 		AddCachedImage(key, tex);
 		return tex;
@@ -552,6 +572,11 @@ int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uin
 }
 
 void NanoVGCanvas::UpdateScrollbar(int contentHeight) {
+	if (!HasFlag(wxVSCROLL)) {
+		m_contentHeight = 0;
+		m_scrollPos = 0;
+		return;
+	}
 	const rme::ui::scroll::State before = ScrollState();
 	m_contentHeight = contentHeight;
 	m_layoutWidth = GetClientSize().x;
@@ -571,7 +596,8 @@ int NanoVGCanvas::GetOrCreateImage(uint64_t id, const uint8_t* data, int width, 
 		return cached.Drawable();
 	}
 
-	int tex = nvgCreateImageRGBA(m_nvg.get(), width, height, NVG_IMAGE_NEAREST, data);
+	const int flags = rme::ui::animation::UseSmoothUiSprites() ? 0 : NVG_IMAGE_NEAREST;
+	int tex = nvgCreateImageRGBA(m_nvg.get(), width, height, flags, data);
 	if (tex > 0) {
 		AddCachedImage(id, tex);
 	}

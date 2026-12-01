@@ -6,6 +6,12 @@
 #include "util/grid_cell_renderer.h"
 #include "palette/panels/brush_panel.h"
 
+#include <memory>
+
+namespace rme::ui::tooltip {
+	class NanoVGTooltipController;
+}
+
 /**
  * @class VirtualBrushGrid
  * @brief High-performance brush grid using NanoVG for GPU-accelerated rendering.
@@ -64,6 +70,8 @@ protected:
 	// Event Handlers
 	void OnMouseDown(wxMouseEvent& event);
 	void OnMotion(wxMouseEvent& event);
+	void OnLeave(wxMouseEvent& event);
+	void OnWheel(wxMouseEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnShow(wxShowEvent& event);
 
@@ -78,7 +86,7 @@ protected:
 	void ApplySort();
 	int HitTest(int x, int y) const;
 	wxRect GetItemRect(int index) const;
-	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect);
+	void DrawBrushItem(NVGcontext* vg, int index, const wxRect& rect, bool showDecayMarkers);
 
 	DisplayMode display_mode = DisplayMode::Grid;
 	int icon_size_px;
@@ -101,11 +109,15 @@ protected:
 
 	// Optimization: wrapped label cache shared with the item grids.
 	rme::ui::grid::LabelCache m_labelCache;
+	std::vector<uint16_t> m_decayScratch;
 
 	// Animation state
 	wxTimer m_animTimer;
 	float hover_anim = 0.0f;
 	void OnTimer(wxTimerEvent& event);
+
+	// Delayed NanoVG tooltip card controller (owned child popup + timer).
+	std::unique_ptr<rme::ui::tooltip::NanoVGTooltipController> m_tooltipController;
 };
 
 #endif

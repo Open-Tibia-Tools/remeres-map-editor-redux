@@ -613,12 +613,19 @@ bool Settings::IO(IOMode mode)
 	Bool(PALETTE_SHOW_LABELS, false);
 	Int(PALETTE_TILE_SIZE, 32);
 	Bool(PALETTE_INDICATOR_DOGEAR, true);
+	Bool(PALETTE_INDICATOR_DECAY, true);
 	Int(PALETTE_GRID_SPACING, 2);
 	Bool(PALETTE_FILTER_ALL, false);
 	String(PALETTE_FILTER_QUERY, "");
 	String(PALETTE_ACTIVE_PAGE, "Terrain");
+	Bool(PALETTE_TOOLTIP_ENABLED, true);
+	Int(PALETTE_TOOLTIP_DELAY_MS, 500);
+	Int(PALETTE_TOOLTIP_TILE_SIZE, 32);
+	Int(MAP_TOOLTIP_TILE_SIZE, 32);
 
 	if (mode == LOAD) {
+		setInteger(PALETTE_TOOLTIP_TILE_SIZE, rme::app::preferences::NormalizeTooltipTileSize(getInteger(PALETTE_TOOLTIP_TILE_SIZE)));
+		setInteger(MAP_TOOLTIP_TILE_SIZE, rme::app::preferences::NormalizeTooltipTileSize(getInteger(MAP_TOOLTIP_TILE_SIZE)));
 		const bool hasExplicitTileSize = cur_sec && cur_sec->contains("palette_tile_size");
         const std::string style = getString(PALETTE_DYNAMIC_STYLE);
         const int tileSize = getInteger(PALETTE_TILE_SIZE);

@@ -69,6 +69,7 @@ public:
 		TooltipTextWellBg,
 		TooltipTitleText,
 		TooltipSubtitleText,
+		TooltipTagShadow,
 
 		// Brush Category Colors
 		BrushCategoryGround,

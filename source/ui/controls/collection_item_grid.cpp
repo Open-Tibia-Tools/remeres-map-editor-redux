@@ -50,8 +50,7 @@ void CollectionItemGrid::ApplyFilterAndSort() {
 		ApplySortTo(m_filteredItems);
 	}
 
-	UpdateLayout();
-	Refresh();
+	RefreshGrid();
 }
 
 void CollectionItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
@@ -82,6 +81,7 @@ void CollectionItemGrid::OnMotion(wxMouseEvent& event) {
 }
 
 void CollectionItemGrid::OnMouseDown(wxMouseEvent& event) {
+	HideItemTooltipOnClick();
 	int idx = HitTest(event.GetX(), event.GetY());
 	if (idx != -1 && idx < static_cast<int>(m_filteredItems.size())) {
 		wxRect cell = GetItemRect(idx);
