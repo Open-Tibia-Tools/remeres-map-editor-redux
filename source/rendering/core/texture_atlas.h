@@ -40,7 +40,8 @@ class TextureAtlas {
 public:
 	static constexpr int ATLAS_SIZE = 4096;
 	static constexpr int BASE_SLOT_SIZE = 32;
-	static constexpr int MAX_SPRITE_SIZE = 64;
+	// A whole protobuf sheet (384x384): extended sheet layouts hold sprites up to that size.
+	static constexpr int MAX_SPRITE_SIZE = 384;
 	static constexpr int SLOTS_PER_ROW = ATLAS_SIZE / BASE_SLOT_SIZE; // 128
 	static constexpr int SLOTS_PER_LAYER = SLOTS_PER_ROW * SLOTS_PER_ROW; // 16384
 	static constexpr int MAX_LAYERS = 64; // 64 * 16384 = 1M+ cells

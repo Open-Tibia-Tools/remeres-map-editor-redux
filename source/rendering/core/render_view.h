@@ -22,6 +22,8 @@ struct ViewportParameters {
 	float content_scale_factor = 1.0f;
 	Position camera_pos;
 	std::optional<Position> light_origin;
+	// Off-screen culling margin; grows with the loaded client's largest sprite.
+	int sprite_margin_pixels = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS;
 };
 
 struct ViewBounds {
@@ -61,9 +63,12 @@ struct RenderView {
 
 	int getFloorAdjustment() const;
 	bool IsTileVisible(int map_x, int map_y, int map_z, int& out_x, int& out_y) const;
-	bool IsPixelVisible(int draw_x, int draw_y, int margin = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS) const;
+	// The overloads without a margin cull with sprite_margin_pixels.
+	bool IsPixelVisible(int draw_x, int draw_y) const;
+	bool IsPixelVisible(int draw_x, int draw_y, int margin) const;
 	// Checks if a rectangle (e.g. a node) is visible
-	bool IsRectVisible(int draw_x, int draw_y, int width, int height, int margin = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS) const;
+	bool IsRectVisible(int draw_x, int draw_y, int width, int height) const;
+	bool IsRectVisible(int draw_x, int draw_y, int width, int height, int margin) const;
 	// Checks if a rectangle is fully inside the viewport (no clipping needed)
 	bool IsRectFullyInside(int draw_x, int draw_y, int width, int height) const;
 	void getScreenPosition(int map_x, int map_y, int map_z, int& out_x, int& out_y) const;
@@ -71,6 +76,10 @@ struct RenderView {
 	// Cached logical viewport dimensions for optimization
 	float logical_width = 0.0f;
 	float logical_height = 0.0f;
+
+	// Off-screen margin for culling tiles: at least PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS,
+	// and as large as the loaded client's largest sprite (see SpriteCullingMarginPixels).
+	int sprite_margin_pixels = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS;
 };
 
 #endif

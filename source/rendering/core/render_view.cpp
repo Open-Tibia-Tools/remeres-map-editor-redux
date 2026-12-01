@@ -38,6 +38,7 @@ void RenderView::Setup(const ViewportParameters& params, const DrawingOptions& o
 	}
 
 	end_z = floor;
+	sprite_margin_pixels = params.sprite_margin_pixels;
 
 	// Calculate logical dimensions
 	logical_width = screensize_x * zoom;
@@ -104,13 +105,17 @@ bool RenderView::IsTileVisible(int map_x, int map_y, int map_z, int& out_x, int&
 		: TILE_SIZE * (floor - map_z);
 	out_x = (map_x * TILE_SIZE) - view_scroll_x - offset;
 	out_y = (map_y * TILE_SIZE) - view_scroll_y - offset;
-	const int margin = PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS;
+	const int margin = sprite_margin_pixels;
 
 	// Use cached logical dimensions
 	if (out_x < -margin || out_x > logical_width + margin || out_y < -margin || out_y > logical_height + margin) {
 		return false;
 	}
 	return true;
+}
+
+bool RenderView::IsPixelVisible(int draw_x, int draw_y) const {
+	return IsPixelVisible(draw_x, draw_y, sprite_margin_pixels);
 }
 
 bool RenderView::IsPixelVisible(int draw_x, int draw_y, int margin) const {
@@ -123,6 +128,10 @@ bool RenderView::IsPixelVisible(int draw_x, int draw_y, int margin) const {
 		return false;
 	}
 	return true;
+}
+
+bool RenderView::IsRectVisible(int draw_x, int draw_y, int width, int height) const {
+	return IsRectVisible(draw_x, draw_y, width, height, sprite_margin_pixels);
 }
 
 bool RenderView::IsRectVisible(int draw_x, int draw_y, int width, int height, int margin) const {

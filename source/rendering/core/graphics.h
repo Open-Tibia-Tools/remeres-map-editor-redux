@@ -105,6 +105,8 @@ public:
 	std::shared_ptr<SpriteArchive> getSpriteArchive() const {
 		return sprite_archive_;
 	}
+	// Culling margin for the loaded sprites (RenderView::sprite_margin_pixels).
+	[[nodiscard]] int getSpriteCullingMarginPixels() const;
 
 	ClientVersion* client_version;
 

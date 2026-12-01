@@ -18,6 +18,8 @@
 #include "game/sprites.h"
 #include "rendering/core/graphics.h"
 #include "rendering/core/sprite_preloader.h"
+#include "rendering/core/protobuf_sheet_layout.h"
+#include "rendering/core/sprite_archive.h"
 #include <nanovg.h>
 #include <spdlog/spdlog.h>
 #include <nanovg_gl.h>
@@ -55,6 +57,11 @@ bool GraphicManager::hasTransparency() const {
 
 bool GraphicManager::isUnloaded() const {
 	return unloaded.load();
+}
+
+int GraphicManager::getSpriteCullingMarginPixels() const {
+	const int max_sprite_dimension = sprite_archive_ ? sprite_archive_->maxSpriteDimension() : TILE_SIZE;
+	return SpriteCullingMarginPixels(PAINTERS_ALGORITHM_SAFETY_MARGIN_PIXELS, max_sprite_dimension);
 }
 
 void GraphicManager::updateTime() {
