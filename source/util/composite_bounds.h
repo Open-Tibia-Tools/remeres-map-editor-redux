@@ -20,6 +20,19 @@ namespace SpriteComposite {
 		}
 	};
 
+	[[nodiscard]] inline bool HasVisiblePixels(const uint8_t* rgba, size_t pixel_count) noexcept
+	{
+		if (!rgba) {
+			return false;
+		}
+		for (size_t i = 0; i < pixel_count; ++i) {
+			if (rgba[i * 4 + 3] != 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * @brief Computes the tight pixel bounding box of occupied sub-tile cells within a composite grid.
 	 *

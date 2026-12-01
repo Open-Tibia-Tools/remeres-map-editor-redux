@@ -163,8 +163,9 @@ namespace rme::ui::grid {
 
 		// Dark circular backdrop so the hourglass reads clearly over both light and dark sprites.
 		nvgBeginPath(vg);
+		const wxColour pillBg = Theme::Get(Theme::Role::TooltipSlotBg);
 		nvgCircle(vg, cx, cy, radius);
-		nvgFillColor(vg, nvgRGBA(18, 20, 24, 220));
+		nvgFillColor(vg, nvgRGBA(pillBg.Red(), pillBg.Green(), pillBg.Blue(), 220));
 		nvgFill(vg);
 		nvgStrokeColor(vg, nvgRGBAf(amber.r, amber.g, amber.b, 0.86f));
 		nvgStrokeWidth(vg, std::max(1.0f, 0.9f * scale));
@@ -311,17 +312,15 @@ namespace rme::ui::grid {
 			return;
 		}
 
-		// The sprite always fills the icon box: the icon size setting is the
-		// zoom factor, so a 32px tile is drawn at 64 or 128 when asked for.
-		const float drawX = static_cast<float>(iconRect.x);
-		const float drawY = static_cast<float>(iconRect.y);
-		const float drawWidth = static_cast<float>(iconRect.width);
-		const float drawHeight = static_cast<float>(iconRect.height);
-
-		nvgBeginPath(vg);
-		nvgRect(vg, drawX, drawY, drawWidth, drawHeight);
-		nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawWidth, drawHeight, 0.0f, texture, 1.0f));
-		nvgFill(vg);
+		// Preserve cropped composite proportions inside square grid cells while filling 1:1 slots.
+		NvgUtils::DrawAspectFitTexture(
+			vg,
+			texture,
+			static_cast<float>(iconRect.x),
+			static_cast<float>(iconRect.y),
+			static_cast<float>(iconRect.width),
+			static_cast<float>(iconRect.height)
+		);
 	}
 
 	void DrawCellLabel(NVGcontext* vg, const wxRect& cell, const wxString& text, bool selected, LabelCache& cache) {

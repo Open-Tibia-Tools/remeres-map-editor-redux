@@ -12,6 +12,7 @@
 #include "game/sprites.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
+#include "util/nvg_utils.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 
 ContainerGridCanvas::ContainerGridCanvas(wxWindow* parent, bool large) :
@@ -80,9 +81,8 @@ void ContainerGridCanvas::RecalculateLayout() {
 }
 
 wxSize ContainerGridCanvas::DoGetBestClientSize() const {
-	int width = static_cast<int>(std::ceil(m_cols * m_slot_size));
-	int height = static_cast<int>(std::ceil(m_rows * m_slot_size));
-	return FromDIP(wxSize(width, height));
+	const int slotPx = FromDIP(static_cast<int>(m_slot_size));
+	return wxSize(m_cols * slotPx, m_rows * slotPx);
 }
 
 int ContainerGridCanvas::HitTest(int x, int y) const {
@@ -330,11 +330,14 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					}
 				}
 				if (tex > 0) {
-					NVGpaint imgPaint = nvgImagePattern(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size, 0, tex, 1.0f);
-					nvgBeginPath(vg);
-					nvgRect(vg, slot_x + offset_x, slot_y + offset_y, img_size, img_size);
-					nvgFillPaint(vg, imgPaint);
-					nvgFill(vg);
+					NvgUtils::DrawAspectFitTexture(
+						vg,
+						tex,
+						slot_x + offset_x,
+						slot_y + offset_y,
+						static_cast<float>(img_size),
+						static_cast<float>(img_size)
+					);
 				}
 			}
 

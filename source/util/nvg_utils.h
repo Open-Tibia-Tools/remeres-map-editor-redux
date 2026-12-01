@@ -55,7 +55,8 @@ namespace NvgUtils {
 		int& outH,
 		std::optional<bool> is_stackable_opt = std::nullopt,
 		std::optional<uint16_t> subtype_opt = std::nullopt,
-		std::optional<ItemDefinitionView> item_def_opt = std::nullopt
+		std::optional<ItemDefinitionView> item_def_opt = std::nullopt,
+		bool crop_empty_cells = true
 	) {
 		ItemDefinitionView it;
 		if (item_def_opt.has_value()) {
@@ -126,15 +127,7 @@ namespace NvgUtils {
 							continue;
 						}
 						const auto dimensions = gs.spriteList[spriteIdx]->getDimensions();
-						const size_t pixelCount = dimensions.pixelCount();
-						bool partVisible = false;
-						for (size_t i = 0; i < pixelCount; ++i) {
-							if (spriteData[i * 4 + 3] != 0) {
-								partVisible = true;
-								break;
-							}
-						}
-						if (!partVisible) {
+						if (!SpriteComposite::HasVisiblePixels(spriteData.get(), dimensions.pixelCount())) {
 							continue;
 						}
 
@@ -149,11 +142,18 @@ namespace NvgUtils {
 				}
 			}
 
-			const auto bounds = SpriteComposite::ComputeOccupiedGridBounds(
-				grid_cols, grid_rows, std::span<const int>(metrics.column_widths.data(), static_cast<size_t>(grid_cols)),
-				std::span<const int>(metrics.row_heights.data(), static_cast<size_t>(grid_rows)), cell_occupied
-			);
-			if (bounds.IsEmpty()) {
+			const SpriteComposite::OccupiedBounds bounds = crop_empty_cells
+				? SpriteComposite::ComputeOccupiedGridBounds(
+					grid_cols, grid_rows, std::span<const int>(metrics.column_widths.data(), static_cast<size_t>(grid_cols)),
+					std::span<const int>(metrics.row_heights.data(), static_cast<size_t>(grid_rows)), cell_occupied
+				)
+				: SpriteComposite::OccupiedBounds {
+					.origin_x = 0,
+					.origin_y = 0,
+					.width = metrics.total_width,
+					.height = metrics.total_height,
+				};
+			if (parts.empty() || bounds.IsEmpty()) {
 				outW = 0;
 				outH = 0;
 				return nullptr;
@@ -238,6 +238,29 @@ namespace NvgUtils {
 		}
 
 		return nvgCreateImageRGBA(vg, w, h, NVG_IMAGE_NEAREST, composite.get());
+	}
+
+	// Draws a NanoVG texture centered inside [x, y, box_w, box_h] while preserving its aspect ratio.
+	inline void DrawAspectFitTexture(NVGcontext* vg, int texture, float x, float y, float box_w, float box_h) {
+		if (!vg || texture <= 0 || box_w <= 0.0f || box_h <= 0.0f) {
+			return;
+		}
+		int img_w = 0;
+		int img_h = 0;
+		nvgImageSize(vg, texture, &img_w, &img_h);
+		if (img_w <= 0 || img_h <= 0) {
+			return;
+		}
+		const float scale = std::min(box_w / static_cast<float>(img_w), box_h / static_cast<float>(img_h));
+		const float dw = static_cast<float>(img_w) * scale;
+		const float dh = static_cast<float>(img_h) * scale;
+		const float dx = x + (box_w - dw) * 0.5f;
+		const float dy = y + (box_h - dh) * 0.5f;
+
+		nvgBeginPath(vg);
+		nvgRect(vg, dx, dy, dw, dh);
+		nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, dw, dh, 0.0f, texture, 1.0f));
+		nvgFill(vg);
 	}
 
 } // namespace NvgUtils

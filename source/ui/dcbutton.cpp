@@ -22,6 +22,7 @@
 #include "ui/icons/editor_icon_registry.h"
 #include "game/sprites.h"
 #include "ui/gui.h"
+#include "util/nvg_utils.h"
 
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -163,11 +164,7 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		}
 
 		const float inset = static_cast<float>(FromDIP(2));
-		NVGpaint imgPaint = nvgImagePattern(vg, inset, inset, imgSize, imgSize, 0, tex, 1.0f);
-		nvgBeginPath(vg);
-		nvgRect(vg, inset, inset, imgSize, imgSize);
-		nvgFillPaint(vg, imgPaint);
-		nvgFill(vg);
+		NvgUtils::DrawAspectFitTexture(vg, tex, inset, inset, static_cast<float>(imgSize), static_cast<float>(imgSize));
 	}
 }
 
