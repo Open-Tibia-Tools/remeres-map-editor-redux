@@ -19,7 +19,6 @@
 #include "app/main.h"
 
 #include "ui/dat_debug_view.h"
-#include <format>
 
 #include "rendering/core/graphics.h"
 #include "ui/gui.h"
@@ -28,8 +27,9 @@
 #include "util/nanovg_listbox.h"
 #include "util/nvg_utils.h"
 
+#include <array>
+#include <charconv>
 #include <nanovg.h>
-#include <string>
 #include <vector>
 
 // ============================================================================
@@ -73,8 +73,12 @@ void DatDebugViewListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t 
 	nvgFontFace(vg, "sans");
 	nvgFillColor(vg, NvgUtils::ToNvColor(text));
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-	const std::string label = std::format("{}", n);
-	nvgText(vg, static_cast<float>(rect.x + 40), rect.y + rect.height / 2.0f, label.c_str(), nullptr);
+	// Formatted on the stack: no allocation per painted row.
+	std::array<char, 24> label {};
+	const auto [label_end, error] = std::to_chars(label.data(), label.data() + label.size(), n);
+	if (error == std::errc()) {
+		nvgText(vg, static_cast<float>(rect.x + 40), rect.y + rect.height / 2.0f, label.data(), label_end);
+	}
 }
 
 int DatDebugViewListBox::OnMeasureItem(size_t WXUNUSED(n)) const {

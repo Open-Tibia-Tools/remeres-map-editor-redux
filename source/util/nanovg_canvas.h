@@ -3,8 +3,6 @@
 
 #include "app/main.h"
 
-#include <unordered_map>
-#include <list>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -16,6 +14,7 @@
 #include "util/canvas_scroll.h"
 #include "util/ui_tile_animation.h"
 #include "ui/icons/sprite_frame_cache.h"
+#include "util/lru_image_cache.h"
 #include "util/nvg_image_handle.h"
 
 struct NVGcontext;
@@ -195,11 +194,16 @@ protected:
 	void DeleteCachedImage(uint64_t id);
 
 	/**
-	 * @brief Adds an externally created image to the cache.
+	 * @brief Adds an externally created image to the cache, which owns it from now on.
 	 * @param id Unique identifier
-	 * @param imageHandle NanoVG image handle
+	 * @param imageHandle NanoVG image handle (> 0)
 	 */
 	void AddCachedImage(uint64_t id, int imageHandle);
+
+	/**
+	 * @brief Remembers that the image of `id` could not be made, so it is not tried again.
+	 */
+	void MarkImageMissing(uint64_t id);
 
 	/**
 	 * @brief Clears all cached images.
@@ -208,11 +212,10 @@ protected:
 	void ClearImageCache();
 
 	/**
-	 * @brief Checks if an image is already cached.
+	 * @brief What the cache knows about an image: absent, missing or a live image.
 	 * @param id Image identifier
-	 * @return Cached image handle, or 0 if not cached
 	 */
-	[[nodiscard]] int GetCachedImage(uint64_t id) const;
+	[[nodiscard]] rme::ui::CachedImageState GetCachedImage(uint64_t id) const;
 
 	/**
 	 * @brief Updates the scrollbar based on content size.
@@ -278,22 +281,10 @@ private:
 	std::unique_ptr<NVGcontext, NVGDeleter> m_nvg;
 	bool m_glInitialized = false;
 
-	// Texture cache: ID -> NanoVG image handle and its place in the LRU list,
-	// so a hit moves to the front without walking the list.
-	// A cached failure ("missing") holds no image and reads as -1.
-	struct CachedImage {
-		NvgImageHandle image;
-		bool missing = false;
-		std::list<uint64_t>::iterator lru;
-
-		[[nodiscard]] int Value() const noexcept {
-			return missing ? -1 : image.Get();
-		}
-	};
-	std::unordered_map<uint64_t, CachedImage> m_imageCache;
-	mutable std::list<uint64_t> m_lruList;
-	// Grows with the animation frames a paint drew (rme::ui::animation::TextureCacheLimit).
-	size_t m_maxCacheSize = rme::ui::animation::kTextureCacheBase;
+	// Texture cache: id -> owned NanoVG image or a remembered failure, least recently used out
+	// first. Its limit grows with the animation frames a paint drew (TextureCacheLimit).
+	// Mutable: a lookup moves the hit to the front.
+	mutable rme::ui::LruImageCache<NvgImageHandle> m_imageCache { rme::ui::animation::kTextureCacheBase };
 
 	// Scroll state
 	int m_scrollPos = 0;

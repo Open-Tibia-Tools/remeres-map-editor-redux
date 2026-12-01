@@ -359,7 +359,7 @@ void RuleBuilderPanel::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		const HoverAnimation hover_animation(*this, hovered);
 		return GetOrCreateItemImage(id);
 	};
-	ctx.getCachedTexture = [this](uint64_t key) { return GetCachedImage(key); };
+	ctx.getCachedTexture = [this](uint64_t key) { return GetCachedImage(key).Drawable(); };
 	ctx.createTexture = [this](uint64_t key, const unsigned char* data, int w, int h) {
 		return GetOrCreateImage(key, data, w, h);
 	};

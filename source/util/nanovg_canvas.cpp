@@ -67,9 +67,7 @@ NanoVGCanvas::~NanoVGCanvas() {
 		ClearImageCache();
 	}
 	// Without a current GL context the images cannot be deleted; forget them.
-	for (auto& [id, entry] : m_imageCache) {
-		entry.image.Release();
-	}
+	m_imageCache.ForEachImage([](NvgImageHandle& image) { image.Release(); });
 	g_gl_context.UnregisterCanvas(this);
 }
 
@@ -153,7 +151,7 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 
 	// Room for every frame of what this paint animates, so in Always mode a full
 	// palette does not evict and rebuild its frames at every step.
-	m_maxCacheSize = rme::ui::animation::TextureCacheLimit(m_paintAnimatedFrames);
+	m_imageCache.SetLimit(rme::ui::animation::TextureCacheLimit(m_paintAnimatedFrames));
 	if (m_animationDelayMs > 0) {
 		m_animationTimer.StartOnce(m_animationDelayMs);
 	}
@@ -317,9 +315,8 @@ int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> 
 		}
 	}
 	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(rme::ui::UiSpriteFactory::ItemKey(itemId, subtype), frame);
-	const int cached = GetCachedImage(imageKey);
-	if (cached != 0) {
-		return (cached > 0) ? cached : 0;
+	if (const rme::ui::CachedImageState cached = GetCachedImage(imageKey); cached.Known()) {
+		return cached.Drawable();
 	}
 	// Item images keep their smooth filtering when scaled.
 	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::Item(itemId, subtype, frame), true);
@@ -352,9 +349,8 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 	const uint64_t spriteId = rme::ui::animation::FrameCacheKey(gs ? rme::ui::UiSpriteFactory::SpriteKey(*gs) : reinterpret_cast<uint64_t>(sprite), frame);
 
 	// Check cache first
-	int existingTex = GetCachedImage(spriteId);
-	if (existingTex != 0) {
-		return (existingTex > 0) ? existingTex : 0;
+	if (const rme::ui::CachedImageState cached = GetCachedImage(spriteId); cached.Known()) {
+		return cached.Drawable();
 	}
 
 	// GameSprite: the shared frame from the UI sprite factory.
@@ -365,7 +361,7 @@ int NanoVGCanvas::GetOrCreateSpriteTexture(NVGcontext* vg, Sprite* sprite) {
 	// Generic Fallback (Slow Path via wxDC)
 	const int tex = CreateGenericSpriteTexture(vg, sprite, spriteId);
 	if (tex <= 0) {
-		AddCachedImage(spriteId, -1);
+		MarkImageMissing(spriteId);
 		return 0;
 	}
 	return tex;
@@ -400,9 +396,8 @@ int NanoVGCanvas::GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& out
 	}
 	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(rme::ui::UiSpriteFactory::OutfitKey(sprite, outfit, direction), frame_token);
 
-	const int cached = GetCachedImage(imageKey);
-	if (cached != 0) {
-		return (cached > 0) ? cached : 0;
+	if (const rme::ui::CachedImageState cached = GetCachedImage(imageKey); cached.Known()) {
+		return cached.Drawable();
 	}
 	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame), false);
 }
@@ -414,12 +409,16 @@ int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& f
 		return 0;
 	}
 	if (!frame || !frame.visible) {
-		AddCachedImage(key, -1);
+		MarkImageMissing(key);
 		return 0;
 	}
 	const int tex = nvgCreateImageRGBA(m_nvg.get(), frame.width, frame.height, smooth ? 0 : NVG_IMAGE_NEAREST, frame.rgba.get());
-	AddCachedImage(key, tex > 0 ? tex : -1);
-	return tex > 0 ? tex : 0;
+	if (tex > 0) {
+		AddCachedImage(key, tex);
+		return tex;
+	}
+	MarkImageMissing(key);
+	return 0;
 }
 
 int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, int editor_icon_id, SpriteSize size) {
@@ -433,23 +432,22 @@ int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, EditorIcon* icon,
 	}
 
 	uint64_t iconId = reinterpret_cast<uint64_t>(icon) ^ (static_cast<uint64_t>(size) << 32);
-	int existingTex = GetCachedImage(iconId);
-	if (existingTex != 0) {
-		return (existingTex > 0) ? existingTex : 0;
+	if (const rme::ui::CachedImageState cached = GetCachedImage(iconId); cached.Known()) {
+		return cached.Drawable();
 	}
 
 	wxBitmap* bmp = icon->getBitmap(size);
 	if (!bmp || !bmp->IsOk()) {
 		bmp = icon->getBitmap(SPRITE_SIZE_32x32);
 		if (!bmp || !bmp->IsOk()) {
-			AddCachedImage(iconId, -1);
+			MarkImageMissing(iconId);
 			return 0;
 		}
 	}
 
 	wxImage img = bmp->ConvertToImage();
 	if (!img.IsOk()) {
-		AddCachedImage(iconId, -1);
+		MarkImageMissing(iconId);
 		return 0;
 	}
 
@@ -481,7 +479,7 @@ int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, EditorIcon* icon,
 
 	int tex = GetOrCreateImage(iconId, rgba.data(), w, h);
 	if (tex <= 0) {
-		AddCachedImage(iconId, -1);
+		MarkImageMissing(iconId);
 		return 0;
 	}
 	return tex;
@@ -569,10 +567,8 @@ int NanoVGCanvas::GetOrCreateImage(uint64_t id, const uint8_t* data, int width, 
 		return 0;
 	}
 
-	auto it = m_imageCache.find(id);
-	if (it != m_imageCache.end()) {
-		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
-		return it->second.Value();
+	if (const rme::ui::CachedImageState cached = m_imageCache.Find(id); cached.Known()) {
+		return cached.Drawable();
 	}
 
 	int tex = nvgCreateImageRGBA(m_nvg.get(), width, height, NVG_IMAGE_NEAREST, data);
@@ -588,41 +584,21 @@ void NanoVGCanvas::DeleteCachedImage(uint64_t id) {
 		return;
 	}
 
-	auto it = m_imageCache.find(id);
-	if (it != m_imageCache.end()) {
-		m_lruList.erase(it->second.lru);
-		m_imageCache.erase(it); // the handle deletes the image
-	}
+	m_imageCache.Erase(id); // the handle deletes the image
 }
 
 void NanoVGCanvas::AddCachedImage(uint64_t id, int imageHandle) {
-	if (imageHandle != 0) {
-		ScopedGLContext ctx(this);
-		// Owned before any allocation below can throw, so the image is never leaked.
-		NvgImageHandle image = imageHandle > 0 ? NvgImageHandle(m_nvg.get(), imageHandle) : NvgImageHandle {};
-		auto it = m_imageCache.find(id);
-		if (it != m_imageCache.end()) {
-			m_lruList.erase(it->second.lru);
-			m_imageCache.erase(it); // the handle deletes the old image
-		}
-
-		// Evict while over the limit (it shrinks again once fewer frames animate)
-		while (m_imageCache.size() >= m_maxCacheSize && !m_lruList.empty()) {
-			m_imageCache.erase(m_lruList.back());
-			m_lruList.pop_back();
-		}
-
-		m_lruList.push_front(id);
-		try {
-			CachedImage& entry = m_imageCache[id];
-			entry.lru = m_lruList.begin();
-			entry.missing = imageHandle < 0;
-			entry.image = std::move(image);
-		} catch (...) {
-			m_lruList.pop_front(); // no LRU entry without its cache entry
-			throw;
-		}
+	if (imageHandle <= 0) {
+		return;
 	}
+	ScopedGLContext ctx(this);
+	// Owned before the cache allocates, so a failed insert deletes the image instead of leaking it.
+	m_imageCache.Put(id, NvgImageHandle(m_nvg.get(), imageHandle)); // evictions delete their images
+}
+
+void NanoVGCanvas::MarkImageMissing(uint64_t id) {
+	ScopedGLContext ctx(this); // an eviction may delete an image
+	m_imageCache.PutMissing(id);
 }
 
 void NanoVGCanvas::ClearImageCache() {
@@ -631,20 +607,11 @@ void NanoVGCanvas::ClearImageCache() {
 		return;
 	}
 
-	m_imageCache.clear(); // each handle deletes its image
-	m_lruList.clear();
+	m_imageCache.Clear(); // each handle deletes its image
 }
 
-int NanoVGCanvas::GetCachedImage(uint64_t id) const {
-	// Const-cast to call MakeContextCurrent if needed, or just assume it's for lookup
-	// Actually GetCachedImage doesn't call GL, it just looks in the map.
-	// So it's fine.
-	auto it = m_imageCache.find(id);
-	if (it != m_imageCache.end()) {
-		m_lruList.splice(m_lruList.begin(), m_lruList, it->second.lru);
-		return it->second.Value();
-	}
-	return 0;
+rme::ui::CachedImageState NanoVGCanvas::GetCachedImage(uint64_t id) const {
+	return m_imageCache.Find(id); // no GL call: a lookup only
 }
 
 wxSize NanoVGCanvas::DoGetBestClientSize() const {

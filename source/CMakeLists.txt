@@ -487,6 +487,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/util/json.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_canvas.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nvg_image_handle.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/lru_image_cache.h
     ${CMAKE_CURRENT_LIST_DIR}/util/rgba_blend.h
     ${CMAKE_CURRENT_LIST_DIR}/util/canvas_scroll.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_listbox.h

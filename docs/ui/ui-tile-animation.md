@@ -11,7 +11,7 @@ Show > UI Tile Animation picks the mode: **Always**, **On Hover** (default) or
 - `source/util/nanovg_canvas.h/.cpp`: `NanoVGCanvas::HoverAnimation`, the frame
   chosen in `GetOrCreateItemImage` / `GetOrCreateSpriteTexture` /
   `GetOrCreateOutfitTexture`, and the repaint timer.
-- Frames come from the shared UI sprite factory: see `ui-sprite-factory.md`.
+- Frames come from the shared UI sprite factory (`ui-sprite-factory.md`); `util/lru_image_cache.h` keeps their textures.
 
 ## 2. When to Use It
 

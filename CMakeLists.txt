@@ -404,6 +404,9 @@ rme_add_catch2_test(test_rgba_blend tests/test_rgba_blend.cpp)
 # --- Unit tests for NanoVGCanvas scroll clamping and hover resync after scrolling (#1174) ---
 rme_add_catch2_test(test_canvas_scroll tests/test_canvas_scroll.cpp)
 
+# --- Unit test for the NanoVG image cache (LRU, missing images, failed allocations) ---
+rme_add_catch2_test(test_lru_image_cache tests/test_lru_image_cache.cpp)
+
 # --- Unit tests for the outfit composition rules: addons, layers, frames, bounds (#1174) ---
 rme_add_catch2_test(test_outfit_layers tests/test_outfit_layers.cpp)
 
