@@ -29,6 +29,15 @@ namespace rme::brushes::ground {
 	};
 
 	/**
+	 * @brief Binding action when associating ground_equivalent metadata with a border item.
+	 */
+	enum class GroundEquivalentBindingAction : uint8_t {
+		None,
+		Bind,
+		Conflict,
+	};
+
+	/**
 	 * @brief Returns the base ground ID to restore before border recalculation, if any.
 	 *
 	 * Ground-equivalent border variants (e.g. 364 -> 101) live directly in tile->ground.
@@ -92,6 +101,30 @@ namespace rme::brushes::ground {
 			return SpecificGroundAction::RestoreBaseGround;
 		}
 		return SpecificGroundAction::None;
+	}
+
+	/**
+	 * @brief Decides whether binding ground_equivalent onto a border item should bind, skip, or report conflict.
+	 */
+	[[nodiscard]] constexpr GroundEquivalentBindingAction DecideGroundEquivalentBinding(
+		bool item_exists,
+		bool item_is_ground_tile,
+		uint16_t existing_base_ground_id,
+		bool has_existing_brush,
+		bool matches_owner_brush,
+		uint16_t new_base_ground_id
+	) noexcept {
+		if (!item_exists || !item_is_ground_tile || new_base_ground_id == 0) {
+			return GroundEquivalentBindingAction::None;
+		}
+		if (existing_base_ground_id == new_base_ground_id && has_existing_brush && matches_owner_brush) {
+			return GroundEquivalentBindingAction::None;
+		}
+		if ((existing_base_ground_id != 0 && existing_base_ground_id != new_base_ground_id)
+			|| (has_existing_brush && !matches_owner_brush)) {
+			return GroundEquivalentBindingAction::Conflict;
+		}
+		return GroundEquivalentBindingAction::Bind;
 	}
 
 } // namespace rme::brushes::ground

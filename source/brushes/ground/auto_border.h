@@ -74,7 +74,7 @@ public:
 		GroundBrush* owner,
 		uint16_t border_base_ground_id,
 		std::vector<std::string>& warnings
-	) const;
+	);
 
 	/**
 	 * @brief Array of tile IDs for each border direction.

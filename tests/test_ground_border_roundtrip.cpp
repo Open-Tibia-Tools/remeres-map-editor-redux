@@ -111,7 +111,7 @@ namespace {
 					auto new_tile = map.allocator(loc);
 					GroundBorderCalculator::calculate(&map, new_tile.get());
 					if (!new_tile->empty()) {
-						(void)map.setTile(Position(x, y, z), std::move(new_tile));
+						static_cast<void>(map.setTile(Position(x, y, z), std::move(new_tile)));
 					}
 				} else {
 					GroundBorderCalculator::calculate(&map, tile);
