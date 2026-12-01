@@ -296,6 +296,9 @@ rme_add_catch2_test(test_subtype_pattern tests/test_subtype_pattern.cpp)
 # --- Unit test for tile stack row mapping (Tile Properties item list) ---
 rme_add_catch2_test(test_tile_stack_rows tests/test_tile_stack_rows.cpp)
 
+# --- Unit test for Tile Properties minimum width ---
+rme_add_catch2_test(test_tile_properties_width tests/test_tile_properties_width.cpp)
+
 # --- Unit test for lasso polygon/tile geometry ---
 rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)
 

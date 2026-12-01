@@ -39,6 +39,10 @@ protected:
 	wxStaticBoxSizer* text_sizer;
 	wxTextCtrl* text_ctrl;
 	wxStaticText* item_info_label = nullptr;
+	// Unwrapped text of item_info_label; WrapItemInfo re-wraps it to the panel width.
+	wxString item_info_text;
+	int wrapped_width = -1; // panel width of the last wrap; a size event re-wraps only when it changes
+	void WrapItemInfo();
 };
 
 
