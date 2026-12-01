@@ -134,6 +134,9 @@ public:
 	ServerItemId getMaxID() const {
 		return maxServerId();
 	}
+	uint64_t generation() const noexcept {
+		return generation_;
+	}
 
 	void setEditorData(ServerItemId server_id, const ItemEditorData& editor_data);
 	ItemEditorData& mutableEditorData(ServerItemId server_id);
@@ -174,6 +177,7 @@ private:
 	std::unordered_map<ClientItemId, std::vector<ServerItemId>> client_to_servers_;
 	mutable std::vector<ServerItemId> empty_client_results_;
 	ServerItemId max_server_id_ = 0;
+	uint64_t generation_ = 0;
 };
 
 extern ItemDefinitionStore g_item_definitions;

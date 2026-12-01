@@ -101,9 +101,14 @@ public:
 		return borders;
 	}
 
+	uint64_t generation() const noexcept {
+		return generation_;
+	}
+
 protected:
 	BrushMap brushes;
 	BorderMap borders;
+	uint64_t generation_ = 0;
 
 	friend class AutoBorder;
 	friend class GroundBrush;

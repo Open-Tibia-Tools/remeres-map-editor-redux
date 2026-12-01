@@ -111,6 +111,7 @@ void ItemDefinitionStore::clear() {
 	MajorVersion = 0;
 	MinorVersion = 0;
 	BuildNumber = 0;
+	++generation_;
 }
 
 void ItemDefinitionStore::reserve(size_t count) {
@@ -184,6 +185,7 @@ void ItemDefinitionStore::append(ResolvedItemDefinitionRow row) {
 		client_to_servers_[row.client_id].push_back(row.server_id);
 	}
 	max_server_id_ = std::max(max_server_id_, row.server_id);
+	++generation_;
 }
 
 bool ItemDefinitionStore::exists(ServerItemId server_id) const {
@@ -250,10 +252,12 @@ void ItemDefinitionStore::ensureMetaItem(ServerItemId server_id) {
 
 void ItemDefinitionStore::setFlag(ServerItemId server_id, ItemFlag flag, bool value) {
 	setFlagAtIndex(indexOf(server_id), flag, value);
+	++generation_;
 }
 
 void ItemDefinitionStore::setAttribute(ServerItemId server_id, ItemAttributeKey key, int64_t value) {
 	setAttributeAtIndex(indexOf(server_id), key, value);
+	++generation_;
 }
 
 void ItemDefinitionStore::setGroup(ServerItemId server_id, ItemGroup_t group) {
