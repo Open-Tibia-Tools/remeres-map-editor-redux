@@ -309,6 +309,11 @@ TEST_CASE("Case 2: Legacy 7.60 OTBM (357 ground, 357 sole child, and duplicate 1
 	Tile* dup = legacy.getOrCreateTile(Position(103, 100, kFloor));
 	dup->setGroundFast(Item::Create(101));
 	dup->addChildItemFast(Item::Create(367));
+	// (104, 100): multiple stacked equivalent-border children in legacy OTBM [357, 358, 359] heal to single ground 359
+	Tile* multi_dup = legacy.getOrCreateTile(Position(104, 100, kFloor));
+	multi_dup->addChildItemFast(Item::Create(357));
+	multi_dup->addChildItemFast(Item::Create(358));
+	multi_dup->addChildItemFast(Item::Create(359));
 	Tile* complex_dup = legacy.getOrCreateTile(Position(105, 100, kFloor));
 	auto complex_ground = Item::Create(101);
 	complex_ground->setActionID(1234);
@@ -319,7 +324,7 @@ TEST_CASE("Case 2: Legacy 7.60 OTBM (357 ground, 357 sole child, and duplicate 1
 	Map reloaded;
 	saveAndReloadMap(legacy, reloaded, tmp);
 
-	for (const auto& [x, expected_id] : { std::pair { 101, uint16_t(357) }, std::pair { 102, uint16_t(357) }, std::pair { 103, uint16_t(367) } }) {
+	for (const auto& [x, expected_id] : { std::pair { 101, uint16_t(357) }, std::pair { 102, uint16_t(357) }, std::pair { 103, uint16_t(367) }, std::pair { 104, uint16_t(359) } }) {
 		const Tile* edge = reloaded.getTile(x, 100, kFloor);
 		REQUIRE(edge != nullptr);
 		REQUIRE(edge->ground != nullptr);

@@ -15,13 +15,15 @@ namespace rme::io::otbm {
 		}
 
 		const bool has_ground = tile.hasGround();
+		const bool ground_invalid = has_ground && tile.ground->isInvalidOTBMItem();
 		const OtbmTileItemAction action = DecideOtbmTileItemPlacement(
 			slot,
 			has_ground,
 			!tile.items.empty(),
 			has_ground && tile.ground->isComplex(),
-			has_ground && tile.ground->isInvalidOTBMItem(),
+			ground_invalid,
 			has_ground ? tile.ground->getID() : 0,
+			(has_ground && !ground_invalid) ? tile.ground->borderBaseGroundId() : 0,
 			item->isGroundTile(),
 			item->isBorder(),
 			item->borderBaseGroundId()

@@ -39,6 +39,7 @@ namespace rme::io::otbm {
 		bool tile_ground_is_complex,
 		bool tile_ground_is_invalid,
 		uint16_t tile_ground_id,
+		uint16_t tile_ground_base_id,
 		bool is_ground_tile,
 		bool is_border,
 		uint16_t border_base_ground_id
@@ -59,9 +60,10 @@ namespace rme::io::otbm {
 				: OtbmTileItemAction::InsertIntoTileItems;
 		}
 
-		// Heal legacy OTBM maps saved with both base ground and its equivalent border (e.g. 101 + 364).
+		// Heal legacy OTBM maps saved with base+border duplicates or multiple equivalent-border children.
 		if (tile_has_ground && !tile_ground_is_complex && !tile_ground_is_invalid &&
-			is_border && border_base_ground_id != 0 && border_base_ground_id == tile_ground_id) {
+			is_border && border_base_ground_id != 0 &&
+			(border_base_ground_id == tile_ground_id || border_base_ground_id == tile_ground_base_id)) {
 			return OtbmTileItemAction::PlaceAsGround;
 		}
 
