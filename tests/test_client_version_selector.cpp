@@ -102,16 +102,17 @@ TEST_CASE("SelectNewMapClientId prefers the Welcome Screen selection over the de
 
 TEST_CASE("SelectNewestMapVersion picks the highest supported OTBM version", "[client_config][selector]")
 {
-    enum TestMapVersion { Unknown = -1, Otbm1 = 0, Otbm2 = 1, Otbm3 = 2, Otbm4 = 3 };
+    enum class TestMapVersion { Otbm1 = 0, Otbm2 = 1, Otbm3 = 2, Otbm4 = 3 };
 
-    const std::vector<TestMapVersion> unordered = {Otbm2, Otbm4, Otbm3};
-    REQUIRE(SelectNewestMapVersion<TestMapVersion>(unordered, Unknown) == Otbm4);
+    const std::vector<TestMapVersion> unordered = {TestMapVersion::Otbm2, TestMapVersion::Otbm4, TestMapVersion::Otbm3};
+    REQUIRE(SelectNewestMapVersion<TestMapVersion>(unordered) == TestMapVersion::Otbm4);
 
-    const std::vector<TestMapVersion> single = {Otbm1};
-    REQUIRE(SelectNewestMapVersion<TestMapVersion>(single, Unknown) == Otbm1);
+    const std::vector<TestMapVersion> single = {TestMapVersion::Otbm1};
+    REQUIRE(SelectNewestMapVersion<TestMapVersion>(single) == TestMapVersion::Otbm1);
 
-    // A profile without listed OTBM versions keeps the caller's fallback.
-    REQUIRE(SelectNewestMapVersion<TestMapVersion>({}, Unknown) == Unknown);
+    // A profile without listed OTBM versions yields nothing; the caller picks its fallback.
+    REQUIRE_FALSE(SelectNewestMapVersion<TestMapVersion>({}).has_value());
 
-    static_assert(SelectNewestMapVersion<int>(std::span<const int> {}, -1) == -1);
+    static_assert(!SelectNewestMapVersion<int>(std::span<const int> {}).has_value());
+    static_assert(SelectNewestMapVersion<int>(std::span<const int> {}).value_or(-1) == -1);
 }

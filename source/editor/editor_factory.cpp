@@ -44,7 +44,7 @@ void SetupCallbacks(Editor* editor) {
 	};
 }
 
-std::unique_ptr<Editor> EditorFactory::CreateEmpty(CopyBuffer& copybuffer, const ClientVersionID& selectedClientId) {
+std::unique_ptr<Editor> EditorFactory::CreateEmpty(CopyBuffer& copybuffer, std::string_view selectedClientId) {
 	ClientVersionID defaultVersion = CLIENT_VERSION_NONE;
 	if (ClientVersion* chosen = ClientVersion::getForNewMap(selectedClientId)) {
 		defaultVersion = chosen->getID();

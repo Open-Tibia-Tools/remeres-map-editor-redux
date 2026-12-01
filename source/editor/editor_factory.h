@@ -1,6 +1,7 @@
 #ifndef RME_EDITOR_FACTORY_H
 #define RME_EDITOR_FACTORY_H
 #include <memory>
+#include <string_view>
 #include "app/main.h"
 #include "app/client_version.h"
 #include "editor/persistence/map_load_options.h"
@@ -12,7 +13,7 @@ class LiveClient;
 class EditorFactory {
 public:
 	// Creates a new empty map with `selectedClientId` when it names a saved profile, else with the default profile
-	static std::unique_ptr<Editor> CreateEmpty(CopyBuffer& copybuffer, const ClientVersionID& selectedClientId = {});
+	static std::unique_ptr<Editor> CreateEmpty(CopyBuffer& copybuffer, std::string_view selectedClientId = {});
 
 	// Loads a map from file, handles version checking/switching
 	static std::unique_ptr<Editor> LoadFromFile(CopyBuffer& copybuffer, const FileName& fn, const MapLoadOptions& load_options = {});

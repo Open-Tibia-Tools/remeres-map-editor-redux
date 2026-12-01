@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -59,12 +58,19 @@ namespace rme::app::client_config {
         std::span<const ClientVersionCandidate> saved, std::string_view selectedClientId, std::string_view defaultClientId
     );
 
-    /// Picks the newest OTBM version from a client profile's supported list, or `fallback` when the list is empty.
-    /// Templated on the version type so the rule stays free of the wxWidgets-dependent `MapVersionID` header.
+    /// Picks the newest OTBM version (highest numeric `MapVersionID`) from a client profile's supported list;
+    /// nullopt when the profile lists none. Templated on the version type so the rule stays free of the
+    /// wxWidgets-dependent `MapVersionID` header.
     template <typename MapVersion>
-    [[nodiscard]] constexpr MapVersion SelectNewestMapVersion(std::span<const MapVersion> supported, MapVersion fallback) noexcept
+    [[nodiscard]] constexpr std::optional<MapVersion> SelectNewestMapVersion(std::span<const MapVersion> supported) noexcept
     {
-        return supported.empty() ? fallback : *std::ranges::max_element(supported);
+        std::optional<MapVersion> newest;
+        for (const MapVersion version : supported) {
+            if (!newest || *newest < version) {
+                newest = version;
+            }
+        }
+        return newest;
     }
 
 } // namespace rme::app::client_config

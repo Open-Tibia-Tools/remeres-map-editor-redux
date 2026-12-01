@@ -360,7 +360,7 @@ ClientVersion* ClientVersion::getBestMatch(OtbVersionID id)
     return FindBestMatchInList(client_versions, id, latest_version);
 }
 
-ClientVersion* ClientVersion::getForNewMap(const ClientVersionID& selected_id)
+ClientVersion* ClientVersion::getForNewMap(std::string_view selected_id)
 {
     const auto savedCandidates = ToCandidates(client_versions);
     const std::string defaultId = latest_version ? latest_version->getName() : std::string {};
@@ -714,7 +714,8 @@ bool ClientVersion::hasConfiguredClientPath() const
 
 MapVersionID ClientVersion::getPrefferedMapVersionID() const
 {
-    return rme::app::client_config::SelectNewestMapVersion<MapVersionID>(map_versions_supported, MAP_OTBM_UNKNOWN);
+    // MAP_OTBM_UNKNOWN stays the getter's existing contract for profiles that list no OTBM version.
+    return rme::app::client_config::SelectNewestMapVersion<MapVersionID>(map_versions_supported).value_or(MAP_OTBM_UNKNOWN);
 }
 
 OtbVersion ClientVersion::getOTBVersion() const

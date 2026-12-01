@@ -23,6 +23,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/main.h"
@@ -233,7 +234,7 @@ public:
 	static ClientVersion* get(const ClientVersionID& id);
 	static ClientVersion* getBestMatch(OtbVersionID id);
 	// Profile for a new empty map: `selected_id` when it names a saved profile, else the default profile.
-	static ClientVersion* getForNewMap(const ClientVersionID& selected_id);
+	static ClientVersion* getForNewMap(std::string_view selected_id);
 	static ClientVersion* getByItemsVersion(uint32_t major, uint32_t minor);
     static ClientVersion* getBestMatchOrCatalog(OtbVersionID id);
     static ClientVersion* getByItemsVersionOrCatalog(uint32_t major, uint32_t minor);

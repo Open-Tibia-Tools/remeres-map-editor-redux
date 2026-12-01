@@ -331,7 +331,7 @@ public:
 	bool ShouldSave();
 	bool SaveCurrentMap(FileName filename, bool showdialog);
 	bool SaveCurrentMap(bool showdialog = true);
-	bool NewMap(const ClientVersionID& selectedClientId = {});
+	bool NewMap(std::string_view selectedClientId = {});
 	void OpenMap();
 	void SaveMap();
 	void SaveMapAs();

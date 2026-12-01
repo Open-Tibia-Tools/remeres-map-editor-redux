@@ -374,7 +374,7 @@ bool EditorManager::SaveCurrentMap(FileName fileName, bool showdialog) {
 	return false;
 }
 
-bool EditorManager::NewMap(const std::string& selectedClientId) {
+bool EditorManager::NewMap(std::string_view selectedClientId) {
 	spdlog::info("EditorManager::NewMap - Creating new map");
 	g_gui.FinishWelcomeDialog();
 
