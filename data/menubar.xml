@@ -55,6 +55,7 @@
 		<separator/>
 		<menu name="Recent Files" special="RECENT_FILES"/>
 		<item name="Preferences..." action="PREFERENCES" help="Configure the map editor."/>
+		<item name="Keyboard Shortcuts..." action="KEYBOARD_SHORTCUTS" help="Change the keyboard shortcuts of the menu commands."/>
 		<item name="Client Configuration..." action="CLIENT_CONFIG" help="Configure Tibia client versions and asset paths."/>
 		<item name="Exit" action="EXIT" help="Close the editor."/>
 	</menu>
