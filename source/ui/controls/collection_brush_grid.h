@@ -4,7 +4,6 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_view_options.h"
 #include "util/grid_cell_renderer.h"
-#include "ui/controls/nanovg_tooltip_popup.h"
 
 #include <functional>
 #include <memory>
@@ -12,6 +11,10 @@
 #include <vector>
 
 class Brush;
+
+namespace rme::ui::tooltip {
+	class NanoVGTooltipController;
+}
 
 namespace rme::ui {
 

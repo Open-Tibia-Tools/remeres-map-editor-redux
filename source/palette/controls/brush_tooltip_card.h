@@ -50,10 +50,16 @@ namespace PaletteTooltip {
 		void Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const override;
 
 	private:
+		[[nodiscard]] const CardLayout& EnsureNVGLayout(NVGcontext* vg, float dpi_scale) const;
+
 		CardData card_;
 		HeaderVisual header_visual_;
 		float tile_size_ = 32.0f;
 		uint32_t anim_step_ = 0;
+		mutable NVGcontext* cached_vg_ = nullptr;
+		mutable float cached_dpi_scale_ = 0.0f;
+		mutable bool has_cached_layout_ = false;
+		mutable CardLayout cached_layout_;
 	};
 
 	[[nodiscard]] std::unique_ptr<rme::ui::tooltip::INanoVGTooltipRenderer> MakeBrushTooltipRenderer(Brush& brush);

@@ -5,6 +5,7 @@
 #include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 #include <algorithm>
 #include <cmath>
 #include <ranges>
@@ -48,8 +49,9 @@ VirtualItemGrid::VirtualItemGrid(wxWindow* parent, wxWindowID id) :
 				return nullptr;
 			}
 			PaletteTooltip::ItemFactsInput input = PaletteTooltip::CollectItemTooltipInput(id);
-			if (input.name.empty()) {
-				input.name = nstr(GetItemName(static_cast<size_t>(index)));
+			const std::string display_name = nstr(GetItemName(static_cast<size_t>(index)));
+			if (!display_name.empty()) {
+				input.name = display_name;
 			}
 			return std::make_unique<PaletteTooltip::BrushTooltipCardRenderer>(
 				PaletteTooltip::BuildItemCardData(input)

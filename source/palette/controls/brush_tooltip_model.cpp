@@ -5,6 +5,7 @@
 #include "palette/controls/brush_tooltip_model.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -166,8 +167,8 @@ namespace PaletteTooltip {
 			}
 			const size_t shown = max_slots - 1;
 			out.reserve(max_slots);
-			for (size_t i = 0; i < shown; ++i) {
-				out.push_back(TileSlot { .item_id = ids[i] });
+			for (const uint32_t id : ids.first(shown)) {
+				out.push_back(TileSlot { .item_id = id });
 			}
 			out.push_back(TileSlot { .overflow_count = static_cast<uint16_t>(ids.size() - shown) });
 		}
@@ -274,8 +275,8 @@ namespace PaletteTooltip {
 
 			const size_t shown = kMaxDoodadVariantSlots - 1;
 			out.reserve(kMaxDoodadVariantSlots);
-			for (size_t i = 0; i < shown; ++i) {
-				out.push_back(TileSlot { .item_id = ids[i] });
+			for (const uint32_t id : ids.first(shown)) {
+				out.push_back(TileSlot { .item_id = id });
 			}
 			out.push_back(TileSlot { .overflow_count = static_cast<uint16_t>(ids.size() - shown) });
 		}
@@ -733,7 +734,7 @@ namespace PaletteTooltip {
 		names.push_back(flags.moveable ? "Moveable" : "Unmovable");
 		const bool has_directional_floor_change = flags.floor_change_down || flags.floor_change_north
 			|| flags.floor_change_south || flags.floor_change_east || flags.floor_change_west;
-		const std::pair<bool, std::string_view> prioritized_flags[] = {
+		const auto prioritized_flags = std::to_array<std::pair<bool, std::string_view>>({
 			{ flags.pickupable, "Pickupable" },
 			{ flags.stackable, "Stackable" },
 			{ flags.block_missiles, "Blocks missiles" },
@@ -765,7 +766,7 @@ namespace PaletteTooltip {
 			{ flags.hangable, "Hangable" },
 			{ flags.hook_south, "Hook south" },
 			{ flags.hook_east, "Hook east" },
-		};
+		});
 		for (const auto& [set, name] : prioritized_flags) {
 			if (set) {
 				names.push_back(name);
@@ -1185,10 +1186,6 @@ namespace PaletteTooltip {
 			const float comp_gap = 6.0f * k;
 
 			struct PackedBox {
-				int c = 0;
-				int r = 0;
-				int w = 1;
-				int h = 1;
 				CompositeBoundsF bounds;
 				RectF frame;
 			};
@@ -1198,9 +1195,9 @@ namespace PaletteTooltip {
 			packed.reserve(comps.size());
 			for (const auto& comp : comps) {
 				const CompositeBoundsF bounds = ComputeCompositeBoundsF(comp);
-				const auto [w, h] = ComputeCompositeSize(comp);
+				const int w = std::max(1, static_cast<int>(std::ceil(bounds.width)));
 				max_w = std::max(max_w, w);
-				packed.push_back(PackedBox { .w = w, .h = h, .bounds = bounds });
+				packed.push_back(PackedBox { .bounds = bounds });
 			}
 
 			int min_cols = 4;
@@ -1210,59 +1207,59 @@ namespace PaletteTooltip {
 				min_cols = 6;
 			}
 			const int pack_cols = std::max(max_w, std::clamp(std::max(min_cols, card.variant_cols), 4, 8));
-			std::vector<std::vector<bool>> occupied;
-			auto ensure_rows = [&](int needed) {
-				while (static_cast<int>(occupied.size()) < needed) {
-					occupied.emplace_back(static_cast<size_t>(pack_cols), false);
-				}
-			};
+			const float max_row_right = right_x
+				+ static_cast<float>(pack_cols) * (sprite_sz + frame_inset * 2.0f)
+				+ static_cast<float>(std::max(0, pack_cols - 1)) * comp_gap;
+
+			constexpr float kEps = 0.01f;
+			std::vector<float> cand_xs;
+			std::vector<float> cand_ys;
+			cand_xs.reserve(comps.size() + 1);
+			cand_ys.reserve(comps.size() + 1);
 
 			for (size_t idx = 0; idx < packed.size(); ++idx) {
 				PackedBox& box = packed[idx];
+				const float bw = box.bounds.width * sprite_sz + frame_inset * 2.0f;
+				const float bh = box.bounds.height * sprite_sz + frame_inset * 2.0f;
+
+				cand_xs.assign({ right_x });
+				cand_ys.assign({ right_y });
+				for (size_t prev = 0; prev < idx; ++prev) {
+					const RectF& of = packed[prev].frame;
+					cand_xs.push_back(of.x + of.w + comp_gap);
+					cand_ys.push_back(of.y + of.h + comp_gap);
+				}
+				std::ranges::sort(cand_xs);
+				std::ranges::sort(cand_ys);
+
+				RectF chosen { right_x, right_y, bw, bh };
 				bool placed = false;
-				for (int r = 0; !placed; ++r) {
-					ensure_rows(r + box.h);
-					for (int c = 0; c <= pack_cols - box.w; ++c) {
-						bool free = true;
-						for (int dr = 0; dr < box.h && free; ++dr) {
-							for (int dc = 0; dc < box.w; ++dc) {
-								if (occupied[static_cast<size_t>(r + dr)][static_cast<size_t>(c + dc)]) {
-									free = false;
-									break;
-								}
-							}
-						}
-						if (!free) {
+				for (const float cy : cand_ys) {
+					for (const float cx : cand_xs) {
+						if (cx + bw > max_row_right + kEps) {
 							continue;
 						}
-						for (int dr = 0; dr < box.h; ++dr) {
-							for (int dc = 0; dc < box.w; ++dc) {
-								occupied[static_cast<size_t>(r + dr)][static_cast<size_t>(c + dc)] = true;
+						bool overlaps = false;
+						for (size_t prev = 0; prev < idx; ++prev) {
+							const RectF& of = packed[prev].frame;
+							const bool sep_x = (cx + bw + comp_gap <= of.x + kEps) || (of.x + of.w + comp_gap <= cx + kEps);
+							const bool sep_y = (cy + bh + comp_gap <= of.y + kEps) || (of.y + of.h + comp_gap <= cy + kEps);
+							if (!sep_x && !sep_y) {
+								overlaps = true;
+								break;
 							}
 						}
-						box.c = c;
-						box.r = r;
-						placed = true;
+						if (!overlaps) {
+							chosen = RectF { cx, cy, bw, bh };
+							placed = true;
+							break;
+						}
+					}
+					if (placed) {
 						break;
 					}
 				}
-
-				const float bw = box.bounds.width * sprite_sz + frame_inset * 2.0f;
-				const float bh = box.bounds.height * sprite_sz + frame_inset * 2.0f;
-				float bx = right_x;
-				float by = right_y;
-				for (size_t prev = 0; prev < idx; ++prev) {
-					const PackedBox& o = packed[prev];
-					const bool rows_overlap = (o.r < box.r + box.h) && (box.r < o.r + o.h);
-					const bool cols_overlap = (o.c < box.c + box.w) && (box.c < o.c + o.w);
-					if (rows_overlap && (o.c + o.w <= box.c)) {
-						bx = std::max(bx, o.frame.x + o.frame.w + comp_gap);
-					}
-					if (cols_overlap && (o.r + o.h <= box.r)) {
-						by = std::max(by, o.frame.y + o.frame.h + comp_gap);
-					}
-				}
-				box.frame = RectF { bx, by, bw, bh };
+				box.frame = chosen;
 				sec.group_frames.push_back(box.frame);
 			}
 

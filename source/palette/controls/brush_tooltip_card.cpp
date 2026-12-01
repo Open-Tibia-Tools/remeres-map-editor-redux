@@ -28,6 +28,8 @@
 #include "brushes/zone/zone_brush.h"
 #include "game/item.h"
 #include "game/sprites.h"
+#include "util/composite_bounds.h"
+#include "util/nvg_utils.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "rendering/core/game_sprite.h"
 #include "rendering/core/light_palette.h"
@@ -265,7 +267,7 @@ namespace PaletteTooltip {
 
 			uint64_t duration_sum = 0;
 			uint32_t cur = root_item_id;
-			for (int step = 0; step < 16; ++step) {
+			while (true) {
 				const ItemDefinitionView def = g_item_definitions.get(cur);
 				if (!def) {
 					break;
@@ -332,24 +334,9 @@ namespace PaletteTooltip {
 			if (tex <= 0) {
 				return;
 			}
-			int img_w = 0;
-			int img_h = 0;
-			nvgImageSize(vg, tex, &img_w, &img_h);
-			if (img_w <= 0 || img_h <= 0) {
-				return;
-			}
 			const float inner_w = std::max(1.0f, sw - inner_pad * 2.0f);
 			const float inner_h = std::max(1.0f, sh - inner_pad * 2.0f);
-			const float scale = std::min(inner_w / static_cast<float>(img_w), inner_h / static_cast<float>(img_h));
-			const float dw = static_cast<float>(img_w) * scale;
-			const float dh = static_cast<float>(img_h) * scale;
-			const float dx = sx + (sw - dw) * 0.5f;
-			const float dy = sy + (sh - dh) * 0.5f;
-
-			nvgBeginPath(vg);
-			nvgRect(vg, dx, dy, dw, dh);
-			nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, dw, dh, 0.0f, tex, 1.0f));
-			nvgFill(vg);
+			NvgUtils::DrawAspectFitTexture(vg, tex, sx + inner_pad, sy + inner_pad, inner_w, inner_h);
 		}
 
 		void DrawItemInSlot(NVGcontext* vg, NanoVGCanvas& canvas, uint32_t item_id, float sx, float sy, float sw, float sh, float inner_pad = 2.0f) {
@@ -438,7 +425,8 @@ namespace PaletteTooltip {
 			const float shadow_off = std::max(1.0f * ui_scale, tag_font * 0.08f);
 			nvgFontSize(vg, tag_font);
 			nvgTextAlign(vg, align);
-			nvgFillColor(vg, nvgRGBA(0, 0, 0, 220));
+			const wxColour shadow_col = Theme::Get(Theme::Role::TooltipTagShadow);
+			nvgFillColor(vg, nvgRGBA(shadow_col.Red(), shadow_col.Green(), shadow_col.Blue(), 220));
 			nvgText(vg, tx + shadow_off, ty + shadow_off, tag.data(), tag.data() + tag.size());
 			nvgFillColor(vg, ThemeNv(Theme::Role::TooltipTextValue));
 			nvgText(vg, tx, ty, tag.data(), tag.data() + tag.size());
@@ -509,7 +497,7 @@ namespace PaletteTooltip {
 			if (!def) {
 				return {};
 			}
-			const auto* gs = dynamic_cast<const GameSprite*>(g_gui.gfx.getSprite(def.clientId()));
+			auto* gs = dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(def.clientId()));
 			if (!gs) {
 				return {};
 			}
@@ -520,35 +508,51 @@ namespace PaletteTooltip {
 			if (grid_cols == 1 && grid_rows == 1) {
 				return SpriteSpan { 1, 1, draw_off_x, draw_off_y };
 			}
-			int min_col = grid_cols;
-			int max_col = -1;
-			int min_row = grid_rows;
-			int max_row = -1;
+			const auto metrics = gs->getPlainLayoutMetrics(-1, pat_x, 0, 0, 0);
+			const int bounded_cols = std::min<int>(grid_cols, metrics.num_columns);
+			const int bounded_rows = std::min<int>(grid_rows, metrics.num_rows);
+			if (bounded_cols <= 0 || bounded_rows <= 0 || metrics.total_width <= 0 || metrics.total_height <= 0) {
+				return SpriteSpan { grid_cols, grid_rows, draw_off_x, draw_off_y };
+			}
+			std::vector<uint8_t> cell_occupied(static_cast<size_t>(bounded_cols) * static_cast<size_t>(bounded_rows), 0);
 			for (int l = 0; l < gs->layers; ++l) {
-				for (int w = 0; w < grid_cols; ++w) {
-					for (int h = 0; h < grid_rows; ++h) {
-						const size_t sprite_idx = gs->getIndex(w, h, l, pat_x, 0, 0, 0);
-						if (sprite_idx >= gs->spriteList.size() || !gs->spriteList[sprite_idx]) {
+				for (int w = 0; w < bounded_cols; ++w) {
+					for (int h = 0; h < bounded_rows; ++h) {
+						const size_t cell_idx = static_cast<size_t>(w) * static_cast<size_t>(bounded_rows) + static_cast<size_t>(h);
+						if (cell_occupied[cell_idx] != 0) {
 							continue;
 						}
-						// Match CreateCompositeRGBA ordering: column w runs right-to-left, row h bottom-to-top.
-						const int col = (grid_cols - 1) - w;
-						const int row = (grid_rows - 1) - h;
-						min_col = std::min(min_col, col);
-						max_col = std::max(max_col, col);
-						min_row = std::min(min_row, row);
-						max_row = std::max(max_row, row);
+						const int sprite_idx = gs->getIndex(w, h, l, pat_x, 0, 0, 0);
+						if (sprite_idx < 0 || static_cast<size_t>(sprite_idx) >= gs->spriteList.size() || !gs->spriteList[sprite_idx]) {
+							continue;
+						}
+						const auto sprite_data = gs->spriteList[sprite_idx]->getRGBAData();
+						const auto dimensions = gs->spriteList[sprite_idx]->getDimensions();
+						if (SpriteComposite::HasVisiblePixels(sprite_data.get(), dimensions.pixelCount())) {
+							cell_occupied[cell_idx] = 1;
+						}
 					}
 				}
 			}
-			if (max_col < min_col || max_row < min_row) {
+			const SpriteComposite::OccupiedBounds bounds = SpriteComposite::ComputeOccupiedGridBounds(
+				bounded_cols,
+				bounded_rows,
+				std::span<const int>(metrics.column_widths.data(), static_cast<size_t>(bounded_cols)),
+				std::span<const int>(metrics.row_heights.data(), static_cast<size_t>(bounded_rows)),
+				cell_occupied
+			);
+			if (bounds.IsEmpty()) {
 				return SpriteSpan { grid_cols, grid_rows, draw_off_x, draw_off_y };
 			}
+			// Cropped textures remove empty bottom/right sub-tiles; fold their pixel extent into offset_x/y
+			// so the remaining sub-tiles stay anchored on their original map tiles.
+			const int trim_right_px = std::max(0, metrics.total_width - (bounds.origin_x + bounds.width));
+			const int trim_bottom_px = std::max(0, metrics.total_height - (bounds.origin_y + bounds.height));
 			return SpriteSpan {
-				.x = std::max(1, max_col - min_col + 1),
-				.y = std::max(1, max_row - min_row + 1),
-				.offset_x = draw_off_x,
-				.offset_y = draw_off_y,
+				.x = std::max(1, (bounds.width + 31) / 32),
+				.y = std::max(1, (bounds.height + 31) / 32),
+				.offset_x = draw_off_x + trim_right_px,
+				.offset_y = draw_off_y + trim_bottom_px,
 			};
 		}
 
@@ -720,12 +724,25 @@ namespace PaletteTooltip {
 			}
 		}
 		CollectDecayChain(input.primary_item_id, input.decay);
-		if (input.decay.status == DecayStatus::None) {
+		if (input.decay.status == DecayStatus::None || (input.decay.status == DecayStatus::Unknown && input.decay.target_ids.empty())) {
+			DecaySummary unknown_fallback = input.decay;
 			for (const uint32_t vid : input.variant_ids) {
-				CollectDecayChain(vid, input.decay);
-				if (input.decay.status != DecayStatus::None) {
+				DecaySummary candidate;
+				CollectDecayChain(vid, candidate);
+				if (candidate.status == DecayStatus::None) {
+					continue;
+				}
+				if (candidate.status != DecayStatus::Unknown) {
+					input.decay = std::move(candidate);
+					unknown_fallback = {};
 					break;
 				}
+				if (unknown_fallback.status == DecayStatus::None) {
+					unknown_fallback = std::move(candidate);
+				}
+			}
+			if (unknown_fallback.status == DecayStatus::Unknown && input.decay.status == DecayStatus::None) {
+				input.decay = std::move(unknown_fallback);
 			}
 		}
 		return input;
@@ -775,7 +792,10 @@ namespace PaletteTooltip {
 		return wxSize(static_cast<int>(std::ceil(layout.width)), static_cast<int>(std::ceil(layout.height)));
 	}
 
-	wxSize BrushTooltipCardRenderer::MeasureWithNVG(NVGcontext* vg, float dpi_scale) const {
+	const CardLayout& BrushTooltipCardRenderer::EnsureNVGLayout(NVGcontext* vg, float dpi_scale) const {
+		if (has_cached_layout_ && vg != nullptr && cached_vg_ == vg && std::abs(cached_dpi_scale_ - dpi_scale) <= 0.0001f) {
+			return cached_layout_;
+		}
 		const TextMeasureFn measure = [vg](std::string_view text, float font_size) -> float {
 			if (text.empty() || !vg) {
 				return 0.0f;
@@ -785,7 +805,15 @@ namespace PaletteTooltip {
 			float bounds[4] {};
 			return nvgTextBounds(vg, 0.0f, 0.0f, text.data(), text.data() + text.size(), bounds);
 		};
-		const CardLayout layout = ComputeLayout(card_, measure, dpi_scale, LayoutOptions { .tile_size = tile_size_ });
+		cached_layout_ = ComputeLayout(card_, measure, dpi_scale, LayoutOptions { .tile_size = tile_size_ });
+		cached_vg_ = vg;
+		cached_dpi_scale_ = dpi_scale;
+		has_cached_layout_ = (vg != nullptr);
+		return cached_layout_;
+	}
+
+	wxSize BrushTooltipCardRenderer::MeasureWithNVG(NVGcontext* vg, float dpi_scale) const {
+		const CardLayout& layout = EnsureNVGLayout(vg, dpi_scale);
 		return wxSize(static_cast<int>(std::ceil(layout.width)), static_cast<int>(std::ceil(layout.height)));
 	}
 
@@ -801,16 +829,7 @@ namespace PaletteTooltip {
 	}
 
 	void BrushTooltipCardRenderer::Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const {
-		const TextMeasureFn measure = [vg](std::string_view text, float font_size) -> float {
-			if (text.empty()) {
-				return 0.0f;
-			}
-			nvgFontFace(vg, "sans");
-			nvgFontSize(vg, font_size);
-			float bounds[4] {};
-			return nvgTextBounds(vg, 0.0f, 0.0f, text.data(), text.data() + text.size(), bounds);
-		};
-		const CardLayout layout = ComputeLayout(card_, measure, dpi_scale, LayoutOptions { .tile_size = tile_size_ });
+		const CardLayout& layout = EnsureNVGLayout(vg, dpi_scale);
 		const float s = std::max(0.5f, dpi_scale);
 		const float w = static_cast<float>(width);
 		const float h = static_cast<float>(height);

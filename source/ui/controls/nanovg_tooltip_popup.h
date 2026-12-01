@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 
 struct NVGcontext;
 class NanoVGCanvas;
@@ -73,6 +74,7 @@ namespace rme::ui::tooltip {
 		wxPoint anchor_point_;
 		AnimTimer anim_timer_ { *this };
 		uint32_t anim_step_ = 0;
+		uint64_t show_generation_ = 0;
 	};
 
 	// Reusable hover-delay & lifecycle controller driving a NanoVGTooltipPopup for any grid/control.
@@ -119,6 +121,7 @@ namespace rme::ui::tooltip {
 		BuildRendererFn build_renderer_;
 		HoverDelay delay_;
 		TooltipTimer timer_ { *this };
+		std::optional<int> shown_index_;
 		// Child of owner_: destroyed with owner_.
 		NanoVGTooltipPopup* popup_ = nullptr;
 	};

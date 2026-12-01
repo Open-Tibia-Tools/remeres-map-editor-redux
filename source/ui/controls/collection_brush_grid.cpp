@@ -5,6 +5,7 @@
 #include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 #include "ui/gui.h"
 #include "util/common.h"
 

@@ -5,9 +5,12 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_view_options.h"
 #include "util/grid_cell_renderer.h"
-#include "ui/controls/nanovg_tooltip_popup.h"
 #include <memory>
 #include <vector>
+
+namespace rme::ui::tooltip {
+	class NanoVGTooltipController;
+}
 
 /**
  * @class VirtualItemGrid

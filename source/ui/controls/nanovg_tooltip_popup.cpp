@@ -30,41 +30,18 @@ namespace rme::ui::tooltip {
 		const wxRect& display_area,
 		int offset
 	) noexcept {
-		wxPoint pos(screen_point.x + offset, screen_point.y + offset);
-
-		if (pos.x + size.x > display_area.GetRight()) {
-			pos.x = screen_point.x - offset - size.x;
-		}
-		if (pos.y + size.y > display_area.GetBottom()) {
-			pos.y = screen_point.y - offset - size.y;
-		}
-
-		const int max_x = std::max(display_area.GetLeft(), display_area.GetRight() - size.x);
-		const int max_y = std::max(display_area.GetTop(), display_area.GetBottom() - size.y);
-		pos.x = std::clamp(pos.x, display_area.GetLeft(), max_x);
-		pos.y = std::clamp(pos.y, display_area.GetTop(), max_y);
-
-		// Avoid covering the pointer if clamping pushed the popup over it (which would trip the
-		// 250 ms pointer-over-owner watch and cause flicker).
-		const wxRect placed(pos, size);
-		if (placed.Contains(screen_point)) {
-			const int right_x = screen_point.x + offset;
-			const int left_x = screen_point.x - offset - size.x;
-			if (right_x + size.x <= display_area.GetRight()) {
-				pos.x = right_x;
-			} else if (left_x >= display_area.GetLeft()) {
-				pos.x = left_x;
-			} else {
-				const int below_y = screen_point.y + offset;
-				const int above_y = screen_point.y - offset - size.y;
-				if (below_y + size.y <= display_area.GetBottom()) {
-					pos.y = below_y;
-				} else if (above_y >= display_area.GetTop()) {
-					pos.y = above_y;
-				}
-			}
-		}
-		return pos;
+		const PopupOrigin origin = ComputePopupOrigin(
+			size.x,
+			size.y,
+			screen_point.x,
+			screen_point.y,
+			display_area.GetLeft(),
+			display_area.GetTop(),
+			display_area.GetRight(),
+			display_area.GetBottom(),
+			offset
+		);
+		return wxPoint(origin.x, origin.y);
 	}
 
 	class NanoVGTooltipPopup::InnerCanvas final : public NanoVGCanvas {
@@ -118,6 +95,7 @@ namespace rme::ui::tooltip {
 		}
 		anim_timer_.Stop();
 		anim_step_ = 0;
+		++show_generation_;
 		renderer_ = std::move(renderer);
 		renderer_->SetAnimationStep(0);
 		anchor_point_ = screen_point;
@@ -153,9 +131,10 @@ namespace rme::ui::tooltip {
 			return;
 		}
 		const wxSize target = measured_size;
+		const uint64_t generation = show_generation_;
 		wxWeakRef<NanoVGTooltipPopup> self(this);
-		CallAfter([self, target]() {
-			if (!self || !self->IsShown() || !self->renderer_) {
+		CallAfter([self, target, generation]() {
+			if (!self || self->show_generation_ != generation || !self->IsShown() || !self->renderer_) {
 				return;
 			}
 			if (self->GetClientSize() == target) {
@@ -175,6 +154,7 @@ namespace rme::ui::tooltip {
 	void NanoVGTooltipPopup::HideTip() {
 		anim_timer_.Stop();
 		anim_step_ = 0;
+		++show_generation_;
 		if (IsShown()) {
 			Hide();
 		}
@@ -255,6 +235,7 @@ namespace rme::ui::tooltip {
 
 	void NanoVGTooltipController::Hide() {
 		timer_.Stop();
+		shown_index_.reset();
 		if (popup_) {
 			popup_->HideTip();
 		}
@@ -266,9 +247,19 @@ namespace rme::ui::tooltip {
 
 	void NanoVGTooltipController::OnTimer() {
 		if (popup_ && popup_->IsShown()) {
-			if (!IsEnabled() || !IsPointerOverOwner(wxGetMousePosition())) {
+			const wxPoint pointer = wxGetMousePosition();
+			if (!IsEnabled() || !IsPointerOverOwner(pointer)) {
 				delay_.Reset();
 				Hide();
+				return;
+			}
+			const int current_index = hit_test_ ? hit_test_(owner_->ScreenToClient(pointer)) : -1;
+			if (!shown_index_.has_value() || current_index != *shown_index_) {
+				delay_.Reset();
+				Hide();
+				if (current_index >= 0) {
+					OnHoverIndex(current_index);
+				}
 			}
 			return;
 		}
@@ -305,6 +296,7 @@ namespace rme::ui::tooltip {
 			popup_ = new NanoVGTooltipPopup(owner_);
 		}
 		popup_->ShowAt(std::move(renderer), pointer);
+		shown_index_ = index;
 		delay_.MarkShown();
 		timer_.Start(kWatchMs);
 	}

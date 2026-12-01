@@ -173,7 +173,8 @@ namespace PaletteTooltip {
 		int rows = 3;
 		bool dock_right_of_previous = false;
 		bool fit_to_previous_height = false;
-		// Row-major entries (size == cols * rows). Empty cells have IsEmpty() == true.
+		// Row-major entries (trailing empty cells in the final row may be omitted, so slots.size() <= cols * rows).
+		// Rendered empty slots keep an entry where IsEmpty() == true.
 		std::vector<TileSlot> slots;
 		// Optional animation sequence displayed inside a single-slot grid (e.g. "Decays to").
 		std::vector<TileSlot> animated_frames;

@@ -5,9 +5,12 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_cell_renderer.h"
 #include "palette/panels/brush_panel.h"
-#include "ui/controls/nanovg_tooltip_popup.h"
 
 #include <memory>
+
+namespace rme::ui::tooltip {
+	class NanoVGTooltipController;
+}
 
 /**
  * @class VirtualBrushGrid

@@ -13,6 +13,7 @@
 #include "ui/find_item_window_model.h"
 #include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
+#include "ui/controls/nanovg_tooltip_popup.h"
 
 #include <algorithm>
 #include <unordered_set>

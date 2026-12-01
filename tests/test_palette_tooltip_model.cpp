@@ -1455,3 +1455,73 @@ TEST_CASE("ComputeLayout uses symmetric divider gaps and shares header surplus a
 	CHECK(wide_layout.right_sections[0].title_x - wheat_layout.right_sections[0].title_x == Catch::Approx(surplus * 0.5f));
 	CHECK(wide_layout.right_sections[0].slots[0].slot_rect.x - wheat_layout.right_sections[0].slots[0].slot_rect.x == Catch::Approx(surplus * 0.5f));
 }
+
+TEST_CASE("Mixed-footprint composites never overlap and cropped offsets anchor trimmed quadrants", "[palette_tooltip]") {
+	// CodeRabbit regression: at 32 px, packing {3x1, 2x1, 1x2, five 1x1} must produce pairwise disjoint frames.
+	BrushFactsInput mixed;
+	mixed.name = "mixed composites";
+	mixed.kind = "Doodad";
+	mixed.primary_item_id = 9001;
+	mixed.doodad_composites = {
+		DoodadCompositeInput { .alternative_index = 0, .cells = { { 0, 0, 9001 }, { 1, 0, 9002 }, { 2, 0, 9003 } } },
+		DoodadCompositeInput { .alternative_index = 1, .cells = { { 0, 0, 9004 }, { 1, 0, 9005 } } },
+		DoodadCompositeInput { .alternative_index = 2, .cells = { { 0, 0, 9006 }, { 0, 1, 9007 } } },
+		DoodadCompositeInput { .alternative_index = 3, .cells = { { 0, 0, 9008 } } },
+		DoodadCompositeInput { .alternative_index = 4, .cells = { { 0, 0, 9009 } } },
+		DoodadCompositeInput { .alternative_index = 5, .cells = { { 0, 0, 9010 } } },
+		DoodadCompositeInput { .alternative_index = 6, .cells = { { 0, 0, 9011 } } },
+		DoodadCompositeInput { .alternative_index = 7, .cells = { { 0, 0, 9012 } } },
+	};
+	const CardLayout mixed_layout = ComputeLayout(BuildBrushCardData(mixed), FixedMeasure, 1.0f, LayoutOptions { .tile_size = 32.0f });
+	REQUIRE(mixed_layout.right_sections.size() == 1);
+	const auto& frames = mixed_layout.right_sections[0].group_frames;
+	REQUIRE(frames.size() == 8);
+	for (size_t i = 0; i < frames.size(); ++i) {
+		for (size_t j = i + 1; j < frames.size(); ++j) {
+			const bool sep_x = (frames[i].x + frames[i].w <= frames[j].x) || (frames[j].x + frames[j].w <= frames[i].x);
+			const bool sep_y = (frames[i].y + frames[i].h <= frames[j].y) || (frames[j].y + frames[j].h <= frames[i].y);
+			CHECK((sep_x || sep_y));
+		}
+	}
+
+	// Cropped top-left quadrant (2x2 with right+bottom trimmed -> span 1x1, trim offset 32,32) must sit 1 tile up-left of a 1x1 anchor at (0,0).
+	BrushFactsInput cropped;
+	cropped.name = "cropped quadrant";
+	cropped.kind = "Doodad";
+	cropped.primary_item_id = 919;
+	cropped.doodad_composites = {
+		DoodadCompositeInput {
+			.alternative_index = 0,
+			.cells = {
+				CompositeCell { .x = 0, .y = 0, .item_id = 919, .span_x = 1, .span_y = 1, .offset_x = 32, .offset_y = 32 },
+				CompositeCell { .x = 0, .y = 0, .item_id = 920, .span_x = 1, .span_y = 1, .offset_x = 0, .offset_y = 0 },
+			},
+		},
+	};
+	const CardLayout cropped_layout = ComputeLayout(BuildBrushCardData(cropped), FixedMeasure, 1.0f, LayoutOptions { .tile_size = 32.0f });
+	REQUIRE(cropped_layout.right_sections.size() == 1);
+	REQUIRE(cropped_layout.right_sections[0].slots.size() == 2);
+	const RectF& tl = cropped_layout.right_sections[0].slots[0].slot_rect;
+	const RectF& br = cropped_layout.right_sections[0].slots[1].slot_rect;
+	CHECK(br.x - tl.x == Catch::Approx(tl.w));
+	CHECK(br.y - tl.y == Catch::Approx(tl.h));
+}
+
+TEST_CASE("HoverDelay uses optional index and ComputePopupOrigin avoids covering pointer with reduced gap", "[palette_tooltip]") {
+	HoverDelay delay;
+	CHECK_FALSE(delay.HoveredIndex().has_value());
+	const Clock::time_point t0 = Clock::now();
+	CHECK(delay.Hover(7, t0));
+	REQUIRE(delay.HoveredIndex().has_value());
+	CHECK(*delay.HoveredIndex() == 7);
+	delay.Reset();
+	CHECK_FALSE(delay.HoveredIndex().has_value());
+
+	// Tight display area (1000x800, inclusive right=999, bottom=799) with 650x500 popup near (345, 400):
+	// full 16 px gap overflows right (345+16+650=1011), so it must use a reduced gap rather than overlapping at (0,0).
+	const auto placed = rme::ui::tooltip::ComputePopupOrigin(650, 500, 345, 400, 0, 0, 999, 799, 16);
+	CHECK(placed.x > 345);
+	CHECK(placed.x + 650 <= 999);
+	const bool covers_pointer = (345 >= placed.x && 345 < placed.x + 650 && 400 >= placed.y && 400 < placed.y + 500);
+	CHECK_FALSE(covers_pointer);
+}
