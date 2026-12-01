@@ -283,7 +283,9 @@ endfunction()
 rme_add_full_editor_test(test_universal_rotator tests/test_universal_rotator.cpp)
 
 # --- Unit tests for the magic wand plan and item-level selection (real tiles, items and brushes) ---
-rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp)
+# test_inspector_targets.cpp shares this full-editor binary: each full-editor target compiles
+# every editor source again, so small real-map suites are linked in here instead.
+rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp tests/test_inspector_targets.cpp)
 target_link_libraries(test_magic_wand_plan PRIVATE Catch2::Catch2WithMain)
 
 enable_testing()
@@ -295,6 +297,8 @@ rme_add_catch2_test(test_subtype_pattern tests/test_subtype_pattern.cpp)
 
 # --- Unit test for tile stack row mapping (Tile Properties item list) ---
 rme_add_catch2_test(test_tile_stack_rows tests/test_tile_stack_rows.cpp)
+rme_add_catch2_test(test_tile_inspector_model tests/test_tile_inspector_model.cpp source/ui/tile_properties/tile_inspector_model.cpp)
+rme_add_catch2_test(test_count_field_edit tests/test_count_field_edit.cpp)
 
 # --- Unit test for lasso polygon/tile geometry ---
 rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)

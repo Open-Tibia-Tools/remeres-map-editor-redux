@@ -363,10 +363,13 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/depot_properties_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/tile_properties_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/browse_field_list.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/tile_inspector_model.h
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/inspector_targets.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/spawn_creature_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/map_flags_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/custom_property_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/item_property_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/count_field_edit.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/container_grid_canvas.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/container_property_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/depot_property_panel.h
@@ -810,6 +813,8 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/depot_properties_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/tile_properties_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/browse_field_list.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/tile_inspector_model.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/inspector_targets.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/spawn_creature_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/map_flags_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tile_properties/item_property_panel.cpp

@@ -17,7 +17,7 @@
 SpawnCreaturePanel::SpawnCreaturePanel(wxWindow* parent) :
 	wxPanel(parent, wxID_ANY) {
 
-	wxStaticBoxSizer* main_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Spawn & Creature");
+	wxStaticBoxSizer* main_sizer = new wxStaticBoxSizer(wxVERTICAL, this, "Spawn && Creature"); // && shows one &, not a mnemonic
 
 	// Spawn Node
 	wxBoxSizer* spawn_sizer = new wxBoxSizer(wxHORIZONTAL);

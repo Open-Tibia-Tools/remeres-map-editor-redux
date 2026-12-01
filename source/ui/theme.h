@@ -100,6 +100,17 @@ public:
 		return wxWindow::FromDIP(units * 4, nullptr);
 	}
 
+	// Shared text sizes in points: body text (the default of GetFont) and a caption a step
+	// smaller for secondary lines such as list subtitles.
+	static constexpr float kBodyPointSize = 9.0f;
+	static constexpr float kCaptionPointSize = 7.5f;
+
+	// Pixel size of a Theme font for NanoVG text, which takes pixels instead of points: a point is
+	// 4/3 px at 96 DPI, scaled for the display like GetFont.
+	static float GetFontPixelSize(float pointSize = kBodyPointSize) {
+		return static_cast<float>(wxWindow::FromDIP(100, nullptr)) / 100.0f * pointSize * 4.0f / 3.0f;
+	}
+
 	static wxFont GetFont(int pointSize = 9, bool bold = false) {
 		wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
 		font.SetPointSize(wxWindow::FromDIP(pointSize, nullptr));
