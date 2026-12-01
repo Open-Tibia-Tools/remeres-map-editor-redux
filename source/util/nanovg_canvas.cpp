@@ -143,10 +143,12 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 	nvgTranslate(vg, 0, static_cast<float>(-m_scrollPos));
 
 	// Call subclass implementation
+	const uint64_t generation = g_graphics.getGeneration();
 	const bool smooth = rme::ui::animation::UseSmoothUiSprites();
-	if (smooth != m_smoothFiltering) {
+	if (smooth != m_smoothFiltering || generation != m_graphicsGeneration) {
 		ClearImageCache();
 		m_smoothFiltering = smooth;
+		m_graphicsGeneration = generation;
 	}
 	m_animationDelayMs = 0;
 	m_paintAnimatedFrames = 0;

@@ -275,6 +275,7 @@ private:
 	bool m_animateHovered = false;
 	rme::ui::animation::Mode m_animationMode = rme::ui::animation::Mode::OnHover;
 	bool m_smoothFiltering = false;
+	uint64_t m_graphicsGeneration = 0;
 	bool m_pointerOver = false;
 	wxTimer m_animationTimer;
 
