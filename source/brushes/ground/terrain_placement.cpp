@@ -19,12 +19,6 @@ void placeBrushItem(Tile& tile, std::unique_ptr<Item> item) {
 		return;
 	}
 
-	const uint16_t border_base_ground_id = item->borderBaseGroundId();
-	if (border_base_ground_id != 0) {
-		tile.setGround(Item::Create(border_base_ground_id));
-		return;
-	}
-
 	tile.addItem(std::move(item));
 }
 

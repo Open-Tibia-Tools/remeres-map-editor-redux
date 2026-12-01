@@ -394,3 +394,15 @@ rme_add_catch2_test(test_client_version_selector tests/test_client_version_selec
 
 # --- Unit tests for item decay attribute parsing and chain state resolution ---
 rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)
+
+# --- Unit test for pure border ground-variant placement decisions ---
+rme_add_catch2_test(test_ground_border_placement tests/test_ground_border_placement.cpp)
+
+# --- Unit test for pure OTBM tile item placement decisions ---
+rme_add_catch2_test(test_otbm_tile_item_placement tests/test_otbm_tile_item_placement.cpp)
+
+# --- Full-editor roundtrip tests for ground-group borders, ground_equivalent, and OTBM reload ---
+rme_add_full_editor_test(test_ground_border_roundtrip tests/test_ground_border_roundtrip.cpp)
+target_link_libraries(test_ground_border_roundtrip PRIVATE Catch2::Catch2WithMain)
+target_compile_definitions(test_ground_border_roundtrip PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+add_test(NAME test_ground_border_roundtrip COMMAND test_ground_border_roundtrip)

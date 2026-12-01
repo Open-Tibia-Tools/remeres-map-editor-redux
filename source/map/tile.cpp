@@ -344,23 +344,7 @@ void Tile::addItem(std::unique_ptr<Item> item) {
 		setGround(std::move(item));
 		return;
 	}
-	auto it = items.begin();
-	
-	// At the very bottom!
-	if (item->isAlwaysOnBottom()) {
-		// Find insertion point for always-on-bottom items
-		// They are sorted by TopOrder, and come before normal items.
-		it = std::ranges::find_if(items, [&](const std::unique_ptr<Item>& i) {
-			if (!i->isAlwaysOnBottom()) {
-				return true; // Found a normal item, insert before it
-			}
-			return item->getTopOrder() < i->getTopOrder(); // Found a bottom item with higher order
-		});
-	} else {
-		it = items.end();
-	}
-
-	items.insert(it, std::move(item));
+	addChildItemFast(std::move(item));
 	TileOperations::update(this);
 }
 
@@ -368,16 +352,13 @@ void Tile::setGroundFast(std::unique_ptr<Item> item) {
 	ground = std::move(item);
 }
 
-void Tile::addItemFast(std::unique_ptr<Item> item) {
+void Tile::addChildItemFast(std::unique_ptr<Item> item) {
 	if (!item) {
-		return;
-	}
-	if (item->isGroundTile()) {
-		ground = std::move(item);
 		return;
 	}
 	auto it = items.begin();
 	if (item->isAlwaysOnBottom()) {
+		// Find insertion point for always-on-bottom items: sorted by TopOrder before normal items.
 		it = std::ranges::find_if(items, [&](const std::unique_ptr<Item>& i) {
 			if (!i->isAlwaysOnBottom()) {
 				return true;

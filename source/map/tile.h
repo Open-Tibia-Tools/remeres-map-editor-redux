@@ -149,7 +149,7 @@ public: // Functions
 	void setGround(std::unique_ptr<Item> item);
 	void addItem(std::unique_ptr<Item> item);
 	void setGroundFast(std::unique_ptr<Item> item);
-	void addItemFast(std::unique_ptr<Item> item);
+	void addChildItemFast(std::unique_ptr<Item> item);
 	void reserveItems(size_t count) {
 		items.reserve(count);
 	}
