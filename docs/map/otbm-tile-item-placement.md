@@ -16,10 +16,12 @@ Don't:
 
 ## 3. Minimal Usage
 ```cpp
-if (const auto base = rme::brushes::ground::DecideBorderGroundReset(tile->hasGround(), tile->ground->isInvalidOTBMItem(), tile->ground->borderBaseGroundId())) {
-	tile->ground->setID(*base);
+if (tile->ground) {
+	if (const auto base = rme::brushes::ground::DecideBorderGroundReset(true, tile->ground->isInvalidOTBMItem(), tile->ground->borderBaseGroundId())) {
+		tile->ground->setID(*base);
+	}
 }
-ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
+rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
 ```
 
 ## 4. Invariants & Pitfalls
