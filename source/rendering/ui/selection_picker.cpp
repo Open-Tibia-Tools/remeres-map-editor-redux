@@ -196,7 +196,7 @@ namespace {
 		return result;
 	}
 
-	PixelTestResult HitTestCreature(const Creature& creature, int pixel_x, int pixel_y) {
+	PixelTestResult HitTestCreature(const Creature& creature, int pixel_x, int pixel_y, float zoom) {
 		const Outfit& outfit = creature.getLookType();
 		if (outfit.lookItem != 0) {
 			return BoxHit(pixel_x, pixel_y, 0, 0, TILE_SIZE, TILE_SIZE) ? PixelTestResult::Hit : PixelTestResult::Miss;
@@ -213,7 +213,7 @@ namespace {
 		}
 
 		// Same sprite and frame as CreatureDrawer draws, so clicks match the animated outfit.
-		const bool animate = g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
+		const bool animate = rme::rendering::animation::AnimateCreaturesAtZoom(g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION), zoom);
 		const int64_t elapsed_ms = rme::rendering::animation::ElapsedMs();
 		const int direction = static_cast<int>(creature.getDirection());
 		const auto standing_body = rme::rendering::animation::ResolveStandingCreatureSprite(*body, animate, elapsed_ms);
@@ -367,7 +367,7 @@ namespace {
 	// Tests one render-depth sublayer on one candidate tile. The caller walks
 	// diagonals and sublayers front-to-back, so this function must only report a
 	// hit for the requested depth.
-	SelectionHit FindHitOnTileAtDepth(PickCandidate& candidate, int depth_sub) {
+	SelectionHit FindHitOnTileAtDepth(PickCandidate& candidate, int depth_sub, float zoom) {
 		if (!candidate.tile) {
 			return {};
 		}
@@ -381,7 +381,7 @@ namespace {
 
 		if (depth_sub == static_cast<int>(rme::rendering::RenderSublayer::DynamicEntity)) {
 			if (tile.creature && g_settings.getInteger(Config::SHOW_CREATURES)) {
-				if (HitTestCreature(*tile.creature, candidate.local_x, candidate.local_y) == PixelTestResult::Hit) {
+				if (HitTestCreature(*tile.creature, candidate.local_x, candidate.local_y, zoom) == PixelTestResult::Hit) {
 					return SelectionHit {
 						.kind = SelectionHitKind::Creature,
 						.tile = &tile,
@@ -502,7 +502,7 @@ namespace {
 					if (hit.HasEntity()) {
 						return;
 					}
-					hit = FindHitOnTileAtDepth(candidates[dy * candidate_span + dx], depth_sub);
+					hit = FindHitOnTileAtDepth(candidates[dy * candidate_span + dx], depth_sub, pixel.zoom);
 				});
 				if (hit.HasEntity()) {
 					return hit;

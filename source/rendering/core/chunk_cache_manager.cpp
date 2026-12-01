@@ -342,8 +342,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	// the chunk records the shortest step among them (0 when it holds none) for repaint pacing.
 	uint16_t creature_step_ms = 0;
 	bool has_animated_creatures = false;
-	const bool creatures_drawn_dynamic = ctx.options.show_creature_animation
-		&& ctx.view.zoom < rme::rendering::animation::kMapCreatureAnimationMaxZoom;
+	const bool creatures_drawn_dynamic = rme::rendering::animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
 	bake_buffer_.clear();
 	scratch_sync_slots_.clear();
 	chunk.dynamic_tile_mask.clear();
@@ -1143,8 +1142,7 @@ void ChunkCacheManager::renderFloorTerrain(
 
 		// Animated creatures move between the VBO and the per-frame pass when Show Creature
 		// Animation or the LOD range changes; only chunks that hold them re-bake.
-		const bool want_dynamic_creatures = ctx.options.show_creature_animation
-			&& ctx.view.zoom < rme::rendering::animation::kMapCreatureAnimationMaxZoom;
+		const bool want_dynamic_creatures = rme::rendering::animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
 		if (chunk.has_animated_creatures && chunk.creatures_drawn_dynamic != want_dynamic_creatures) {
 			chunk.is_dirty = true;
 		}

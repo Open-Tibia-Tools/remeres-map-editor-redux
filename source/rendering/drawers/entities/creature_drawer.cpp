@@ -139,7 +139,7 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 		// A standing outfit animates by the shared creature rules (Idle, AnimateAlways,
 		// walking_group fallback) while Show Creature Animation is on. The In-Game Preview's
 		// standing local player keeps its body still, as before; its mount still animates.
-		const bool animate_creatures = options.ctx->options.show_creature_animation;
+		const bool animate_creatures = rme::rendering::animation::AnimateCreaturesAtZoom(options.ctx->options.show_creature_animation, options.ctx->view.zoom);
 		const int64_t creature_elapsed_ms = options.ctx->creature_elapsed_ms;
 		int resolvedFrame = 0;
 		if (walking) {

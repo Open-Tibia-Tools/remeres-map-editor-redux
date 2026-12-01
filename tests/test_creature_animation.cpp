@@ -67,6 +67,14 @@ TEST_CASE("map creatures are drawn per frame only when they animate inside the L
 	STATIC_CHECK_FALSE(DrawCreatureDynamically(true, 1.0f, 0));
 }
 
+TEST_CASE("creatures animate only below the LOD cutoff in every view", "[creature_animation]")
+{
+	STATIC_CHECK(AnimateCreaturesAtZoom(true, 1.0f));
+	STATIC_CHECK_FALSE(AnimateCreaturesAtZoom(false, 1.0f));
+	// Drawing (chunk bake, CreatureDrawer) and the pixel hit test agree past the cutoff.
+	STATIC_CHECK_FALSE(AnimateCreaturesAtZoom(true, kMapCreatureAnimationMaxZoom));
+}
+
 TEST_CASE("an outfit's step is the shortest animating part", "[creature_animation]")
 {
 	STATIC_CHECK(ShortestStepMs(0, 0) == 0);

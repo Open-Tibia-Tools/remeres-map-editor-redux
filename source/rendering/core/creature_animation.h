@@ -106,11 +106,17 @@ namespace rme::rendering::animation {
 	// it they are a few pixels wide and stay baked, still, in the chunk VBOs.
 	inline constexpr float kMapCreatureAnimationMaxZoom = 10.0f;
 
+	/// Whether creatures animate in a view at this zoom: Show Creature Animation is on
+	/// and the view is inside the LOD range. Drawing and pixel hit testing both use it.
+	[[nodiscard]] constexpr bool AnimateCreaturesAtZoom(bool show_creature_animation, float zoom) noexcept {
+		return show_creature_animation && zoom < kMapCreatureAnimationMaxZoom;
+	}
+
 	/// Whether a map creature is drawn every frame (animated) instead of being baked
 	/// into its chunk: Show Creature Animation is on, the view is inside the LOD
 	/// range and the creature's outfit or mount actually animates.
 	[[nodiscard]] constexpr bool DrawCreatureDynamically(bool show_creature_animation, float zoom, int step_ms) noexcept {
-		return show_creature_animation && zoom < kMapCreatureAnimationMaxZoom && step_ms > 0;
+		return AnimateCreaturesAtZoom(show_creature_animation, zoom) && step_ms > 0;
 	}
 
 	/// The shorter of two animation steps, ignoring 0 (static); 0 when both are static.
