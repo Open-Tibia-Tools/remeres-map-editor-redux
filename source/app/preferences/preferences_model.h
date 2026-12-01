@@ -69,6 +69,8 @@ namespace rme::app::preferences {
 
     [[nodiscard]] int AlphaToOpacityPercent(int alpha) noexcept;
     [[nodiscard]] int OpacityPercentToAlpha(int opacityPercent) noexcept;
+    /// Keeps the exact loaded alpha unless the user changed the (lossy) opacity percentage.
+    [[nodiscard]] uint8_t ResolveOverlayAlpha(int opacityPercent, uint8_t loadedAlpha) noexcept;
 
     [[nodiscard]] int SpeedFloatToSlider(float speed, int minVal = 1, int maxVal = 100) noexcept;
     [[nodiscard]] float SliderToSpeedFloat(int sliderVal, bool inverted) noexcept;
@@ -95,8 +97,19 @@ namespace rme::app::preferences {
 
     [[nodiscard]] int PaletteStyleSelectionIndex(std::string_view style) noexcept;
     [[nodiscard]] std::string PaletteStyleFromSelectionIndex(int index);
+    /// Keeps the loaded style string (legacy aliases included) unless the user picked another entry.
+    [[nodiscard]] std::string ResolvePaletteStyleSelection(int selection, std::string_view loadedStyle);
     [[nodiscard]] int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept;
     [[nodiscard]] std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize);
+
+    /// Puts values read from config.toml into the ranges the dialog accepts (undo size,
+    /// undo memory, minimap delay, floor shading, drag threshold, hardware profile, theme,
+    /// waypoint format); everything else is kept.
+    [[nodiscard]] PreferenceDraft SanitizeLoadedDraft(PreferenceDraft draft) noexcept;
+
+    /// Sets the draft's palette tile size from its style (`storedTileSize` for list styles) and
+    /// the style to what Settings::save() persists for that size.
+    void NormalizePaletteForSave(PreferenceDraft& draft, int storedTileSize);
 
     [[nodiscard]] PreferenceDraft MakeDefaultPreferenceDraft();
 
