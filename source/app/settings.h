@@ -301,6 +301,7 @@ namespace Config {
         PALETTE_ACTIVE_PAGE,
         SHOW_LOAD_WARNINGS_DIALOG,
         SHOW_MISSING_GROUND,
+        BRUSH_ITEMS_ICON_SIZE,
 
         LAST,
     };

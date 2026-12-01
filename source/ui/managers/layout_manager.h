@@ -10,6 +10,8 @@
 
 class PaletteWindow;
 class wxAuiPaneInfo;
+class wxString;
+class wxWindow;
 
 class LayoutManager {
 public:
@@ -28,6 +30,9 @@ public:
 	void LoadPerspective();
 
 	static void EnsurePaneOnScreen(wxAuiPaneInfo& info);
+	// Applies a saved pane info string to `info`, the pane of `window` (registered or about to be).
+	// The pane keeps its current name when another pane already has the saved one.
+	static void ApplySavedPaneInfo(wxAuiPaneInfo& info, const wxWindow* window, const wxString& saved_info);
 	static void UpdatePaletteActivePage(PaletteWindow* palette, const std::string& page_name);
 
 	[[nodiscard]] bool IsLoadingPerspective() const noexcept { return m_isLoadingPerspective; }

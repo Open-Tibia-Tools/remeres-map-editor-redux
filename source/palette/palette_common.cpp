@@ -29,6 +29,16 @@
 #include "app/application.h"
 #include "palette/palette_waypoints.h"
 #include "palette/managers/palette_manager.h" // Added for g_palettes
+#include "app/settings.h"
+
+PaletteIconSettings LoadPaletteIconSettings() {
+	return ResolvePaletteIconSettings(g_settings.getInteger(Config::PALETTE_TILE_SIZE), g_settings.getString(Config::PALETTE_DYNAMIC_STYLE));
+}
+
+void StorePaletteIconSettings(const PaletteIconSettings& settings) {
+	g_settings.setInteger(Config::PALETTE_TILE_SIZE, settings.tile_size);
+	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, PaletteStyleForIconSettings(settings));
+}
 
 // ============================================================================
 // Palette Panel

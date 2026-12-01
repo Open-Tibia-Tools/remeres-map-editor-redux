@@ -93,6 +93,10 @@ namespace rme::app::preferences {
     [[nodiscard]] PreferenceApplyEffects
     ComputePreferenceApplyEffects(const PreferenceDraft& baseline, const PreferenceDraft& draft) noexcept;
 
+    /// The palette icon sizes the toolbars offer (32, 64 and 128 px).
+    [[nodiscard]] bool IsSupportedPaletteTileSize(int tileSize) noexcept;
+    /// Every saved spelling of the palette list style ("listbox", "textlistbox", "List style").
+    [[nodiscard]] bool IsListPaletteStyle(std::string_view style) noexcept;
     [[nodiscard]] int PaletteStyleSelectionIndex(std::string_view style) noexcept;
     [[nodiscard]] std::string PaletteStyleFromSelectionIndex(int index);
     [[nodiscard]] int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept;

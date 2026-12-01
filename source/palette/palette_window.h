@@ -20,6 +20,7 @@
 
 #include "game/material_database.h"
 #include "palette/palette_common.h"
+#include "ui/managers/palette_layout_plan.h"
 
 #include <string_view>
 #include <vector>
@@ -78,6 +79,10 @@ public:
 	void OnClose(wxCloseEvent&);
 	void OnSize(wxSizeEvent& event);
 	void SetHorizontalLayout(bool horizontal);
+	// The size this palette had the last time it was shown on screen (for saving it while hidden).
+	[[nodiscard]] std::optional<PaneSize> GetLastShownSize() const noexcept {
+		return m_lastShownSize.Get();
+	}
 
 protected:
 	struct HardcodedPage {
@@ -88,6 +93,7 @@ protected:
 	wxChoicebook* choicebook = nullptr;
 	wxChoice* m_paletteChoice = nullptr;
 	bool m_isHorizontal = false;
+	LastShownPaneSize m_lastShownSize;
 	std::vector<PalettePanel*> palette_pages;
 	std::vector<HardcodedPage> hardcoded_pages;
 	HousePalette* house_palette;

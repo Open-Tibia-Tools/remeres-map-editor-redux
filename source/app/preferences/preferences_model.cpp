@@ -74,6 +74,16 @@ namespace rme::app::preferences {
         return effects;
     }
 
+    bool IsSupportedPaletteTileSize(int tileSize) noexcept
+    {
+        return tileSize == 32 || tileSize == 64 || tileSize == 128;
+    }
+
+    bool IsListPaletteStyle(std::string_view style) noexcept
+    {
+        return style == "listbox" || style == "textlistbox" || style == "List style";
+    }
+
     int PaletteStyleSelectionIndex(std::string_view style) noexcept
     {
         if (style == "64x64 px") {
@@ -82,7 +92,7 @@ namespace rme::app::preferences {
         if (style == "128x128 px") {
             return 2;
         }
-        if (style == "listbox" || style == "textlistbox" || style == "List style") {
+        if (IsListPaletteStyle(style)) {
             return 3;
         }
         return 0;
@@ -114,18 +124,18 @@ namespace rme::app::preferences {
         if (style == "32x32 px" || style == "small icons" || style == "large icons") {
             return 32;
         }
-        if (style == "listbox" || style == "textlistbox" || style == "List style") {
-            return (currentTileSize == 32 || currentTileSize == 64 || currentTileSize == 128) ? currentTileSize : 32;
+        if (IsListPaletteStyle(style)) {
+            return IsSupportedPaletteTileSize(currentTileSize) ? currentTileSize : 32;
         }
         return 32;
     }
 
     std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize)
     {
-        if (currentStyle == "listbox" || currentStyle == "textlistbox" || currentStyle == "List style") {
+        if (IsListPaletteStyle(currentStyle)) {
             return std::string(currentStyle);
         }
-        if (tileSize == 32 || tileSize == 64 || tileSize == 128) {
+        if (IsSupportedPaletteTileSize(tileSize)) {
             return std::to_string(tileSize) + "x" + std::to_string(tileSize) + " px";
         }
         return "32x32 px";

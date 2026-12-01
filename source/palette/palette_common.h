@@ -24,11 +24,18 @@
 #include "ui/gui_ids.h"
 #include "brushes/brush_footprint.h"
 #include "ui/controls/item_buttons.h"
+#include "palette/palette_icon_settings.h"
 
 class GUI;
 class BrushSizePanel;
 class BrushPalettePanel;
 class PaletteWindow;
+
+// The icon size / list mode all palette pages share, read from and written to the settings.
+// The settings are the only copy: pages compare against them when switched in, so a change
+// on one page reaches the others. StorePaletteIconSettings does not write the file.
+[[nodiscard]] PaletteIconSettings LoadPaletteIconSettings();
+void StorePaletteIconSettings(const PaletteIconSettings& settings);
 
 class PalettePanel : public wxPanel {
 public:

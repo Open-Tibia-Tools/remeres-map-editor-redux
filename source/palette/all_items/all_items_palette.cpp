@@ -30,6 +30,7 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 	PalettePanel(parent, id) {
 	tileset_def.name = "All items";
 	indicator_dogear = g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR);
+	icon_settings = LoadPaletteIconSettings();
 	const int loadedSpacing = g_settings.getInteger(Config::PALETTE_GRID_SPACING);
 	grid_spacing = (loadedSpacing == 2 || loadedSpacing == 6) ? loadedSpacing : 4;
 
@@ -47,22 +48,11 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 		SetShowLabels(show);
 	};
 	actions.icon_size = [this](int size) {
-		if (is_list_mode) {
-			is_list_mode = false;
-			if (grid) {
-				grid->SetDisplayMode(TilesetDisplayMode::Grid);
-			}
-		}
 		SetTileSize(size);
 	};
 	actions.list_mode = [this](bool list) {
-		is_list_mode = list;
-		if (grid) {
-			grid->SetDisplayMode(list ? TilesetDisplayMode::List : TilesetDisplayMode::Grid);
-		}
-		if (toolbar) {
-			toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
-		}
+		// The size comes from the settings, not from this page: another page may have changed it.
+		ChangeIconSettings(WithPaletteListMode(LoadPaletteIconSettings(), list));
 	};
 	actions.filter = [this](const std::string& query) {
 		filter_query = query;
@@ -86,7 +76,7 @@ AllItemsPalette::AllItemsPalette(wxWindow* parent, wxWindowID id) :
 	actions.filter_focus_lost = []() {};
 
 	toolbar = new TilesetGridToolbar(this, std::move(actions), TilesetGridToolbar::Part_Standard);
-	toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
+	toolbar->SetState(show_labels, icon_settings.tile_size, has_sort, sort_key, sort_dir, false, icon_settings.list_mode);
 	toolbar->SetIndicatorState(indicator_dogear);
 	toolbar->SetGridSpacing(grid_spacing);
 	box_sizer->Add(toolbar, wxSizerFlags().Expand().Border(wxBOTTOM, FromDIP(2)));
@@ -136,8 +126,8 @@ void AllItemsPalette::InvalidateContents() {
 void AllItemsPalette::LoadCurrentContents() {
 	EnsureBrushesLoaded();
 	if (!grid) {
-		grid = new VirtualBrushGrid(this, &tileset_def, tile_size);
-		if (is_list_mode) {
+		grid = new VirtualBrushGrid(this, &tileset_def, icon_settings.tile_size);
+		if (icon_settings.list_mode) {
 			grid->SetDisplayMode(TilesetDisplayMode::List);
 		}
 		if (has_sort) {
@@ -186,7 +176,14 @@ bool AllItemsPalette::SelectBrush(const Brush* whatbrush) {
 }
 
 void AllItemsPalette::OnSwitchIn() {
+	ReloadIconSettings();
 	LoadCurrentContents();
+}
+
+void AllItemsPalette::ReloadIconSettings() {
+	if (const PaletteIconSettings saved = LoadPaletteIconSettings(); saved != icon_settings) {
+		ShowIconSettings(saved);
+	}
 }
 
 void AllItemsPalette::SetSort(TilesetSortKey key, TilesetSortDirection dir) {
@@ -213,18 +210,23 @@ void AllItemsPalette::SetShowLabels(bool show) {
 }
 
 void AllItemsPalette::SetTileSize(int sizePx) {
-	tile_size = sizePx;
-	if (is_list_mode) {
-		is_list_mode = false;
-		if (grid) {
-			grid->SetDisplayMode(TilesetDisplayMode::Grid);
-		}
+	ChangeIconSettings(WithPaletteTileSize(sizePx));
+}
+
+void AllItemsPalette::ChangeIconSettings(const PaletteIconSettings& settings) {
+	StorePaletteIconSettings(settings);
+	g_settings.save();
+	ShowIconSettings(settings);
+}
+
+void AllItemsPalette::ShowIconSettings(const PaletteIconSettings& settings) {
+	icon_settings = settings;
+	if (grid) {
+		grid->SetDisplayMode(settings.list_mode ? TilesetDisplayMode::List : TilesetDisplayMode::Grid);
+		grid->SetTileSize(settings.tile_size);
 	}
 	if (toolbar) {
-		toolbar->SetState(show_labels, tile_size, has_sort, sort_key, sort_dir, false, is_list_mode);
-	}
-	if (grid) {
-		grid->SetTileSize(sizePx);
+		toolbar->SetState(show_labels, settings.tile_size, has_sort, sort_key, sort_dir, false, settings.list_mode);
 	}
 }
 

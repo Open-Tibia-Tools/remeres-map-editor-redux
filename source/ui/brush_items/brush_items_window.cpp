@@ -9,6 +9,7 @@
 #include "game/materials.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "palette/controls/tileset_grid_toolbar.h"
+#include "palette/palette_icon_settings.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
@@ -29,7 +30,7 @@
 
 BrushItemsGrid::BrushItemsGrid(wxWindow* parent) :
 	VirtualItemGrid(parent, wxID_ANY) {
-	SetIconSize(32);
+	SetIconSize(ResolveSupportedTileSize(g_settings.getInteger(Config::BRUSH_ITEMS_ICON_SIZE)));
 	SetShowLabels(g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS));
 	SetBrushIndicators(g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR));
 }
@@ -314,6 +315,7 @@ void BrushItemsWindow::BuildUI() {
 		if (m_grid) {
 			m_grid->SetIconSize(size);
 		}
+		g_settings.setInteger(Config::BRUSH_ITEMS_ICON_SIZE, size);
 	};
 	actions.brush_indicators = [this](bool dogEar) {
 		if (m_grid) {

@@ -217,6 +217,8 @@ void PaletteWindow::ReloadSettings(Map* map) {
 	for (auto* panel : palette_pages) {
 		if (auto* brushPanel = dynamic_cast<BrushPalettePanel*>(panel)) {
 			brushPanel->SetListType(dynamicBrushListType());
+		} else if (auto* allItems = dynamic_cast<AllItemsPalette*>(panel)) {
+			allItems->ReloadIconSettings();
 		}
 	}
 	for (const auto& hardcodedPage : hardcoded_pages) {
@@ -461,6 +463,7 @@ bool PaletteWindow::JumpToBrush(const Brush* brush, std::string_view preferredPa
 void PaletteWindow::OnSize(wxSizeEvent& event) {
 	event.Skip();
 	const wxSize sz = event.GetSize();
+	m_lastShownSize.OnResize(IsShownOnScreen(), PaneSize { .width = sz.x, .height = sz.y });
 	if (sz.x <= 0 || sz.y <= 0) {
 		return;
 	}
