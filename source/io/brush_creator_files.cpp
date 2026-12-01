@@ -4,6 +4,7 @@
 
 #include "io/brush_creator_files.h"
 
+#include "ext/pugixml.hpp"
 #include "io/collection_tileset_xml.h"
 
 #include <algorithm>

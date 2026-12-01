@@ -6,13 +6,17 @@
 #define RME_IO_BRUSH_CREATOR_XML_H_
 
 #include "brushes/creator/brush_creator_model.h"
-#include "ext/pugixml.hpp"
 
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+
+namespace pugi {
+	class xml_node;
+	class xml_document;
+}
 
 // Brush Creator export (issue #1150): the XML the editor's own data uses, built on pugixml nodes so it
 // is tested without files. Writing the files is BrushCreatorService's job.

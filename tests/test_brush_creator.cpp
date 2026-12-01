@@ -1,4 +1,5 @@
 #include "brushes/creator/brush_creator_model.h"
+#include "ext/pugixml.hpp"
 #include "io/brush_creator_files.h"
 #include "io/brush_creator_xml.h"
 #include "io/collection_tileset_xml.h"

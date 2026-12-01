@@ -4,6 +4,8 @@
 
 #include "io/brush_creator_xml.h"
 
+#include "ext/pugixml.hpp"
+
 #include <algorithm>
 #include <format>
 #include <limits>

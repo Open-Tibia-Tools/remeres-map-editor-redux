@@ -444,7 +444,7 @@ namespace BrushCreator {
 		const bool bottom = SideCoverage(mask, band, true, true) >= kCoveredSide;
 		const bool left = SideCoverage(mask, band, false, false) >= kCoveredSide;
 		const bool right = SideCoverage(mask, band, false, true) >= kCoveredSide;
-		const int sides = int(top) + int(bottom) + int(left) + int(right);
+		const int sides = static_cast<int>(top) + static_cast<int>(bottom) + static_cast<int>(left) + static_cast<int>(right);
 
 		if (sides == 1) {
 			return top ? Edge::N : bottom ? Edge::S : left ? Edge::W : Edge::E;

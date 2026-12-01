@@ -5,11 +5,13 @@
 #ifndef RME_IO_BRUSH_CREATOR_FILES_H_
 #define RME_IO_BRUSH_CREATOR_FILES_H_
 
-#include "ext/pugixml.hpp"
-
 #include <filesystem>
 #include <optional>
 #include <string_view>
+
+namespace pugi {
+	class xml_document;
+}
 
 // Brush Creator export (issue #1150): the file work that needs no editor state, so it is tested on
 // temporary folders. BrushCreatorService decides what to write.
