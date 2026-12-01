@@ -10,6 +10,17 @@
 #include <iterator>
 #include <string>
 #include <system_error>
+#include <thread>
+
+#ifdef _WIN32
+	#ifndef WIN32_LEAN_AND_MEAN
+		#define WIN32_LEAN_AND_MEAN
+	#endif
+	#ifndef NOMINMAX
+		#define NOMINMAX
+	#endif
+	#include <windows.h>
+#endif
 
 namespace {
 
@@ -121,24 +132,29 @@ TEST_CASE("an atomic write into a missing folder fails", "[atomic_file_write]") 
 }
 
 TEST_CASE("only a transient Windows error retries the replace", "[atomic_file_write]") {
+	const std::error_code none;
 	const std::error_code access_denied(5, std::system_category());
 	const std::error_code sharing_violation(32, std::system_category());
 	const std::error_code lock_violation(33, std::system_category());
 	const std::error_code not_found(2, std::system_category());
 
-	CHECK_FALSE(ShouldRetryReplace({}, false));
-	CHECK_FALSE(ShouldRetryReplace(not_found, false));
-	CHECK_FALSE(ShouldRetryReplace(std::make_error_code(std::errc::permission_denied), false));
-	// A folder in the target's place denies access for good.
-	CHECK_FALSE(ShouldRetryReplace(access_denied, true));
+	CHECK_FALSE(ShouldRetryReplace(none, none));
+	CHECK_FALSE(ShouldRetryReplace(not_found, sharing_violation));
+	CHECK_FALSE(ShouldRetryReplace(std::make_error_code(std::errc::permission_denied), sharing_violation));
+	// Access denied that opening the target shows to last: a read-only file (it opens), no
+	// permission or a folder (access denied again).
+	CHECK_FALSE(ShouldRetryReplace(access_denied, none));
+	CHECK_FALSE(ShouldRetryReplace(access_denied, access_denied));
 #ifdef _WIN32
-	CHECK(ShouldRetryReplace(access_denied, false));
-	CHECK(ShouldRetryReplace(sharing_violation, false));
-	CHECK(ShouldRetryReplace(lock_violation, false));
+	// Access denied while another process holds the target.
+	CHECK(ShouldRetryReplace(access_denied, sharing_violation));
+	CHECK(ShouldRetryReplace(access_denied, lock_violation));
+	CHECK(ShouldRetryReplace(sharing_violation, none));
+	CHECK(ShouldRetryReplace(lock_violation, none));
 #else
-	CHECK_FALSE(ShouldRetryReplace(access_denied, false));
-	CHECK_FALSE(ShouldRetryReplace(sharing_violation, false));
-	CHECK_FALSE(ShouldRetryReplace(lock_violation, false));
+	CHECK_FALSE(ShouldRetryReplace(access_denied, sharing_violation));
+	CHECK_FALSE(ShouldRetryReplace(sharing_violation, none));
+	CHECK_FALSE(ShouldRetryReplace(lock_violation, none));
 #endif
 }
 
@@ -151,3 +167,44 @@ TEST_CASE("a replace over a folder fails without waiting for retries", "[atomic_
 	CHECK(WriteFileThroughTemp(target, dir.path() / "config.toml.tmp", "lost = true\n") == TempWriteResult::ReplaceFailed);
 	CHECK(std::chrono::steady_clock::now() - start < kReplaceRetryDelay * (kReplaceAttempts - 1));
 }
+
+#ifdef _WIN32
+TEST_CASE("a replace over a read-only file fails without waiting for retries", "[atomic_file_write]") {
+	const TempDir dir;
+	const auto target = dir.path() / "config.toml";
+	writeFile(target, "old = true\n");
+	std::filesystem::permissions(target, std::filesystem::perms::owner_write | std::filesystem::perms::group_write | std::filesystem::perms::others_write, std::filesystem::perm_options::remove);
+
+	const auto start = std::chrono::steady_clock::now();
+	const TempWriteResult result = WriteFileThroughTemp(target, dir.path() / "config.toml.tmp", "new = true\n");
+	const auto elapsed = std::chrono::steady_clock::now() - start;
+	std::filesystem::permissions(target, std::filesystem::perms::owner_write, std::filesystem::perm_options::add); // lets TempDir remove it
+
+	CHECK(result == TempWriteResult::ReplaceFailed);
+	CHECK(elapsed < kReplaceRetryDelay * (kReplaceAttempts - 1));
+	CHECK(readFile(target) == "old = true\n");
+	CHECK(TargetOpenError(target).value() == 0); // opens fine: the denial is the read-only flag, not a holder
+}
+
+TEST_CASE("a replace waits for another process that holds the file open", "[atomic_file_write]") {
+	const TempDir dir;
+	const auto target = dir.path() / "config.toml";
+	writeFile(target, "old = true\n");
+
+	// Like a reader that does not share delete access (a virus scanner, another editor reading it).
+	HANDLE holder = CreateFileW(target.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	REQUIRE(holder != INVALID_HANDLE_VALUE);
+	const std::error_code while_held = TargetOpenError(target);
+	CHECK(while_held.value() == 32); // a sharing violation: someone holds it
+	std::thread release([holder]() {
+		std::this_thread::sleep_for(std::chrono::milliseconds(150));
+		CloseHandle(holder);
+	});
+
+	const TempWriteResult result = WriteFileThroughTemp(target, dir.path() / "config.toml.tmp", "new = true\n");
+	release.join();
+
+	CHECK(result == TempWriteResult::Written);
+	CHECK(readFile(target) == "new = true\n");
+}
+#endif

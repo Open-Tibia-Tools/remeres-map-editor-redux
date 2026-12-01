@@ -25,7 +25,7 @@ if (!WriteFileAtomically(path, text.str())) {
 
 ## 4. Invariants & Pitfalls
 - A failed write of the temporary file (e.g. full disk) leaves `target` untouched and removes the temporary file.
-- `std::filesystem::rename` replaces an existing file (MoveFileExW with MOVEFILE_REPLACE_EXISTING on MSVC, rename(2) on POSIX). On Windows a reader holding the file open makes it fail; only that (access denied, sharing or lock violation, target not a folder: `ShouldRetryReplace`) is retried, `kReplaceAttempts` times, `kReplaceRetryDelay` apart. Every other failure ends the save at once.
+- `std::filesystem::rename` replaces an existing file (MoveFileExW with MOVEFILE_REPLACE_EXISTING on MSVC, rename(2) on POSIX). On Windows a reader holding the file open makes it fail; only that is retried, `kReplaceAttempts` times, `kReplaceRetryDelay` apart (`ShouldRetryReplace`): a sharing or lock violation, or access denied while opening the target for deletion is a sharing violation too (`TargetOpenError`). Access denied by a read-only flag, a missing permission or a folder ends the save at once, like every other failure.
 - There is no in-place fallback. When no temporary file can be created (folder not writable) or the rename keeps failing, `WriteFileAtomically` returns false and `target` keeps its old contents: writing the real file would truncate it first.
 - A symlinked target is written through to its end file; an existing file's permissions are copied to the new one.
 - The data is not forced to disk (no fsync), so a power loss right after a save is not covered.

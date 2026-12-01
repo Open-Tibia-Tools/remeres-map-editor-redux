@@ -18,10 +18,16 @@ enum class TempWriteResult {
 inline constexpr int kReplaceAttempts = 10;
 inline constexpr std::chrono::milliseconds kReplaceRetryDelay { 50 };
 
-// True when a failed rename over `target` may succeed a moment later: on Windows when another
-// process has the file open (access denied, sharing or lock violation) and `target` is not a
-// folder. Elsewhere, and for every other error, the failure is final.
-[[nodiscard]] bool ShouldRetryReplace(const std::error_code& ec, bool target_is_directory) noexcept;
+// True when a failed rename over `target` may succeed a moment later, on Windows only: a sharing or
+// lock violation, or access denied while another process holds `target` open. `target_open_error`
+// is the result of opening `target` for deletion right after the failure (TargetOpenError): a
+// sharing or lock violation there means a holder; success or access denied mean the denial lasts
+// (read-only file, no permission, a folder). Elsewhere, and for every other error, the failure is final.
+[[nodiscard]] bool ShouldRetryReplace(const std::error_code& replace_error, const std::error_code& target_open_error) noexcept;
+
+// Windows: the error of opening `target` with delete access while sharing everything (no error when
+// it opens). Elsewhere: no error. Only asked after an access-denied rename.
+[[nodiscard]] std::error_code TargetOpenError(const std::filesystem::path& target) noexcept;
 
 // Writes `contents` to `temp_path` (in the folder of `target`), flushes and
 // closes it, then renames it over `target`. When a step fails, `target`
