@@ -37,6 +37,8 @@ namespace TileOperations {
 	void selectGround(Tile* tile);
 	void deselectGround(Tile* tile);
 	void markSelectionChanged(Tile* tile);
+	// True when both tiles select the same entities. deepCopy keeps item order, so slot by slot is exact.
+	[[nodiscard]] bool sameSelection(const Tile& live, const Tile& copy);
 
 	std::vector<std::unique_ptr<Item>> popSelectedItems(Tile* tile);
 	// Removes exactly `item` (the ground or one stacked item) from the tile and returns it.

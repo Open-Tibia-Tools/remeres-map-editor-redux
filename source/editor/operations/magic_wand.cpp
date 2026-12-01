@@ -7,6 +7,7 @@
 
 #include "editor/action.h"
 #include "editor/action_queue.h"
+#include "editor/operations/search_progress.h"
 #include "editor/editor.h"
 #include "editor/selection.h"
 #include "map/map.h"
@@ -14,8 +15,6 @@
 #include "map/tile_operations.h"
 #include "ui/gui.h"
 
-#include <algorithm>
-#include <chrono>
 #include <format>
 #include <optional>
 #include <string>
@@ -29,59 +28,8 @@
 // positions are all on the click floor while the cleared selection can hold tiles from any floor.
 namespace {
 
-	using Clock = std::chrono::steady_clock;
 	using MagicWand::Entry;
 	using MagicWand::Target;
-
-	// Opens a cancellable progress bar only when the search runs long, and throttles its updates.
-	// The bar is app-modal, so local input cannot edit the map while it pumps events, but a live
-	// server still receives remote edits through those pumps, so callers must refetch tiles by
-	// position instead of holding a Tile* across a tick. A live client gets no bar at all:
-	// pumping socket events there could close the editor under us.
-	class SearchProgress {
-	public:
-		explicit SearchProgress(bool allowed) :
-			allowed(allowed) { }
-
-		// Returns false once the user cancelled.
-		bool Tick(std::string_view phase, size_t done, size_t total) {
-			if (!allowed) {
-				return true;
-			}
-			const auto now = Clock::now();
-			if (now - last_update < std::chrono::milliseconds(100)) {
-				return true;
-			}
-			last_update = now;
-			if (!bar) {
-				if (now - started < std::chrono::milliseconds(250)) {
-					return true;
-				}
-				bar.emplace(wxstr(std::string(phase)), true, "Magic Wand");
-			}
-			const wxString text = wxstr(std::format("{} {}", phase, done));
-			if (total > 0) {
-				// Never report 100% here: SetLoadDone(100) destroys the bar, and only Finish()/
-				// ~ScopedLoadingBar may end the operation (one broadcast, no stuck live clients).
-				const size_t percent = std::min<size_t>(99, done * 100 / total);
-				g_gui.SetLoadDone(static_cast<int32_t>(percent), text);
-			} else {
-				g_gui.SetLoadText(text);
-			}
-			return !g_gui.WasLoadCancelled();
-		}
-
-		// Closing the bar also finishes the live-server operation (see LoadingManager::DestroyLoadBar).
-		void Finish() {
-			bar.reset();
-		}
-
-	private:
-		const bool allowed;
-		const Clock::time_point started = Clock::now();
-		Clock::time_point last_update = started;
-		std::optional<ScopedLoadingBar> bar;
-	};
 
 	std::string_view KindLabel(const Target& target) {
 		struct Label {
@@ -143,7 +91,7 @@ namespace MagicWand {
 		// Nameless targets still deserve a readable status line.
 		const std::string_view display_name = names.primary.empty() ? "(unnamed)" : std::string_view(names.primary);
 
-		SearchProgress progress(!editor.live_manager.IsClient());
+		SearchProgress progress(!editor.live_manager.IsClient(), "Magic Wand");
 		const auto tick = [&progress](std::string_view phase, size_t done, size_t total) {
 			return progress.Tick(phase, done, total);
 		};
@@ -180,7 +128,7 @@ namespace MagicWand {
 				TileOperations::deselect(copy.get());
 			}
 			SelectMatching(*copy, target, names, entry.select_ground);
-			if (!SameSelection(*tile, *copy)) {
+			if (!TileOperations::sameSelection(*tile, *copy)) {
 				action->addChange(std::make_unique<Change>(std::move(copy)));
 			}
 		}
@@ -209,7 +157,7 @@ namespace MagicWand {
 				}
 				std::unique_ptr<Tile> copy = TileOperations::deepCopy(tile, editor.map);
 				TileOperations::deselect(copy.get());
-				if (!SameSelection(*tile, *copy)) {
+				if (!TileOperations::sameSelection(*tile, *copy)) {
 					action->addChange(std::make_unique<Change>(std::move(copy)));
 				}
 			}

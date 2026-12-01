@@ -8,7 +8,10 @@
 #include "ui/map_popup_menu.h"
 
 #include <algorithm>
+#include <format>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "editor/editor.h"
 #include "ui/context_menu_item_facts.h"
@@ -16,6 +19,7 @@
 #include "ui/gui.h"
 #include "ui/gui_ids.h"
 #include "ui/tile_context_menu_model.h"
+#include "editor/operations/selection_narrow_plan.h"
 #include "brushes/brush.h"
 #include "game/item.h"
 #include "map/map.h"
@@ -153,6 +157,7 @@ namespace {
 				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_TILE_PROPERTIES);
 			case Command::Separator:
 			case Command::Script:
+			case Command::KeepOnly:
 				break;
 		}
 		return std::nullopt;
@@ -169,17 +174,34 @@ MapPopupMenu::~MapPopupMenu() {
 	////
 }
 
+void MapPopupMenu::AppendKeepOnlySubmenu() {
+	auto* submenu = new wxMenu();
+	for (size_t index = 0; index < SelectionNarrow::kEntityGroups.size(); ++index) {
+		const std::string_view label = SelectionNarrow::EntityGroupLabel(SelectionNarrow::kEntityGroups[index]);
+		submenu->Append(
+			MAP_POPUP_MENU_KEEP_ONLY_FIRST + static_cast<int>(index),
+			wxstr(std::string(label)),
+			wxstr(std::format("Deselect everything in the selection except {}", label))
+		);
+	}
+	wxMenuItem* item = AppendSubMenu(submenu, "Keep only", "Narrow the selection to one kind of object");
+	item->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_FILTER));
+}
+
 void MapPopupMenu::Update() {
-	// Clear the menu of all items
+	// Clear the menu of all items. Destroy (not Delete) also frees the "Keep only" submenu.
 	while (GetMenuItemCount() != 0) {
-		wxMenuItem* m_item = FindItemByPosition(0);
-		// If you add a submenu, this won't delete it.
-		Delete(m_item);
+		Destroy(FindItemByPosition(0));
 	}
 
 	for (const TileContextMenu::Entry& entry : TileContextMenu::Build(CollectFacts(editor))) {
 		if (entry.command == TileContextMenu::Command::Separator) {
 			AppendSeparator();
+			continue;
+		}
+
+		if (entry.command == TileContextMenu::Command::KeepOnly) {
+			AppendKeepOnlySubmenu();
 			continue;
 		}
 

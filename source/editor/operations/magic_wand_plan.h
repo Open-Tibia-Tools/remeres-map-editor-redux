@@ -146,9 +146,6 @@ namespace MagicWand {
 	// that share a name belong to the same selection. Creatures only ever match creatures.
 	void SelectMatching(Tile& tile, const Target& target, const TargetNames& names, bool select_ground);
 
-	// True when both tiles select the same entities. deepCopy keeps item order, so slot by slot is exact.
-	[[nodiscard]] bool SameSelection(const Tile& live, const Tile& copy);
-
 } // namespace MagicWand
 
 #endif

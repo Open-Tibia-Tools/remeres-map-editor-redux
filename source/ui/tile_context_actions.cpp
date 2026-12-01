@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "editor/editor.h"
+#include "editor/operations/selection_narrow.h"
 #include "game/item.h"
 #include "lua/lua_script_manager.h"
 #include "map/map.h"
@@ -24,6 +25,11 @@
 #include "ui/tile_properties/tile_properties_panel.h"
 
 namespace {
+
+	static_assert(
+		MAP_POPUP_MENU_KEEP_ONLY_LAST - MAP_POPUP_MENU_KEEP_ONLY_FIRST + 1 == SelectionNarrow::kEntityGroups.size(),
+		"one Keep only menu id per entity group"
+	);
 
 	void ShowAdvancedReplace(Editor& editor) {
 		// Only the entities that are actually selected: a wand selection marks single items, so
@@ -166,6 +172,10 @@ void TileContextActions::Execute(int menu_id, const TileContextTarget& target) {
 			break;
 	}
 
+	if (menu_id >= MAP_POPUP_MENU_KEEP_ONLY_FIRST && menu_id <= MAP_POPUP_MENU_KEEP_ONLY_LAST) {
+		SelectionNarrow::Apply(editor, SelectionNarrow::kEntityGroups[static_cast<size_t>(menu_id - MAP_POPUP_MENU_KEEP_ONLY_FIRST)]);
+		return;
+	}
 	if (menu_id >= MAP_POPUP_MENU_SCRIPT_FIRST && menu_id <= MAP_POPUP_MENU_SCRIPT_LAST) {
 		RunScript(menu_id - MAP_POPUP_MENU_SCRIPT_FIRST, editor, target.script_position);
 	}

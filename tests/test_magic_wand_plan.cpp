@@ -797,13 +797,13 @@ TEST_CASE("SelectMatching picks only the target entities", "[magic_wand][plan]")
 	other.addItem(std::make_unique<Item>(902, 0));
 	other.addItem(std::make_unique<Item>(903, 0));
 	TileOperations::deselect(&other);
-	REQUIRE_FALSE(MagicWand::SameSelection(tile, other));
+	REQUIRE_FALSE(TileOperations::sameSelection(tile, other));
 
 	MagicWand::SelectMatching(tile, &ground, MagicWand::TargetNames { "grass", "grass" }, true);
 	REQUIRE(tile.ground->isSelected());
 }
 
-TEST_CASE("SameSelection compares every slot", "[magic_wand][plan]") {
+TEST_CASE("TileOperations::sameSelection compares every slot", "[magic_wand][plan]") {
 	World world;
 	world.Define(950, "grass", ITEM_GROUP_GROUND);
 	world.Define(951, "wheat");
@@ -815,11 +815,11 @@ TEST_CASE("SameSelection compares every slot", "[magic_wand][plan]") {
 	copy.addItem(std::make_unique<Item>(950, 0));
 	copy.addItem(std::make_unique<Item>(951, 0));
 
-	REQUIRE(MagicWand::SameSelection(live, copy));
+	REQUIRE(TileOperations::sameSelection(live, copy));
 	copy.items[0]->select();
-	REQUIRE_FALSE(MagicWand::SameSelection(live, copy));
+	REQUIRE_FALSE(TileOperations::sameSelection(live, copy));
 	live.items[0]->select();
-	REQUIRE(MagicWand::SameSelection(live, copy));
+	REQUIRE(TileOperations::sameSelection(live, copy));
 }
 
 TEST_CASE("replace selection scope follows entity selection", "[magic_wand][plan]") {

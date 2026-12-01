@@ -74,6 +74,20 @@ TEST_CASE("several selected tiles get no per-tile entries", "[tile_context_menu]
 	REQUIRE_FALSE(Has(entries, Command::Properties));
 }
 
+TEST_CASE("Keep only is offered for one or several selected tiles, never without a selection", "[tile_context_menu]") {
+	Facts none;
+	REQUIRE_FALSE(Has(Build(none), Command::KeepOnly));
+
+	Facts one = GroundTile();
+	REQUIRE(Count(Build(one), Command::KeepOnly) == 1);
+
+	Facts many = GroundTile();
+	many.selected_tile_count = 250;
+	const auto entries = Build(many);
+	REQUIRE(Count(entries, Command::KeepOnly) == 1);
+	REQUIRE(Find(entries, Command::KeepOnly)->enabled);
+}
+
 TEST_CASE("selected ground row exposes ground entries only", "[tile_context_menu]") {
 	Facts facts = GroundTile();
 	facts.selected_item = SelectedItemFacts {};
