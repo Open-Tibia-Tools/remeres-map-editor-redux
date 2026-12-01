@@ -14,12 +14,17 @@ namespace rme::ui {
 	// frame with a transparent background. Every UI view draws creatures from
 	// it, through UiSpriteFactory: the NanoVG views directly, the wx icons on top
 	// of their background.
-	/// Composes the outfit facing `direction`. body_frame and mount_frame pick
-	/// the animation frames (0 is the still pose); frames out of range fall back to 0.
-	[[nodiscard]] SpriteFrame ComposeOutfit(GameSprite& sprite, const Outfit& outfit, Direction direction = SOUTH, int body_frame = 0, int mount_frame = 0);
+	/// Composes the outfit facing `direction` from base sprite `sprite`.
+	/// body_frame and mount_frame pick animation frames (0 is the still pose);
+	/// body_walking / mount_walking select each sprite's walking_group when present.
+	/// Frames out of range fall back to 0.
+	[[nodiscard]] SpriteFrame ComposeOutfit(
+		GameSprite& sprite, const Outfit& outfit, Direction direction = SOUTH, int body_frame = 0, int mount_frame = 0,
+		bool body_walking = false, bool mount_walking = false
+	);
 
 	/// The mount sprite an outfit rides, or nullptr.
-	[[nodiscard]] GameSprite* OutfitMountSprite(const Outfit& outfit);
+	[[nodiscard]] GameSprite* OutfitMountSprite(const Outfit& outfit, bool use_walking = false);
 
 } // namespace rme::ui
 

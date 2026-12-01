@@ -63,6 +63,7 @@ struct DatCatalogEntry {
 	uint16_t drawoffset_y = 0;
 	uint16_t minimap_color = 0;
 	bool has_light = false;
+	bool animate_always = false;
 	SpriteLight light {};
 	std::vector<uint32_t> sprite_ids;
 	std::optional<DatAnimationInfo> animation;

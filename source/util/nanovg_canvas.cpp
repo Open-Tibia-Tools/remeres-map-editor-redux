@@ -224,12 +224,17 @@ int NanoVGCanvas::AnimationFrameFor(const GameSprite& sprite) {
 }
 
 void NanoVGCanvas::NoteAnimatedSprite(const GameSprite& sprite) {
-	const int delay = rme::ui::animation::RepaintDelayMs(sprite);
-	if (delay > 0 && (m_animationDelayMs == 0 || delay < m_animationDelayMs)) {
-		m_animationDelayMs = delay;
-	}
-	if (sprite.isAnimated()) {
-		m_paintAnimatedFrames += sprite.frames;
+	NoteAnimatedStep(sprite.isAnimated() ? sprite.frames : 0, rme::ui::animation::RepaintDelayMs(sprite));
+}
+
+void NanoVGCanvas::NoteAnimatedStep(int frames, int delay_ms) {
+	if (delay_ms > 0) {
+		if (m_animationDelayMs == 0 || delay_ms < m_animationDelayMs) {
+			m_animationDelayMs = delay_ms;
+		}
+		if (frames > 1) {
+			m_paintAnimatedFrames += static_cast<size_t>(frames);
+		}
 	}
 }
 
@@ -400,25 +405,49 @@ int NanoVGCanvas::GetOrCreateOutfitTexture(GameSprite& sprite, const Outfit& out
 	int body_frame = 0;
 	int mount_frame = 0;
 	int frame_token = 0;
+	bool body_walking = false;
+	bool mount_walking = false;
 	if (CellAnimates()) {
-		const int body_now = rme::ui::animation::CurrentFrame(sprite);
-		const int mount_now = mount ? rme::ui::animation::CurrentFrame(*mount) : 0;
+		const auto body_target = rme::ui::animation::SelectCreatureAnimationSprite(sprite);
+		const auto mount_target = mount ? rme::ui::animation::SelectCreatureAnimationSprite(*mount) : rme::ui::animation::CreatureUiTarget {};
+		const int body_now = body_target.sprite
+			? rme::ui::animation::CreatureFrame(*body_target.sprite, body_target.using_walking_group)
+			: 0;
+		const int mount_now = mount_target.sprite
+			? rme::ui::animation::CreatureFrame(*mount_target.sprite, mount_target.using_walking_group)
+			: 0;
 		if (const auto token = rme::ui::animation::OutfitFrameToken(body_now, mount_now)) {
 			body_frame = body_now;
 			mount_frame = mount_now;
 			frame_token = *token;
-			NoteAnimatedSprite(sprite);
-			if (mount) {
-				NoteAnimatedSprite(*mount);
+			body_walking = body_target.using_walking_group;
+			mount_walking = mount_target.using_walking_group;
+			if (body_target.sprite) {
+				NoteAnimatedStep(
+					body_target.sprite->frames,
+					rme::ui::animation::CreatureRepaintDelayMs(*body_target.sprite, body_walking)
+				);
+			}
+			if (mount_target.sprite) {
+				NoteAnimatedStep(
+					mount_target.sprite->frames,
+					rme::ui::animation::CreatureRepaintDelayMs(*mount_target.sprite, mount_walking)
+				);
 			}
 		}
 	}
-	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(rme::ui::UiSpriteFactory::OutfitKey(sprite, outfit, direction), frame_token);
+	const uint64_t imageKey = rme::ui::animation::FrameCacheKey(
+		rme::ui::UiSpriteFactory::OutfitKey(sprite, outfit, direction, body_walking, mount_walking),
+		frame_token
+	);
 
 	if (const rme::ui::CachedImageState cached = GetCachedImage(imageKey); cached.Known()) {
 		return cached.Drawable();
 	}
-	return CreateFrameTexture(imageKey, rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame));
+	return CreateFrameTexture(
+		imageKey,
+		rme::ui::UiSpriteFactory::OutfitFrame(sprite, outfit, direction, body_frame, mount_frame, body_walking, mount_walking)
+	);
 }
 
 int NanoVGCanvas::CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame) {

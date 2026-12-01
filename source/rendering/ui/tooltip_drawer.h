@@ -225,6 +225,7 @@ protected:
 
 	std::unordered_map<uint32_t, int> spriteCache; // (itemId, sprite pattern) -> nvg image handle
 	NVGcontext* lastContext = nullptr;
+	bool lastSmoothFiltering = false;
 
 	// Helper to get or load sprite image
 	int getSpriteImage(NVGcontext* vg, uint16_t itemId, uint16_t subtype);

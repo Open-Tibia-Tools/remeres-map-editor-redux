@@ -37,6 +37,6 @@ const rme::ui::SpriteBox box = rme::ui::FitSpriteInSlot(64, 32, 0.0f, 0.0f, 32.0
 
 - An empty sprite or slot gives an empty box and draws nothing.
 - Small sprites are scaled up to the slot (the icon size setting is a zoom),
-  large ones down; NanoVG textures use nearest-neighbour unless made smooth.
+  large ones down; NanoVG UI sprite filtering follows `Config::UI_SPRITE_FILTERING` (`Nearest` default vs `Smooth`).
 - `CenteredOffset` never returns a negative offset: content larger than the
   canvas starts at 0 and is clipped by the caller.

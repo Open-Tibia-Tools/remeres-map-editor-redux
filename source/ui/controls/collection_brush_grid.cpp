@@ -51,6 +51,8 @@ CollectionBrushGrid::CollectionBrushGrid(wxWindow* parent, wxWindowID id) :
 
 CollectionBrushGrid::~CollectionBrushGrid() {
 	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
+	Unbind(wxEVT_SHOW, &CollectionBrushGrid::OnShow, this);
+	m_tooltipController.reset();
 	if (m_animTimer.IsRunning()) {
 		m_animTimer.Stop();
 	}
@@ -391,6 +393,10 @@ void CollectionBrushGrid::OnWheel(wxMouseEvent& event) {
 }
 
 void CollectionBrushGrid::OnShow(wxShowEvent& event) {
+	if (IsBeingDeleted()) {
+		event.Skip();
+		return;
+	}
 	if (m_tooltipController) {
 		m_tooltipController->OnShow(event.IsShown());
 	}

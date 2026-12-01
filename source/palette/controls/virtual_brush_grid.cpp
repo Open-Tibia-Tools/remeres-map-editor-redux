@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <unordered_set>
+#include <wx/weakref.h>
 
 namespace {
 	static constexpr int TIMER_INTERVAL = 16;
@@ -59,7 +60,7 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 	Bind(wxEVT_MOUSEWHEEL, &VirtualBrushGrid::OnWheel, this);
 	Bind(wxEVT_SIZE, &VirtualBrushGrid::OnSize, this);
 	Bind(wxEVT_SHOW, &VirtualBrushGrid::OnShow, this);
-	Bind(wxEVT_TIMER, &VirtualBrushGrid::OnTimer, this);
+	Bind(wxEVT_TIMER, &VirtualBrushGrid::OnTimer, this, m_animTimer.GetId());
 
 	RefreshBrushList();
 	UpdateLayout();
@@ -68,6 +69,11 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 
 VirtualBrushGrid::~VirtualBrushGrid() {
 	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
+	Unbind(wxEVT_SHOW, &VirtualBrushGrid::OnShow, this);
+	m_tooltipController.reset();
+	if (m_animTimer.IsRunning()) {
+		m_animTimer.Stop();
+	}
 }
 
 void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
@@ -530,14 +536,22 @@ void VirtualBrushGrid::OnSize(wxSizeEvent& event) {
 }
 
 void VirtualBrushGrid::OnShow(wxShowEvent& event) {
+	if (IsBeingDeleted()) {
+		event.Skip();
+		return;
+	}
 	if (m_tooltipController) {
 		m_tooltipController->OnShow(event.IsShown());
 	}
 	if (event.IsShown() && m_pendingScrollToSelected) {
 		// Sizers lay the page out after it is shown; scroll once that is done.
-		CallAfter([this]() {
-			UpdateLayout();
-			EnsureSelectedVisible();
+		wxWeakRef<VirtualBrushGrid> self(this);
+		CallAfter([self]() {
+			if (!self || self->IsBeingDeleted()) {
+				return;
+			}
+			self->UpdateLayout();
+			self->EnsureSelectedVisible();
 		});
 	}
 	event.Skip();

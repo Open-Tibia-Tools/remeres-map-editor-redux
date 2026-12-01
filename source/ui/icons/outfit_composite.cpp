@@ -72,21 +72,28 @@ namespace rme::ui {
 
 	} // namespace
 
-	GameSprite* OutfitMountSprite(const Outfit& outfit) {
-		return outfit.lookMount != 0 ? g_graphics.getCreatureSprite(outfit.lookMount) : nullptr;
+	GameSprite* OutfitMountSprite(const Outfit& outfit, bool use_walking) {
+		GameSprite* mount = outfit.lookMount != 0 ? g_graphics.getCreatureSprite(outfit.lookMount) : nullptr;
+		if (mount && use_walking) {
+			if (GameSprite* walking = mount->getWalkingGroup()) {
+				return walking;
+			}
+		}
+		return mount;
 	}
 
-	SpriteFrame ComposeOutfit(GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame) {
+	SpriteFrame ComposeOutfit(GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame, bool body_walking, bool mount_walking) {
+		GameSprite& body_sprite = (body_walking && sprite.getWalkingGroup()) ? *sprite.getWalkingGroup() : sprite;
 		SpriteFrame out;
-		if (sprite.width < 1 || sprite.height < 1) {
+		if (body_sprite.width < 1 || body_sprite.height < 1) {
 			return out;
 		}
 
-		body_frame = layers::ClampFrame(sprite.frames, body_frame);
-		const int dir = (sprite.pattern_x == 4) ? static_cast<int>(direction) : 0;
+		body_frame = layers::ClampFrame(body_sprite.frames, body_frame);
+		const int dir = (body_sprite.pattern_x == 4) ? static_cast<int>(direction) : 0;
 
-		GameSprite* mount = OutfitMountSprite(outfit);
-		const int pattern_z = mount ? std::min<int>(1, sprite.pattern_z - 1) : 0;
+		GameSprite* mount = OutfitMountSprite(outfit, mount_walking);
+		const int pattern_z = mount ? std::min<int>(1, body_sprite.pattern_z - 1) : 0;
 		const int mount_dir = (mount && mount->pattern_x == 4) ? static_cast<int>(direction) : 0;
 		if (mount) {
 			mount_frame = layers::ClampFrame(mount->frames, mount_frame);
@@ -94,9 +101,9 @@ namespace rme::ui {
 
 		// Bounds: the body at (0, 0), the mount shifted by its draw offset.
 		layers::Bounds bounds;
-		for (int pattern_y = 0; pattern_y < sprite.pattern_y; ++pattern_y) {
+		for (int pattern_y = 0; pattern_y < body_sprite.pattern_y; ++pattern_y) {
 			if (layers::WearsAddon(outfit.lookAddon, pattern_y)) {
-				const auto metrics = sprite.getOutfitLayoutMetrics(dir, pattern_y, pattern_z, body_frame);
+				const auto metrics = body_sprite.getOutfitLayoutMetrics(dir, pattern_y, pattern_z, body_frame);
 				bounds.Include(metrics.total_width, metrics.total_height, 0, 0);
 			}
 		}
@@ -125,9 +132,9 @@ namespace rme::ui {
 			mount_outfit.lookFeet = outfit.lookMountFeet;
 			DrawPattern(out, *mount, mount_outfit, true, mount_dir, 0, 0, mount_frame, -mount_offset.first - bounds.min_x, -mount_offset.second - bounds.min_y);
 		}
-		for (int pattern_y = 0; pattern_y < sprite.pattern_y; ++pattern_y) {
+		for (int pattern_y = 0; pattern_y < body_sprite.pattern_y; ++pattern_y) {
 			if (layers::WearsAddon(outfit.lookAddon, pattern_y)) {
-				DrawPattern(out, sprite, outfit, false, dir, pattern_y, pattern_z, body_frame, -bounds.min_x, -bounds.min_y);
+				DrawPattern(out, body_sprite, outfit, false, dir, pattern_y, pattern_z, body_frame, -bounds.min_x, -bounds.min_y);
 			}
 		}
 

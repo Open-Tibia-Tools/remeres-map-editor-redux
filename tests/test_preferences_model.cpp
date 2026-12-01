@@ -105,6 +105,7 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.paletteTooltipDelayMs == 500);
     REQUIRE(defaults.paletteTooltipTileSize == 32);
     REQUIRE(defaults.mapTooltipTileSize == 32);
+    REQUIRE(defaults.uiSpriteFiltering == 0);
     REQUIRE(defaults.autoCreateSpawn == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);
@@ -147,8 +148,19 @@ TEST_CASE("ComputePreferenceApplyEffects tracks dirty fields accurately", "[pref
     const auto containerEffects = ComputePreferenceApplyEffects(baseline, containerToggle);
     REQUIRE(containerEffects.paletteRebuildNeeded);
 
+    PreferenceDraft filteringToggle = baseline;
+    filteringToggle.uiSpriteFiltering = 1;
+    const auto filteringEffects = ComputePreferenceApplyEffects(baseline, filteringToggle);
+    REQUIRE(filteringEffects.uiSpriteFilteringChanged);
+    REQUIRE_FALSE(filteringEffects.paletteRebuildNeeded);
+
+    REQUIRE(NormalizeUiSpriteFiltering(0) == 0);
+    REQUIRE(NormalizeUiSpriteFiltering(1) == 1);
+    REQUIRE(NormalizeUiSpriteFiltering(42) == 0);
+
     const auto unchanged = ComputePreferenceApplyEffects(baseline, baseline);
     REQUIRE_FALSE(unchanged.vsyncChanged);
     REQUIRE_FALSE(unchanged.paletteRebuildNeeded);
     REQUIRE_FALSE(unchanged.floorRefreshNeeded);
+    REQUIRE_FALSE(unchanged.uiSpriteFilteringChanged);
 }

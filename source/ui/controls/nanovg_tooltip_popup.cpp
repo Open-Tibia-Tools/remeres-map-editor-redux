@@ -71,6 +71,12 @@ namespace rme::ui::tooltip {
 			return FromDIP(wxSize(220, 80));
 		}
 
+		bool IsPointerOver() const override {
+			// The popup is positioned beside the cursor so it never covers it; while shown
+			// for the hovered owner cell, treat it as hovered for On Hover UI animations.
+			return IsShownOnScreen() && (!wxTheApp || wxTheApp->IsActive());
+		}
+
 	private:
 		NanoVGTooltipPopup& owner_;
 		const INanoVGTooltipRenderer* renderer_ = nullptr;
@@ -180,7 +186,11 @@ namespace rme::ui::tooltip {
 		build_renderer_(std::move(build_renderer)) { }
 
 	NanoVGTooltipController::~NanoVGTooltipController() {
-		timer_.Stop();
+		Hide();
+		if (popup_) {
+			popup_->Destroy();
+			popup_ = nullptr;
+		}
 	}
 
 	bool NanoVGTooltipController::IsEnabled() const {

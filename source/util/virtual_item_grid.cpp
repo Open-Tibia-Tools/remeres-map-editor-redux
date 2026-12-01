@@ -71,7 +71,11 @@ VirtualItemGrid::VirtualItemGrid(wxWindow* parent, wxWindowID id) :
 
 VirtualItemGrid::~VirtualItemGrid() {
 	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
-	m_animTimer.Stop();
+	Unbind(wxEVT_SHOW, &VirtualItemGrid::OnShow, this);
+	m_tooltipController.reset();
+	if (m_animTimer.IsRunning()) {
+		m_animTimer.Stop();
+	}
 }
 
 wxSize VirtualItemGrid::CellSize() const {
@@ -311,6 +315,10 @@ void VirtualItemGrid::OnWheel(wxMouseEvent& event) {
 }
 
 void VirtualItemGrid::OnShow(wxShowEvent& event) {
+	if (IsBeingDeleted()) {
+		event.Skip();
+		return;
+	}
 	if (m_tooltipController) {
 		m_tooltipController->OnShow(event.IsShown());
 	}

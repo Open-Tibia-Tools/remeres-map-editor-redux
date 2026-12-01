@@ -126,6 +126,10 @@ public:
     {
         return draw_height > 0;
     }
+    [[nodiscard]] bool isAnimateAlways() const noexcept
+    {
+        return animate_always;
+    }
 
     // Helper for SpritePreloader to decompress data off-thread
     [[nodiscard]] static std::unique_ptr<uint8_t[]> Decompress(std::span<const uint8_t> dump, bool use_alpha, int id = 0);
@@ -182,6 +186,7 @@ public:
 	uint16_t minimap_color;
 
 	bool has_light = false;
+	bool animate_always = false;
 	SpriteLight light;
 
 	std::vector<uint32_t> sprite_ids;

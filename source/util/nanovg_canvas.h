@@ -266,14 +266,15 @@ private:
 	[[nodiscard]] int AnimationFrameFor(const GameSprite& sprite);
 	int GetOrCreateCreatureTexture(CreatureSprite& creature);
 	// A texture of a factory frame under this key; a frame that shows nothing
-	// is cached as missing. smooth: linear filtering instead of nearest.
-	int CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame, bool smooth);
-	[[nodiscard]] bool IsPointerOver() const;
+	// is cached as missing. Uses the global UI sprite filtering preference.
+	int CreateFrameTexture(uint64_t key, const rme::ui::SpriteFrame& frame);
 	void NoteAnimatedSprite(const GameSprite& sprite);
+	void NoteAnimatedStep(int frames, int delay_ms);
 	int m_animationDelayMs = 0;
 	size_t m_paintAnimatedFrames = 0;
 	bool m_animateHovered = false;
 	rme::ui::animation::Mode m_animationMode = rme::ui::animation::Mode::OnHover;
+	bool m_smoothFiltering = false;
 	bool m_pointerOver = false;
 	wxTimer m_animationTimer;
 
@@ -296,6 +297,12 @@ private:
 	int m_scrollStep = 40; // Pixels per wheel notch
 
 protected:
+	/**
+	 * @brief Whether the pointer is considered to be over this canvas for On Hover animations.
+	 * Subclasses like floating tooltip popups can override this when hovered via an owner control.
+	 */
+	[[nodiscard]] virtual bool IsPointerOver() const;
+
 	/**
 	 * @brief Sets the scroll step (pixels per wheel notch).
 	 * @param step Pixels to scroll per wheel event

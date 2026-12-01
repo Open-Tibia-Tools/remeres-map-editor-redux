@@ -39,6 +39,6 @@ if (frame && frame.visible) {
 - A returned frame is valid only until the next call into the factory.
 - The cache empties itself when `GraphicManager::getGeneration()` changes
   (client graphics cleared), since sprite pointers and item looks change.
-- Keys: sprite pointers below bit 48, frames in bits 48 to 61, items tagged
-  with bit 62, outfits with bit 63 (`ui_tile_animation.h`).
+- Keys: sprite pointers below bit 48, frames in bits 48 to 61, 32-bit item IDs via `CacheKey64` (bits 0..41) tagged with bit 62, outfits with bit 63 (`ui_tile_animation.h`; `OutfitKey` hashes `body_walking`/`mount_walking` so Idle and `walking_group` never collide).
+- Multi-tile animated items union cell occupancy across all frames in `CreateCompositeRGBA` so crop size stays constant across animation frames; `VisualSimilarityService` passes `crop_empty_cells = false`.
 - A frame that failed to compose is cached empty, so it is not retried.

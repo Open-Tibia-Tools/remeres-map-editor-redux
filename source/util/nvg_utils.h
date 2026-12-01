@@ -150,6 +150,41 @@ namespace NvgUtils {
 				}
 			}
 
+			// Multi-tile animated sprites (e.g. energy fields) may leave sub-cells empty on
+			// some frames; union cell occupancy across all frames so every frame keeps a
+			// consistent crop size instead of shrinking on sparse frames.
+			if (options.crop_empty_cells && !parts.empty() && gs.frames > 1 && (grid_cols > 1 || grid_rows > 1)
+				&& SpriteComposite::HasEmptyGridCells(grid_cols, grid_rows, cell_occupied)) {
+				for (int w = 0; w < grid_cols; ++w) {
+					for (int h = 0; h < grid_rows; ++h) {
+						const size_t cell_idx = static_cast<size_t>(w) * static_cast<size_t>(grid_rows) + static_cast<size_t>(h);
+						if (cell_occupied[cell_idx] != 0) {
+							continue;
+						}
+						for (int f = 0; f < gs.frames && cell_occupied[cell_idx] == 0; ++f) {
+							if (f == frame) {
+								continue;
+							}
+							for (int l = 0; l < gs.layers; ++l) {
+								const int spriteIdx = gs.getIndex(w, h, l, pat_x, pat_y, pattern_z, f);
+								if (spriteIdx < 0 || static_cast<size_t>(spriteIdx) >= gs.spriteList.size() || !gs.spriteList[spriteIdx]) {
+									continue;
+								}
+								auto spriteData = gs.spriteList[spriteIdx]->getRGBAData();
+								if (!spriteData) {
+									continue;
+								}
+								const auto dimensions = gs.spriteList[spriteIdx]->getDimensions();
+								if (SpriteComposite::HasVisiblePixels(spriteData.get(), dimensions.pixelCount())) {
+									cell_occupied[cell_idx] = 1;
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+
 			const SpriteComposite::OccupiedBounds bounds = options.crop_empty_cells
 				? SpriteComposite::ComputeOccupiedGridBounds(
 					grid_cols, grid_rows, std::span<const int>(metrics.column_widths.data(), static_cast<size_t>(grid_cols)),

@@ -139,6 +139,7 @@ bool GraphicsAssembler::installSpriteEntry(GraphicManager& manager, const DatCat
 	sprite_ptr->drawoffset_y = entry.drawoffset_y;
 	sprite_ptr->minimap_color = entry.minimap_color;
 	sprite_ptr->has_light = entry.has_light;
+	sprite_ptr->animate_always = entry.animate_always;
 	sprite_ptr->light = entry.light;
 	installAnimation(*sprite_ptr, entry.frames, entry.animation ? &*entry.animation : nullptr);
 
@@ -192,6 +193,7 @@ bool GraphicsAssembler::installWalkingGroup(GraphicManager& manager, const DatCa
 	walking->drawoffset_y = entry.drawoffset_y;
 	walking->minimap_color = entry.minimap_color;
 	walking->has_light = entry.has_light;
+	walking->animate_always = entry.animate_always;
 	walking->light = entry.light;
 	installAnimation(*walking, group.frames, group.animation ? &*group.animation : nullptr);
 

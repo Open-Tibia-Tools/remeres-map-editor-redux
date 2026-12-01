@@ -15,8 +15,8 @@ namespace rme::ui {
 
 	namespace {
 
-		// Item keys carry bit 62; their 26-bit range then never meets sprite
-		// pointers or outfit keys (bit 63).
+		// Item keys carry bit 62 (with 32-bit item IDs in bits 10..41 via CacheKey64),
+		// leaving bits 48..61 for FrameCacheKey and bit 63 for outfit keys.
 		constexpr uint64_t kItemKeyTag = 1ULL << 62;
 
 		SpriteFrame FromBuffer(std::unique_ptr<uint8_t[]> rgba, int width, int height) {
@@ -46,15 +46,17 @@ namespace rme::ui {
 		return cache;
 	}
 
-	uint64_t UiSpriteFactory::ItemKey(uint16_t item_id, std::optional<uint16_t> subtype) {
-		return kItemKeyTag | NvgUtils::GetCompositeSlot(item_id, subtype).CacheKey(item_id);
+	uint64_t UiSpriteFactory::ItemKey(uint32_t item_id, std::optional<uint16_t> subtype) {
+		return kItemKeyTag | NvgUtils::GetCompositeSlot(item_id, subtype).CacheKey64(item_id);
 	}
 
 	uint64_t UiSpriteFactory::SpriteKey(const GameSprite& sprite) {
 		return reinterpret_cast<uint64_t>(&sprite);
 	}
 
-	uint64_t UiSpriteFactory::OutfitKey(const GameSprite& sprite, const Outfit& outfit, Direction direction) {
+	uint64_t UiSpriteFactory::OutfitKey(
+		const GameSprite& sprite, const Outfit& outfit, Direction direction, bool body_walking, bool mount_walking
+	) {
 		return animation::OutfitCacheKey({
 			static_cast<int>(sprite.getId()),
 			outfit.lookHead,
@@ -68,10 +70,12 @@ namespace rme::ui {
 			outfit.lookMountLegs,
 			outfit.lookMountFeet,
 			static_cast<int>(direction),
+			body_walking ? 1 : 0,
+			mount_walking ? 1 : 0,
 		});
 	}
 
-	const SpriteFrame& UiSpriteFactory::Item(uint16_t item_id, std::optional<uint16_t> subtype, int frame) {
+	const SpriteFrame& UiSpriteFactory::Item(uint32_t item_id, std::optional<uint16_t> subtype, int frame) {
 		SpriteFrameCache& cache = Cache();
 		const uint64_t key = animation::FrameCacheKey(ItemKey(item_id, subtype), frame);
 		if (const SpriteFrame* cached = cache.Find(key)) {
@@ -85,7 +89,7 @@ namespace rme::ui {
 		}
 		int width = 0;
 		int height = 0;
-		auto rgba = NvgUtils::CreateCompositeRGBA(*sprite, width, height, definition.hasFlag(ItemFlag::Stackable), subtype, definition, frame);
+		auto rgba = NvgUtils::CreateCompositeRGBA(*sprite, width, height, definition.hasFlag(ItemFlag::Stackable), subtype, definition, { .frame = frame });
 		return cache.Insert(key, FromBuffer(std::move(rgba), width, height));
 	}
 
@@ -97,23 +101,28 @@ namespace rme::ui {
 		}
 		int width = 0;
 		int height = 0;
-		auto rgba = NvgUtils::CreateCompositeRGBA(sprite, width, height, std::nullopt, std::nullopt, std::nullopt, frame);
+		auto rgba = NvgUtils::CreateCompositeRGBA(sprite, width, height, std::nullopt, std::nullopt, std::nullopt, { .frame = frame });
 		return cache.Insert(key, FromBuffer(std::move(rgba), width, height));
 	}
 
-	const SpriteFrame& UiSpriteFactory::OutfitFrame(GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame) {
+	const SpriteFrame& UiSpriteFactory::OutfitFrame(
+		GameSprite& sprite, const Outfit& outfit, Direction direction, int body_frame, int mount_frame,
+		bool body_walking, bool mount_walking
+	) {
 		auto token = animation::OutfitFrameToken(body_frame, mount_frame);
 		if (!token) {
 			body_frame = 0;
 			mount_frame = 0;
+			body_walking = false;
+			mount_walking = false;
 			token = 0;
 		}
 		SpriteFrameCache& cache = Cache();
-		const uint64_t key = animation::FrameCacheKey(OutfitKey(sprite, outfit, direction), *token);
+		const uint64_t key = animation::FrameCacheKey(OutfitKey(sprite, outfit, direction, body_walking, mount_walking), *token);
 		if (const SpriteFrame* cached = cache.Find(key)) {
 			return *cached;
 		}
-		return cache.Insert(key, ComposeOutfit(sprite, outfit, direction, body_frame, mount_frame));
+		return cache.Insert(key, ComposeOutfit(sprite, outfit, direction, body_frame, mount_frame, body_walking, mount_walking));
 	}
 
 } // namespace rme::ui

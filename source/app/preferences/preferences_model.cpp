@@ -78,6 +78,8 @@ namespace rme::app::preferences {
         effects.floorRefreshNeeded
             = (baseline.floorVisibilityMode != draft.floorVisibilityMode) || (baseline.higherFloorShading != draft.higherFloorShading);
         effects.vsyncChanged = (baseline.vsyncMode != draft.vsyncMode);
+        effects.uiSpriteFilteringChanged
+            = (NormalizeUiSpriteFiltering(baseline.uiSpriteFiltering) != NormalizeUiSpriteFiltering(draft.uiSpriteFiltering));
         return effects;
     }
 
