@@ -36,6 +36,8 @@ TEST_CASE("pattern slots map to unique image cache keys", "[subtype]") {
 	REQUIRE(Slot::At(0).CacheKey(5) != Slot::At(1).CacheKey(5));
 	REQUIRE(Slot::At(0).CacheKey(5) != Slot::At(0).CacheKey(6));
 	REQUIRE(Slot::At(7).CacheKey(65535) == 67108359u);
+	REQUIRE(Slot::At(7).CacheKey64(100000) == ((uint64_t { 100000 } << 10) | (2ULL << 8) | 7ULL));
+	REQUIRE((Slot::At(7).CacheKey64(0xFFFFFFFFu) & (1ULL << 62)) == 0ULL);
 }
 
 TEST_CASE("representative stack preview follows the pattern width", "[subtype]") {

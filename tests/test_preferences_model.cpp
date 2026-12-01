@@ -27,27 +27,60 @@ TEST_CASE("PreferencesModel opacity and speed conversions", "[preferences]")
     REQUIRE(SpeedFloatToSlider(std::numeric_limits<float>::quiet_NaN(), 1, 1000) == 1);
     REQUIRE(SliderToSpeedFloat(35, false) == Catch::Approx(3.5f));
     REQUIRE(SliderToSpeedFloat(35, true) == Catch::Approx(-3.5f));
+    REQUIRE(NormalizePaletteTooltipDelayMs(0) == 100);
+    REQUIRE(NormalizePaletteTooltipDelayMs(500) == 500);
+    REQUIRE(NormalizePaletteTooltipDelayMs(9000) == 5000);
 }
 
-TEST_CASE("PreferencesModel preserves listbox palette style across persistence", "[preferences]")
+TEST_CASE("PreferencesModel preserves palette presets and listbox style across persistence", "[preferences]")
 {
-    REQUIRE(PaletteStyleSelectionIndex("32x32 px") == 0);
-    REQUIRE(PaletteStyleSelectionIndex("64x64 px") == 1);
-    REQUIRE(PaletteStyleSelectionIndex("128x128 px") == 2);
-    REQUIRE(PaletteStyleSelectionIndex("listbox") == 3);
-    REQUIRE(PaletteStyleSelectionIndex("List style") == 3);
+    REQUIRE(IsSupportedPaletteTileSize(32));
+    REQUIRE(IsSupportedPaletteTileSize(48));
+    REQUIRE(IsSupportedPaletteTileSize(64));
+    REQUIRE(IsSupportedPaletteTileSize(96));
+    REQUIRE(IsSupportedPaletteTileSize(128));
+    REQUIRE_FALSE(IsSupportedPaletteTileSize(40));
+    REQUIRE(NormalizePaletteTileSize(48) == 48);
+    REQUIRE(NormalizePaletteTileSize(96) == 96);
+    REQUIRE(NormalizePaletteTileSize(10) == 32);
 
-    REQUIRE(PaletteStyleFromSelectionIndex(3) == "listbox");
+    REQUIRE(PaletteStyleSelectionIndex("32x32 px") == 0);
+    REQUIRE(PaletteStyleSelectionIndex("48x48 px") == 1);
+    REQUIRE(PaletteStyleSelectionIndex("64x64 px") == 2);
+    REQUIRE(PaletteStyleSelectionIndex("96x96 px") == 3);
+    REQUIRE(PaletteStyleSelectionIndex("128x128 px") == 4);
+    REQUIRE(PaletteStyleSelectionIndex("listbox") == 5);
+    REQUIRE(PaletteStyleSelectionIndex("List style") == 5);
+
+    REQUIRE(PaletteStyleFromSelectionIndex(1) == "48x48 px");
+    REQUIRE(PaletteStyleFromSelectionIndex(3) == "96x96 px");
+    REQUIRE(PaletteStyleFromSelectionIndex(5) == "listbox");
+    REQUIRE(TileSizeForPaletteStyle("48x48 px", 32) == 48);
     REQUIRE(TileSizeForPaletteStyle("64x64 px", 32) == 64);
-    REQUIRE(TileSizeForPaletteStyle("listbox", 64) == 64);
-    REQUIRE(TileSizeForPaletteStyle("List style", 64) == 64);
+    REQUIRE(TileSizeForPaletteStyle("96x96 px", 32) == 96);
+    REQUIRE(TileSizeForPaletteStyle("listbox", 48) == 48);
+    REQUIRE(TileSizeForPaletteStyle("List style", 96) == 96);
 
     REQUIRE(ResolvePaletteStyleForPersistence("listbox", 32) == "listbox");
     REQUIRE(ResolvePaletteStyleForPersistence("textlistbox", 64) == "textlistbox");
-    REQUIRE(ResolvePaletteStyleForPersistence("List style", 32) == "List style");
-    REQUIRE(ResolvePaletteStyleForPersistence("List style", 64) == "List style");
-    REQUIRE(ResolvePaletteStyleForPersistence("List style", 128) == "List style");
+    REQUIRE(ResolvePaletteStyleForPersistence("List style", 48) == "List style");
+    REQUIRE(ResolvePaletteStyleForPersistence("List style", 96) == "List style");
+    REQUIRE(ResolvePaletteStyleForPersistence("32x32 px", 48) == "48x48 px");
+    REQUIRE(ResolvePaletteStyleForPersistence("32x32 px", 96) == "96x96 px");
     REQUIRE(ResolvePaletteStyleForPersistence("32x32 px", 128) == "128x128 px");
+
+    REQUIRE(NormalizeTooltipTileSize(24) == 24);
+    REQUIRE(NormalizeTooltipTileSize(32) == 32);
+    REQUIRE(NormalizeTooltipTileSize(48) == 48);
+    REQUIRE(NormalizeTooltipTileSize(64) == 64);
+    REQUIRE(NormalizeTooltipTileSize(96) == 96);
+    REQUIRE(NormalizeTooltipTileSize(128) == 32);
+    REQUIRE(TooltipTileSizeSelectionIndex(24) == 0);
+    REQUIRE(TooltipTileSizeSelectionIndex(32) == 1);
+    REQUIRE(TooltipTileSizeSelectionIndex(96) == 4);
+    REQUIRE(TooltipTileSizeFromSelectionIndex(0) == 24);
+    REQUIRE(TooltipTileSizeFromSelectionIndex(1) == 32);
+    REQUIRE(TooltipTileSizeFromSelectionIndex(4) == 96);
 }
 
 TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[preferences]")
@@ -68,6 +101,10 @@ TEST_CASE("PreferencesModel overlay defaults and preference draft defaults", "[p
     REQUIRE(defaults.borderizeDragThreshold == 6000);
     REQUIRE(defaults.minimapUpdateDelay == 333);
     REQUIRE(defaults.largeContainerIcons == true);
+    REQUIRE(defaults.paletteTooltipEnabled == true);
+    REQUIRE(defaults.paletteTooltipDelayMs == 500);
+    REQUIRE(defaults.paletteTooltipTileSize == 32);
+    REQUIRE(defaults.mapTooltipTileSize == 32);
     REQUIRE(defaults.autoCreateSpawn == true);
     REQUIRE(defaults.saveWithOtbMagicNumber == false);
     REQUIRE(defaults.antiAliasing == false);

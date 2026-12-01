@@ -38,6 +38,13 @@ namespace SubtypePattern {
 				| (static_cast<uint32_t>(kind) << 8)
 				| index;
 		}
+
+		// 64-bit cache key supporting 32-bit ServerItemId without colliding with bit 62 tags.
+		constexpr uint64_t CacheKey64(uint32_t item_id) const {
+			return (static_cast<uint64_t>(item_id) << 10)
+				| (static_cast<uint64_t>(kind) << 8)
+				| index;
+		}
 	};
 
 	// Representative stack pattern for previews without a concrete count.

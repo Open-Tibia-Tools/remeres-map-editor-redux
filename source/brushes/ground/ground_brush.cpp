@@ -138,7 +138,7 @@ inline GroundBrush* extractGroundBrushFromTile(BaseMap* map, uint32_t x, uint32_
 void GroundBrush::doBorders(BaseMap* map, Tile* tile) {
 	GroundBorderCalculator::calculate(map, tile);
 }
-void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) {
+void GroundBrush::getRelatedItems(std::vector<uint16_t>& items) const {
 	for (const auto& item_block : border_items) {
 		if (item_block.id != 0) {
 			items.push_back(item_block.id);

@@ -198,6 +198,7 @@ void FindItemDialog::buildLayout() {
 	                               TilesetGridToolbar::Part_Labels |
 	                               TilesetGridToolbar::Part_Size |
 	                               TilesetGridToolbar::Part_Indicators |
+	                               TilesetGridToolbar::Part_DecayMarkers |
 	                               TilesetGridToolbar::Part_Spacing;
 
 	grid_toolbar_ = new TilesetGridToolbar(

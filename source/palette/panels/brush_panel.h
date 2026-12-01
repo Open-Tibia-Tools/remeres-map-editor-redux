@@ -7,9 +7,7 @@
 #include "util/grid_view_options.h"
 
 enum BrushListType {
-	BRUSHLIST_ICONS_32,
-	BRUSHLIST_ICONS_64,
-	BRUSHLIST_ICONS_128,
+	BRUSHLIST_GRID,
 	BRUSHLIST_LISTBOX,
 	BRUSHLIST_TEXT_LISTBOX,
 };

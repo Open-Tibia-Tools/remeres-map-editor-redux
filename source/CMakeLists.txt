@@ -112,6 +112,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_parser.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.h
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.h
@@ -195,6 +196,9 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/palette/town/edit_town_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_window.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/virtual_brush_grid.h
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_decay_check.h
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_model.h
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_card.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/tileset_grid_toolbar.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/palette_search_ctrl.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/panels/brush_palette_panel.h
@@ -321,6 +325,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/outfit_color_palette.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/sortable_list_box.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/modern_button.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/hover_delay.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/nanovg_tooltip_popup.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/themed_button.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/choice_wheel_guard.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/section_box.h
@@ -479,6 +485,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_surface.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/brush_items/brush_items_window.h
     ${CMAKE_CURRENT_LIST_DIR}/util/common.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/composite_bounds.h
     ${CMAKE_CURRENT_LIST_DIR}/util/number_input.h
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_view_options.h
     ${CMAKE_CURRENT_LIST_DIR}/util/json.h
@@ -623,6 +630,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_decay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_resolver.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_store_builder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definitions_loader.cpp
@@ -692,6 +700,9 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/palette/town/edit_town_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/palette_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/virtual_brush_grid.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_decay_check.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_model.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/palette/controls/brush_tooltip_card.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/tileset_grid_toolbar.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/controls/palette_search_ctrl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/panels/brush_palette_panel.cpp
@@ -779,6 +790,8 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/selection_controller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/selection_picker.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/tooltip_drawer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/tooltip_layout.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/tooltip_layout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/zoom_controller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/fps_counter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/icon_renderer.h
@@ -791,6 +804,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/outfit_color_palette.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/sortable_list_box.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/modern_button.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/nanovg_tooltip_popup.cpp
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/floor_below_offset_dialog.cpp

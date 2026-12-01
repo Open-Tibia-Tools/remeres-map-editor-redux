@@ -88,6 +88,7 @@ struct DrawingOptions {
 	bool highlight_locked_doors;
 	bool show_blocking;
 	bool show_tooltips;
+	int map_tooltip_tile_size = 32;
 
 	bool show_as_minimap;
 	bool show_only_colors;

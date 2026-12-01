@@ -32,7 +32,6 @@ public:
 	size_t GetItemCount() const override;
 	uint16_t GetItem(size_t index) const override;
 	wxString GetItemName(size_t index) const override;
-	wxString GetItemTooltip(size_t index) const override;
 	bool IsItemSelected(int index) const override;
 
 	void SetSort(TilesetSortKey key, TilesetSortDirection dir) override;

@@ -64,6 +64,7 @@ public:
 	uint32_t GetGLTexture(std::string_view assetPath);
 
 	// Cleanup
+	void InvalidateNanoVGContext(NVGcontext* vg);
 	void ClearCache();
 
 private:

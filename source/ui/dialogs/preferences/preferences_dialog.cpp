@@ -160,13 +160,17 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::PALETTE_TILE_SIZE, draft.paletteTileSize);
             g_settings.setInteger(Config::THEME, draft.theme);
             g_settings.setInteger(Config::USE_LARGE_CONTAINER_ICONS, draft.largeContainerIcons);
+            g_settings.setInteger(Config::PALETTE_TOOLTIP_ENABLED, draft.paletteTooltipEnabled);
+            g_settings.setInteger(Config::PALETTE_TOOLTIP_DELAY_MS, draft.paletteTooltipDelayMs);
+            g_settings.setInteger(Config::PALETTE_TOOLTIP_TILE_SIZE, draft.paletteTooltipTileSize);
+            g_settings.setInteger(Config::MAP_TOOLTIP_TILE_SIZE, draft.mapTooltipTileSize);
 
             // Compatibility
             g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
         }
 
-        constexpr std::array<Config::Key, 40> kSnapshotIntKeys {{
+        constexpr std::array<Config::Key, 44> kSnapshotIntKeys {{
             Config::WELCOME_DIALOG,
             Config::USE_UPDATER,
             Config::ONLY_ONE_INSTANCE,
@@ -205,6 +209,10 @@ namespace rme::ui::dialogs {
             Config::PALETTE_TILE_SIZE,
             Config::THEME,
             Config::USE_LARGE_CONTAINER_ICONS,
+            Config::PALETTE_TOOLTIP_ENABLED,
+            Config::PALETTE_TOOLTIP_DELAY_MS,
+            Config::PALETTE_TOOLTIP_TILE_SIZE,
+            Config::MAP_TOOLTIP_TILE_SIZE,
             Config::WAYPOINT_STORAGE_FORMAT,
             Config::SAVE_WITH_OTB_MAGIC_NUMBER,
         }};
@@ -873,7 +881,9 @@ namespace rme::ui::dialogs {
         auto* styleSec = addSection("Palettes & Appearance");
         m_paletteStyleChoice = MakeChoice(styleSec->Host());
         m_paletteStyleChoice->Append("32x32 px (Standard)");
+        m_paletteStyleChoice->Append("48x48 px (Medium)");
         m_paletteStyleChoice->Append("64x64 px (Large)");
+        m_paletteStyleChoice->Append("96x96 px (Very Large)");
         m_paletteStyleChoice->Append("128x128 px (Extra Large)");
         m_paletteStyleChoice->Append("List style");
         styleSec->AddFormRow(
@@ -889,6 +899,51 @@ namespace rme::ui::dialogs {
             styleSec, "Large container view icons",
             "Renders 32x32 item slots instead of compact 16x16 slots inside Container Properties windows."
         );
+        m_paletteTooltipsChk = AddCheckBoxRow(
+            styleSec, "Show grid and palette tooltips",
+            "Shows detailed NanoVG tooltip cards when hovering brushes or items in palettes and item grids."
+        );
+        auto* tooltipDelayRow = new wxBoxSizer(wxHORIZONTAL);
+        m_paletteTooltipDelaySlider = new wxSlider(styleSec->Host(), wxID_ANY, 5, 1, 50);
+        m_paletteTooltipDelaySlider->SetMinSize(FromDIP(wxSize(180, 26)));
+        tooltipDelayRow->Add(m_paletteTooltipDelaySlider, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, FromDIP(8)));
+        m_paletteTooltipDelayLbl = new wxStaticText(
+            styleSec->Host(), wxID_ANY, "0.5 s", wxDefaultPosition, wxDefaultSize, wxALIGN_RIGHT | wxST_NO_AUTORESIZE
+        );
+        m_paletteTooltipDelayLbl->SetMinSize(wxSize(FromDIP(46), -1));
+        m_paletteTooltipDelayLbl->SetForegroundColour(Theme::Get(Theme::Role::Text));
+        m_paletteTooltipDelayLbl->SetBackgroundColour(styleSec->Host()->GetBackgroundColour());
+        tooltipDelayRow->Add(m_paletteTooltipDelayLbl, wxSizerFlags().CenterVertical());
+        styleSec->AddFormSizerRow(
+            "Tooltip Hover Delay:", tooltipDelayRow, true,
+            "How long the pointer must rest on a palette or item cell before the NanoVG tooltip appears (0.1 s to 5.0 s)."
+        );
+        auto appendTooltipSizes = [](wxChoice* choice) {
+            constexpr std::array<const char*, 5> kSizeLabels {{
+                "24x24 px (Compact)",
+                "32x32 px (Default)",
+                "48x48 px (Large)",
+                "64x64 px (Extra Large)",
+                "96x96 px (Huge)",
+            }};
+            for (const char* label : kSizeLabels) {
+                choice->Append(label);
+            }
+        };
+        m_paletteTooltipTileSizeChoice = MakeChoice(styleSec->Host());
+        appendTooltipSizes(m_paletteTooltipTileSizeChoice);
+        styleSec->AddFormRow(
+            "Tileset Tooltip Tile Size:", m_paletteTooltipTileSizeChoice, true,
+            "Slot size for the header icon and variant/autoborder tiles inside palette and item-grid NanoVG tooltip cards."
+        );
+        m_mapTooltipTileSizeChoice = MakeChoice(styleSec->Host());
+        appendTooltipSizes(m_mapTooltipTileSizeChoice);
+        styleSec->AddFormRow(
+            "Map Tooltip Tile Size:", m_mapTooltipTileSizeChoice, true,
+            "Slot size for the item icon and container contents grid in NanoVG tooltips drawn on the map canvas."
+        );
+        m_paletteTooltipsChk->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { UpdatePaletteTooltipControls(); });
+        m_paletteTooltipDelaySlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdatePaletteTooltipControls(); });
         layout->Add(styleSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
 
         scroll->SetSizer(layout);
@@ -995,6 +1050,10 @@ namespace rme::ui::dialogs {
         draft.paletteTileSize = g_settings.getInteger(Config::PALETTE_TILE_SIZE);
         draft.theme = std::clamp(g_settings.getInteger(Config::THEME), 0, 2);
         draft.largeContainerIcons = g_settings.getBoolean(Config::USE_LARGE_CONTAINER_ICONS);
+        draft.paletteTooltipEnabled = g_settings.getBoolean(Config::PALETTE_TOOLTIP_ENABLED);
+        draft.paletteTooltipDelayMs = NormalizePaletteTooltipDelayMs(g_settings.getInteger(Config::PALETTE_TOOLTIP_DELAY_MS));
+        draft.paletteTooltipTileSize = NormalizeTooltipTileSize(g_settings.getInteger(Config::PALETTE_TOOLTIP_TILE_SIZE));
+        draft.mapTooltipTileSize = NormalizeTooltipTileSize(g_settings.getInteger(Config::MAP_TOOLTIP_TILE_SIZE));
 
         const int wp = g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT);
         draft.waypointStorageFormat = (wp >= 0 && wp <= 2) ? wp : 0;
@@ -1076,6 +1135,13 @@ namespace rme::ui::dialogs {
         m_paletteStyleChoice->SetSelection(m_initialPaletteSelection);
         m_themeChoice->SetSelection(std::clamp(draft.theme, 0, 2));
         m_largeContainerIconsChk->SetValue(draft.largeContainerIcons);
+        m_paletteTooltipsChk->SetValue(draft.paletteTooltipEnabled);
+        m_paletteTooltipDelaySlider->SetValue(
+            std::clamp(static_cast<int>(std::lround(NormalizePaletteTooltipDelayMs(draft.paletteTooltipDelayMs) / 100.0)), 1, 50)
+        );
+        m_paletteTooltipTileSizeChoice->SetSelection(TooltipTileSizeSelectionIndex(draft.paletteTooltipTileSize));
+        m_mapTooltipTileSizeChoice->SetSelection(TooltipTileSizeSelectionIndex(draft.mapTooltipTileSize));
+        UpdatePaletteTooltipControls();
 
         m_waypointStorageChoice->SetSelection(std::clamp(draft.waypointStorageFormat, 0, 2));
         m_saveOtbMagicChk->SetValue(draft.saveWithOtbMagicNumber);
@@ -1139,6 +1205,10 @@ namespace rme::ui::dialogs {
         draft.paletteTileSize = TileSizeForPaletteStyle(draft.paletteDynamicStyle, g_settings.getInteger(Config::PALETTE_TILE_SIZE));
         draft.theme = std::clamp(m_themeChoice->GetSelection(), 0, 2);
         draft.largeContainerIcons = m_largeContainerIconsChk->GetValue();
+        draft.paletteTooltipEnabled = m_paletteTooltipsChk->GetValue();
+        draft.paletteTooltipDelayMs = NormalizePaletteTooltipDelayMs(m_paletteTooltipDelaySlider->GetValue() * 100);
+        draft.paletteTooltipTileSize = TooltipTileSizeFromSelectionIndex(m_paletteTooltipTileSizeChoice->GetSelection());
+        draft.mapTooltipTileSize = TooltipTileSizeFromSelectionIndex(m_mapTooltipTileSizeChoice->GetSelection());
 
         draft.waypointStorageFormat = std::clamp(m_waypointStorageChoice->GetSelection(), 0, 2);
         draft.saveWithOtbMagicNumber = m_saveOtbMagicChk->GetValue();
@@ -1251,6 +1321,21 @@ namespace rme::ui::dialogs {
         }
     }
 
+    void PreferencesDialog::UpdatePaletteTooltipControls()
+    {
+        const bool enabled = m_paletteTooltipsChk && m_paletteTooltipsChk->GetValue();
+        if (m_paletteTooltipDelaySlider) {
+            m_paletteTooltipDelaySlider->Enable(enabled);
+        }
+        if (m_paletteTooltipDelayLbl && m_paletteTooltipDelaySlider) {
+            m_paletteTooltipDelayLbl->Enable(enabled);
+            m_paletteTooltipDelayLbl->SetLabelText(wxstr(std::format("{:.1f} s", m_paletteTooltipDelaySlider->GetValue() / 10.0)));
+        }
+        if (m_paletteTooltipTileSizeChoice) {
+            m_paletteTooltipTileSizeChoice->Enable(enabled);
+        }
+    }
+
     void PreferencesDialog::RebuildTabIcons()
     {
         if (!m_tabs) {
@@ -1330,6 +1415,12 @@ namespace rme::ui::dialogs {
             if (lbl) {
                 lbl->SetForegroundColour(subtle);
                 lbl->SetBackgroundColour(surf);
+            }
+        }
+        for (auto* lbl : {m_higherFloorShadeLbl, m_scrollSpeedLbl, m_zoomSpeedLbl, m_paletteTooltipDelayLbl}) {
+            if (lbl) {
+                lbl->SetForegroundColour(text);
+                lbl->SetBackgroundColour(lbl->GetParent()->GetBackgroundColour());
             }
         }
         if (m_defaultsBtn) {

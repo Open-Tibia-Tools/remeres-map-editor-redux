@@ -151,6 +151,52 @@ namespace rme::ui::grid {
 		nvgFill(vg);
 	}
 
+	void DrawDecayBadge(NVGcontext* vg, const wxRect& iconRect) {
+		nvgSave(vg);
+		const float scale = std::clamp(static_cast<float>(iconRect.width) / 32.0f, 1.0f, 2.5f);
+		const float badgeSz = std::round(12.0f * scale);
+		const float radius = badgeSz * 0.5f;
+		const float cx = static_cast<float>(iconRect.x + 1) + radius;
+		const float cy = static_cast<float>(iconRect.y + 1) + radius;
+
+		const NVGcolor amber = NvgColor(Theme::Role::Warning);
+
+		// Dark circular backdrop so the hourglass reads clearly over both light and dark sprites.
+		nvgBeginPath(vg);
+		const wxColour pillBg = Theme::Get(Theme::Role::TooltipSlotBg);
+		nvgCircle(vg, cx, cy, radius);
+		nvgFillColor(vg, nvgRGBA(pillBg.Red(), pillBg.Green(), pillBg.Blue(), 220));
+		nvgFill(vg);
+		nvgStrokeColor(vg, nvgRGBAf(amber.r, amber.g, amber.b, 0.86f));
+		nvgStrokeWidth(vg, std::max(1.0f, 0.9f * scale));
+		nvgStroke(vg);
+
+		// Hourglass caps + top/bottom bulbs in one consistent colour.
+		const float hw = radius * 0.44f;
+		const float hh = radius * 0.50f;
+		nvgStrokeColor(vg, amber);
+		nvgFillColor(vg, amber);
+		nvgStrokeWidth(vg, std::max(1.0f, 1.0f * scale));
+		nvgLineCap(vg, NVG_ROUND);
+		nvgLineJoin(vg, NVG_ROUND);
+
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, cx - hw, cy - hh);
+		nvgLineTo(vg, cx + hw, cy - hh);
+		nvgMoveTo(vg, cx - hw, cy + hh);
+		nvgLineTo(vg, cx + hw, cy + hh);
+		nvgStroke(vg);
+
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, cx - hw * 0.85f, cy - hh);
+		nvgLineTo(vg, cx + hw * 0.85f, cy - hh);
+		nvgLineTo(vg, cx - hw * 0.85f, cy + hh);
+		nvgLineTo(vg, cx + hw * 0.85f, cy + hh);
+		nvgClosePath(vg);
+		nvgFill(vg);
+		nvgRestore(vg);
+	}
+
 	wxRect DrawCardChrome(
 		NVGcontext* vg,
 		const wxRect& cell,
@@ -266,17 +312,15 @@ namespace rme::ui::grid {
 			return;
 		}
 
-		// The sprite always fills the icon box: the icon size setting is the
-		// zoom factor, so a 32px tile is drawn at 64 or 128 when asked for.
-		const float drawX = static_cast<float>(iconRect.x);
-		const float drawY = static_cast<float>(iconRect.y);
-		const float drawWidth = static_cast<float>(iconRect.width);
-		const float drawHeight = static_cast<float>(iconRect.height);
-
-		nvgBeginPath(vg);
-		nvgRect(vg, drawX, drawY, drawWidth, drawHeight);
-		nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawWidth, drawHeight, 0.0f, texture, 1.0f));
-		nvgFill(vg);
+		// Preserve cropped composite proportions inside square grid cells while filling 1:1 slots.
+		NvgUtils::DrawAspectFitTexture(
+			vg,
+			texture,
+			static_cast<float>(iconRect.x),
+			static_cast<float>(iconRect.y),
+			static_cast<float>(iconRect.width),
+			static_cast<float>(iconRect.height)
+		);
 	}
 
 	void DrawCellLabel(NVGcontext* vg, const wxRect& cell, const wxString& text, bool selected, LabelCache& cache) {

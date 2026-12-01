@@ -77,6 +77,7 @@ void Brushes::clear() {
 		entry.second.reset();
 	}
 	borders.clear();
+	++generation_;
 }
 
 void Brushes::init() {
@@ -161,6 +162,7 @@ bool Brushes::unserializeBrush(pugi::xml_node node, std::vector<std::string>& wa
 		if (newBrush) {
 			brushes.emplace(brush->getName(), std::move(newBrush));
 		}
+		++generation_;
 		return true;
 	}
 
@@ -183,7 +185,8 @@ bool Brushes::unserializeBrush(pugi::xml_node node, std::vector<std::string>& wa
 		if (otherBrush != brush) {
 			warnings.push_back(std::format("Duplicate brush name {}. Undefined behaviour may ensue.", brush->getName()));
 		} else {
-			// Don't insert
+			// Don't insert; existing brush was mutated in-place by load() above.
+			++generation_;
 			return true;
 		}
 	}
@@ -191,6 +194,7 @@ bool Brushes::unserializeBrush(pugi::xml_node node, std::vector<std::string>& wa
 	if (newBrush) {
 		brushes.emplace(brush->getName(), std::move(newBrush));
 	}
+	++generation_;
 	return true;
 }
 
@@ -216,6 +220,7 @@ bool Brushes::unserializeBorder(pugi::xml_node node, std::vector<std::string>& w
 void Brushes::addBrush(std::unique_ptr<Brush> brush) {
 	const std::string name = brush->getName();
 	brushes.emplace(name, std::move(brush));
+	++generation_;
 }
 
 Brush* Brushes::getBrush(std::string_view name) const {

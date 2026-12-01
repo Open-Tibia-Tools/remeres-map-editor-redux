@@ -11,7 +11,6 @@
 
 #define NANOVG_GL3_IMPLEMENTATION
 #include "util/nvg_utils.h"
-#include "game/subtype_pattern.h"
 #include <nanovg_gl.h>
 #include "rendering/core/graphics.h"
 #include "ui/icons/sprite_icon_service.h"
@@ -55,9 +54,13 @@ NanoVGCanvas::NanoVGCanvas(wxWindow* parent, wxWindowID id, long style) :
 }
 
 NanoVGCanvas::~NanoVGCanvas() {
+	if (m_nvg) {
+		IMAGE_MANAGER.InvalidateNanoVGContext(m_nvg.get());
+	}
 	if (m_glContext) {
 		if (MakeContextCurrent()) {
 			ClearImageCache();
+			m_nvg.reset();
 		}
 	}
 	g_gl_context.UnregisterCanvas(this);
@@ -74,7 +77,9 @@ void NanoVGCanvas::InitGL() {
 		return;
 	}
 
-	SetCurrent(*m_glContext);
+	if (!MakeContextCurrent()) {
+		return;
+	}
 
 	if (!gladLoadGL()) {
 		return;
@@ -138,12 +143,18 @@ void NanoVGCanvas::OnPaint(wxPaintEvent&) {
 }
 
 void NanoVGCanvas::OnSize(wxSizeEvent& evt) {
-	UpdateScrollbar(m_contentHeight);
+	if (HasFlag(wxVSCROLL)) {
+		UpdateScrollbar(m_contentHeight);
+	}
 	Refresh();
 	evt.Skip();
 }
 
 void NanoVGCanvas::OnMouseWheel(wxMouseEvent& evt) {
+	if (!HasFlag(wxVSCROLL)) {
+		evt.Skip();
+		return;
+	}
 	int rotation = evt.GetWheelRotation();
 	m_scrollPos -= (rotation / 120) * m_scrollStep;
 
@@ -192,12 +203,12 @@ void NanoVGCanvas::SetScrollPosition(int pos) {
 	Refresh();
 }
 
-int NanoVGCanvas::GetOrCreateItemImage(uint16_t itemId, std::optional<uint16_t> subtype) {
+int NanoVGCanvas::GetOrCreateItemImage(uint32_t itemId, std::optional<uint16_t> subtype) {
 	const auto slot = NvgUtils::GetCompositeSlot(itemId, subtype);
 	// m_imageCache is shared with outfit (lookType << 16), icon and sprite pointer keys.
-	// Tag item keys so their 26-bit range cannot overlap those spaces.
+	// Tag item keys so their range cannot overlap those spaces.
 	constexpr uint64_t kItemImageKeyTag = 1ULL << 62;
-	const uint64_t imageKey = kItemImageKeyTag | slot.CacheKey(itemId);
+	const uint64_t imageKey = kItemImageKeyTag | slot.CacheKey64(itemId);
 	int tex = GetCachedImage(imageKey);
 	if (tex != 0) {
 		return (tex > 0) ? tex : 0;
@@ -324,99 +335,18 @@ int NanoVGCanvas::GetOrCreateEditorIconTexture(NVGcontext* vg, EditorIcon* icon,
 }
 
 int NanoVGCanvas::CreateGameSpriteTexture(NVGcontext* vg, GameSprite* gs, uint64_t spriteId, std::optional<bool> is_stackable_opt) {
-	// Calculate composite size
-	bool is_stackable = false;
-	if (is_stackable_opt.has_value()) {
-		is_stackable = *is_stackable_opt;
-	} else if (gs && gs->getId() != 0) {
-		if (const auto sid = g_item_definitions.findByClientId(gs->getId())) {
-			is_stackable = g_item_definitions.get(*sid).hasFlag(ItemFlag::Stackable);
-		}
-	}
-	const int pattern_x = is_stackable ? SubtypePattern::RepresentativeIndex(gs->pattern_x) : 0;
-	const auto metrics = gs->getPlainLayoutMetrics(-1, pattern_x, 0, 0, 0);
-	int w = metrics.total_width;
-	int h = metrics.total_height;
-	if (w <= 0 || h <= 0) {
+	if (!gs || gs->spriteList.empty()) {
 		return 0;
 	}
 
-	// Create composite RGBA buffer
-	size_t bufferSize = static_cast<size_t>(w) * h * 4;
-	std::vector<uint8_t> composite(bufferSize, 0);
-	bool hasVisiblePixels = false;
-
-	// Composite all layers
-	for (int l = 0; l < gs->layers; ++l) {
-		for (int sw = 0; sw < gs->width; ++sw) {
-			for (int sh = 0; sh < gs->height; ++sh) {
-				int idx = gs->getIndex(sw, sh, l, pattern_x, 0, 0, 0);
-				if (idx < 0 || static_cast<size_t>(idx) >= gs->spriteList.size()) {
-					continue;
-				}
-
-				auto image = gs->spriteList[idx];
-				if (!image) {
-					continue;
-				}
-
-				auto data = image->getRGBAData();
-				if (!data) {
-					continue;
-				}
-				const auto dimensions = image->getDimensions();
-
-				int part_x = 0;
-				for (int column = sw + 1; column < gs->width; ++column) {
-					part_x += metrics.column_widths[column];
-				}
-				int part_y = 0;
-				for (int row = sh + 1; row < gs->height; ++row) {
-					part_y += metrics.row_heights[row];
-				}
-
-				for (int sy = 0; sy < dimensions.height; ++sy) {
-					for (int sx = 0; sx < dimensions.width; ++sx) {
-						int dy = part_y + sy;
-						int dx = part_x + sx;
-						if (dx < 0 || dx >= w || dy < 0 || dy >= h) {
-							continue;
-						}
-						int di = (dy * w + dx) * 4;
-						int si = (sy * dimensions.width + sx) * 4;
-
-						uint8_t sa = data[si + 3];
-						if (sa == 0) {
-							continue;
-						}
-
-						hasVisiblePixels = true;
-
-						if (sa == 255) {
-							composite[di + 0] = data[si + 0];
-							composite[di + 1] = data[si + 1];
-							composite[di + 2] = data[si + 2];
-							composite[di + 3] = 255;
-						} else {
-							float a = sa / 255.0f;
-							float ia = 1.0f - a;
-							composite[di + 0] = static_cast<uint8_t>(data[si + 0] * a + composite[di + 0] * ia);
-							composite[di + 1] = static_cast<uint8_t>(data[si + 1] * a + composite[di + 1] * ia);
-							composite[di + 2] = static_cast<uint8_t>(data[si + 2] * a + composite[di + 2] * ia);
-							composite[di + 3] = std::max(composite[di + 3], sa);
-						}
-					}
-				}
-			}
-		}
-	}
-
-	if (!hasVisiblePixels) {
+	int w = 0;
+	int h = 0;
+	auto composite = NvgUtils::CreateCompositeRGBA(*gs, w, h, is_stackable_opt);
+	if (!composite || w <= 0 || h <= 0) {
 		return 0;
 	}
 
-	// Create NanoVG image
-	return GetOrCreateImage(spriteId, composite.data(), w, h);
+	return GetOrCreateImage(spriteId, composite.get(), w, h);
 }
 
 int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uint64_t spriteId) {
@@ -486,6 +416,11 @@ int NanoVGCanvas::CreateGenericSpriteTexture(NVGcontext* vg, Sprite* sprite, uin
 }
 
 void NanoVGCanvas::UpdateScrollbar(int contentHeight) {
+	if (!HasFlag(wxVSCROLL)) {
+		m_contentHeight = 0;
+		m_scrollPos = 0;
+		return;
+	}
 	m_contentHeight = contentHeight;
 	int h = GetClientSize().y;
 	int maxScroll = std::max(0, contentHeight - h);

@@ -1,6 +1,7 @@
 #ifndef RME_ITEM_DEFINITION_FRAGMENTS_H_
 #define RME_ITEM_DEFINITION_FRAGMENTS_H_
 
+#include "item_definitions/core/item_decay.h"
 #include "item_definitions/core/item_definition_types.h"
 #include "app/client_version.h"
 
@@ -70,6 +71,7 @@ struct XmlItemFragment {
 	std::optional<uint32_t> charges;
 	std::optional<uint16_t> rotate_to;
 	std::optional<uint16_t> way_speed;
+	std::optional<ItemDecayInfo> decay;
 };
 
 struct ResolvedItemDefinitionRow {
@@ -98,6 +100,8 @@ struct ResolvedItemDefinitionRow {
 	std::string editor_suffix;
 	std::string description;
 	std::string passive_metadata_json;
+	ItemDecayInfo decay_info;
+	ItemDecayState decay_state = ItemDecayState::Permanent;
 };
 
 struct ItemDefinitionVersionInfo {

@@ -301,6 +301,9 @@ rme_add_catch2_test(test_lasso_geometry tests/test_lasso_geometry.cpp)
 
 # --- Unit test for lasso gesture state machine ---
 rme_add_catch2_test(test_lasso_gesture tests/test_lasso_gesture.cpp)
+rme_add_catch2_test(test_palette_tooltip_model tests/test_palette_tooltip_model.cpp source/palette/controls/brush_tooltip_model.cpp)
+rme_add_catch2_test(test_tooltip_layout tests/test_tooltip_layout.cpp source/rendering/ui/tooltip_layout.cpp)
+rme_add_catch2_test(test_composite_bounds tests/test_composite_bounds.cpp)
 
 # --- Unit test for box/lasso selection floor scope ---
 rme_add_catch2_test(test_selection_floor_scope tests/test_selection_floor_scope.cpp)
@@ -386,8 +389,11 @@ rme_add_catch2_test(test_startup_value_fit tests/test_startup_value_fit.cpp)
 # --- Unit tests for Welcome Screen recent store, display formatting, and client matching ---
 rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cpp)
 
-# --- Unit tests for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
+# --- Unit test for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
 rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
+
+# --- Unit tests for item decay attribute parsing and chain state resolution ---
+rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)
 
 # --- Unit test for pure border ground-variant placement decisions ---
 rme_add_catch2_test(test_ground_border_placement tests/test_ground_border_placement.cpp)

@@ -1,4 +1,5 @@
 #include "palette/panels/brush_panel.h"
+#include "app/preferences/preferences_model.h"
 #include "ui/gui.h"
 #include "app/settings.h"
 #include "palette/palette_window.h" // For PaletteWindow dynamic_casts
@@ -19,7 +20,7 @@ BrushPanel::BrushPanel(wxWindow* parent) :
 	indicator_dogear(g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR)),
 	grid_spacing((g_settings.getInteger(Config::PALETTE_GRID_SPACING) == 2 || g_settings.getInteger(Config::PALETTE_GRID_SPACING) == 6) ? g_settings.getInteger(Config::PALETTE_GRID_SPACING) : 4),
 	loaded(false),
-	list_type(BRUSHLIST_ICONS_32) {
+	list_type(BRUSHLIST_GRID) {
 	sizer = new wxBoxSizer(wxVERTICAL);
 	SetSizerAndFit(sizer);
 }
@@ -29,17 +30,7 @@ BrushPanel::~BrushPanel() {
 }
 
 void BrushPanel::SetDisplayMode(TilesetDisplayMode mode) {
-	if (mode == TilesetDisplayMode::List) {
-		list_type = BRUSHLIST_LISTBOX;
-	} else {
-		if (tile_size_px == 64) {
-			list_type = BRUSHLIST_ICONS_64;
-		} else if (tile_size_px == 128) {
-			list_type = BRUSHLIST_ICONS_128;
-		} else {
-			list_type = BRUSHLIST_ICONS_32;
-		}
-	}
+	list_type = (mode == TilesetDisplayMode::List) ? BRUSHLIST_LISTBOX : BRUSHLIST_GRID;
 	if (brushbox) {
 		brushbox->SetDisplayMode(mode);
 	}
@@ -56,27 +47,17 @@ void BrushPanel::SetListType(BrushListType ltype) {
 	if (list_type != ltype) {
 		InvalidateContents();
 		list_type = ltype;
-		if (ltype == BRUSHLIST_ICONS_32) {
-			tile_size_px = 32;
-		} else if (ltype == BRUSHLIST_ICONS_64) {
-			tile_size_px = 64;
-		} else if (ltype == BRUSHLIST_ICONS_128) {
-			tile_size_px = 128;
-		}
 	}
 }
 
 void BrushPanel::SetListType(wxString ltype) {
-	if (ltype == "32x32 px" || ltype == "small icons" || ltype == "large icons") {
-		SetListType(BRUSHLIST_ICONS_32);
-	} else if (ltype == "64x64 px") {
-		SetListType(BRUSHLIST_ICONS_64);
-	} else if (ltype == "128x128 px") {
-		SetListType(BRUSHLIST_ICONS_128);
-	} else if (ltype == "listbox" || ltype == "List style") {
+	if (ltype == "listbox" || ltype == "List style") {
 		SetListType(BRUSHLIST_LISTBOX);
 	} else if (ltype == "textlistbox") {
 		SetListType(BRUSHLIST_TEXT_LISTBOX);
+	} else {
+		SetTileSize(rme::app::preferences::TileSizeForPaletteStyle(nstr(ltype), tile_size_px));
+		SetListType(BRUSHLIST_GRID);
 	}
 }
 
@@ -94,9 +75,7 @@ void BrushPanel::LoadContents() {
 	ASSERT(tileset != nullptr);
 
 	switch (list_type) {
-		case BRUSHLIST_ICONS_32:
-		case BRUSHLIST_ICONS_64:
-		case BRUSHLIST_ICONS_128:
+		case BRUSHLIST_GRID:
 			brushbox = new VirtualBrushGrid(this, tileset, tile_size_px);
 			break;
 		case BRUSHLIST_LISTBOX:
@@ -160,9 +139,9 @@ void BrushPanel::SetShowLabels(bool show) {
 }
 
 void BrushPanel::SetTileSize(int sizePx) {
-	tile_size_px = sizePx;
+	tile_size_px = rme::app::preferences::NormalizePaletteTileSize(sizePx);
 	if (brushbox) {
-		brushbox->SetTileSize(sizePx);
+		brushbox->SetTileSize(tile_size_px);
 	}
 }
 

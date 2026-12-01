@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cmath>
+#include <format>
 
 namespace rme::app::preferences {
 
@@ -34,6 +36,11 @@ namespace rme::app::preferences {
     {
         const float sign = inverted ? -1.0f : 1.0f;
         return sign * (static_cast<float>(sliderVal) / 10.0f);
+    }
+
+    int NormalizePaletteTooltipDelayMs(int ms) noexcept
+    {
+        return std::clamp(ms, 100, 5000);
     }
 
     std::string NormalizeScreenshotFormat(std::string_view raw)
@@ -74,61 +81,108 @@ namespace rme::app::preferences {
         return effects;
     }
 
+    namespace {
+
+        [[nodiscard]] bool IsListPaletteStyle(std::string_view style) noexcept
+        {
+            return style == "listbox" || style == "textlistbox" || style == "List style";
+        }
+
+        // Parses "<N>x<N> px" when <N> is a supported palette preset; returns 0 otherwise.
+        [[nodiscard]] int ParseGridStyleTileSize(std::string_view style) noexcept
+        {
+            if (style == "small icons" || style == "large icons") {
+                return 32;
+            }
+            const size_t xPos = style.find('x');
+            if (xPos == std::string_view::npos || xPos == 0) {
+                return 0;
+            }
+            int first = 0;
+            const auto [ptr1, ec1] = std::from_chars(style.data(), style.data() + xPos, first);
+            if (ec1 != std::errc() || ptr1 != style.data() + xPos || !IsSupportedPaletteTileSize(first)) {
+                return 0;
+            }
+            const std::string_view suffix = style.substr(xPos + 1);
+            const size_t pxPos = suffix.find(" px");
+            if (pxPos == std::string_view::npos || pxPos + 3 != suffix.size()) {
+                return 0;
+            }
+            int second = 0;
+            const auto [ptr2, ec2] = std::from_chars(suffix.data(), suffix.data() + pxPos, second);
+            if (ec2 != std::errc() || ptr2 != suffix.data() + pxPos || second != first) {
+                return 0;
+            }
+            return first;
+        }
+
+    } // namespace
+
+    std::string FormatPaletteStyle(int tileSize)
+    {
+        const int normalized = NormalizePaletteTileSize(tileSize);
+        return std::format("{}x{} px", normalized, normalized);
+    }
+
     int PaletteStyleSelectionIndex(std::string_view style) noexcept
     {
-        if (style == "64x64 px") {
-            return 1;
+        if (IsListPaletteStyle(style)) {
+            return static_cast<int>(kPaletteTileSizes.size());
         }
-        if (style == "128x128 px") {
-            return 2;
-        }
-        if (style == "listbox" || style == "textlistbox" || style == "List style") {
-            return 3;
+        const int parsed = ParseGridStyleTileSize(style);
+        for (size_t i = 0; i < kPaletteTileSizes.size(); ++i) {
+            if (kPaletteTileSizes[i] == parsed) {
+                return static_cast<int>(i);
+            }
         }
         return 0;
     }
 
     std::string PaletteStyleFromSelectionIndex(int index)
     {
-        switch (index) {
-            case 1:
-                return "64x64 px";
-            case 2:
-                return "128x128 px";
-            case 3:
-                return "listbox";
-            case 0:
-            default:
-                return "32x32 px";
+        if (index == static_cast<int>(kPaletteTileSizes.size())) {
+            return "listbox";
         }
+        if (index >= 0 && index < static_cast<int>(kPaletteTileSizes.size())) {
+            return FormatPaletteStyle(kPaletteTileSizes[static_cast<size_t>(index)]);
+        }
+        return FormatPaletteStyle(32);
     }
 
     int TileSizeForPaletteStyle(std::string_view style, int currentTileSize) noexcept
     {
-        if (style == "64x64 px") {
-            return 64;
+        if (IsListPaletteStyle(style)) {
+            return NormalizePaletteTileSize(currentTileSize);
         }
-        if (style == "128x128 px") {
-            return 128;
-        }
-        if (style == "32x32 px" || style == "small icons" || style == "large icons") {
-            return 32;
-        }
-        if (style == "listbox" || style == "textlistbox" || style == "List style") {
-            return (currentTileSize == 32 || currentTileSize == 64 || currentTileSize == 128) ? currentTileSize : 32;
-        }
-        return 32;
+        const int parsed = ParseGridStyleTileSize(style);
+        return parsed > 0 ? parsed : 32;
     }
 
     std::string ResolvePaletteStyleForPersistence(std::string_view currentStyle, int tileSize)
     {
-        if (currentStyle == "listbox" || currentStyle == "textlistbox" || currentStyle == "List style") {
+        if (IsListPaletteStyle(currentStyle)) {
             return std::string(currentStyle);
         }
-        if (tileSize == 32 || tileSize == 64 || tileSize == 128) {
-            return std::to_string(tileSize) + "x" + std::to_string(tileSize) + " px";
+        return FormatPaletteStyle(tileSize);
+    }
+
+    int TooltipTileSizeSelectionIndex(int size) noexcept
+    {
+        const int normalized = NormalizeTooltipTileSize(size);
+        for (size_t i = 0; i < kTooltipTileSizes.size(); ++i) {
+            if (kTooltipTileSizes[i] == normalized) {
+                return static_cast<int>(i);
+            }
         }
-        return "32x32 px";
+        return 1; // 32 px
+    }
+
+    int TooltipTileSizeFromSelectionIndex(int index) noexcept
+    {
+        if (index >= 0 && index < static_cast<int>(kTooltipTileSizes.size())) {
+            return kTooltipTileSizes[static_cast<size_t>(index)];
+        }
+        return 32;
     }
 
     PreferenceDraft MakeDefaultPreferenceDraft()

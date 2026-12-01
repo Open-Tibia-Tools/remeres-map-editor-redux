@@ -71,7 +71,7 @@ public:
 
 	void draw(BaseMap* map, Tile* tile, void* parameter) override;
 	void undraw(BaseMap* map, Tile* tile) override;
-	void getRelatedItems(std::vector<uint16_t>& items) override;
+	void getRelatedItems(std::vector<uint16_t>& items) const override;
 	// True when the item is a piece of one of this ground's borders (optional, autoborders or specific cases).
 	[[nodiscard]] bool ownsBorderItem(uint32_t item_id) const;
 
@@ -109,6 +109,9 @@ public:
 	}
 	bool hasOptionalBorder() const {
 		return optional_border != nullptr;
+	}
+	[[nodiscard]] const AutoBorder* getOptionalBorder() const noexcept {
+		return optional_border;
 	}
 	const std::vector<ItemChanceBlock>& getBorderItems() const {
 		return border_items;

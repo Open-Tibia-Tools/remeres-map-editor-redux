@@ -22,6 +22,7 @@
 #include "ui/icons/editor_icon_registry.h"
 #include "game/sprites.h"
 #include "ui/gui.h"
+#include "util/nvg_utils.h"
 
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -118,17 +119,18 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		return;
 	}
 
-	int size_x = 20, size_y = 20;
+	int size_x = FromDIP(20);
+	int size_y = FromDIP(20);
 
 	if (size == RENDER_SIZE_16x16) {
-		size_x = 20;
-		size_y = 20;
+		size_x = FromDIP(20);
+		size_y = FromDIP(20);
 	} else if (size == RENDER_SIZE_32x32) {
-		size_x = 36;
-		size_y = 36;
+		size_x = FromDIP(36);
+		size_y = FromDIP(36);
 	} else if (size == RENDER_SIZE_64x64) {
-		size_x = 68;
-		size_y = 68;
+		size_x = FromDIP(68);
+		size_y = FromDIP(68);
 	}
 
 	// Background
@@ -152,20 +154,17 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	}
 
 	if (tex > 0) {
-		int imgSize = 32;
+		int imgSize = FromDIP(32);
 		if (size == RENDER_SIZE_16x16) {
-			imgSize = 16;
+			imgSize = FromDIP(16);
 		} else if (size == RENDER_SIZE_32x32) {
-			imgSize = 32;
+			imgSize = FromDIP(32);
 		} else if (size == RENDER_SIZE_64x64) {
-			imgSize = 64; // Not supported in original?
+			imgSize = FromDIP(64); // Not supported in original?
 		}
 
-		NVGpaint imgPaint = nvgImagePattern(vg, 2, 2, imgSize, imgSize, 0, tex, 1.0f);
-		nvgBeginPath(vg);
-		nvgRect(vg, 2, 2, imgSize, imgSize);
-		nvgFillPaint(vg, imgPaint);
-		nvgFill(vg);
+		const float inset = static_cast<float>(FromDIP(2));
+		NvgUtils::DrawAspectFitTexture(vg, tex, inset, inset, static_cast<float>(imgSize), static_cast<float>(imgSize));
 	}
 }
 

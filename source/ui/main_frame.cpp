@@ -7,6 +7,7 @@
 #include "app/main.h"
 #include "ui/main_frame.h"
 #include "ui/managers/status_manager.h"
+#include "ingame_preview/ingame_preview_manager.h"
 
 #include "ui/dialog_util.h"
 #include "app/application.h"
@@ -446,6 +447,7 @@ void MainFrame::OnExit(wxCloseEvent& event) {
 		g_palettes.DestroyPalettes();
 
 		closing.SetText("Closing windows...");
+		g_preview.Destroy();
 		g_minimap.Destroy();
 		g_search.DestroySearchWindow();
 		LuaDialog::DestroyDockPanelsForShutdown();

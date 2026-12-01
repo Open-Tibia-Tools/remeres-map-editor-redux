@@ -1,5 +1,6 @@
 #include "item_definitions/core/item_definitions_loader.h"
 
+#include "item_definitions/core/item_decay.h"
 #include "item_definitions/core/item_definition_parser.h"
 #include "item_definitions/core/item_definition_recipe.h"
 #include "item_definitions/core/item_definition_resolver.h"
@@ -76,6 +77,16 @@ bool ItemDefinitionsLoader::assemble(const ItemDefinitionLoadInput& input, ItemD
 
 	if (!ItemDefinitionResolver::resolve(input, fragments, rows, error, warnings, missingReport)) {
 		return false;
+	}
+
+	std::vector<ItemDecayNode> decay_nodes;
+	decay_nodes.reserve(rows.size());
+	for (const ResolvedItemDefinitionRow& row : rows) {
+		decay_nodes.push_back(ItemDecayNode { .id = row.server_id, .info = row.decay_info });
+	}
+	const std::vector<ItemDecayState> decay_states = ResolveItemDecayStates(decay_nodes);
+	for (size_t i = 0; i < rows.size(); ++i) {
+		rows[i].decay_state = decay_states[i];
 	}
 
 	return true;

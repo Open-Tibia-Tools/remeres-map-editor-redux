@@ -56,7 +56,7 @@ public:
 	bool doNewBorders() const {
 		return settings.do_new_borders;
 	}
-	void getRelatedItems(std::vector<uint16_t>& items) override;
+	void getRelatedItems(std::vector<uint16_t>& items) const override;
 
 	bool canSmear() const override {
 		return settings.draggable;

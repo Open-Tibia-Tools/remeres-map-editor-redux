@@ -81,15 +81,6 @@ wxString BrushItemsGrid::GetItemName(size_t index) const {
 	return wxstr(std::format("Item {}", id));
 }
 
-wxString BrushItemsGrid::GetItemTooltip(size_t index) const {
-	uint16_t id = GetItem(index);
-	if (const auto def = g_item_definitions.get(id)) {
-		const std::string_view name = def.name();
-		return wxstr(std::format("{} (ID: {})", name.empty() ? "Item" : name, id));
-	}
-	return wxstr(std::format("Item {}", id));
-}
-
 bool BrushItemsGrid::IsItemSelected(int index) const {
 	if (index >= 0 && index < static_cast<int>(m_displayItems.size())) {
 		return m_displayItems[index] == m_selectedItemId;
@@ -340,6 +331,7 @@ void BrushItemsWindow::BuildUI() {
 	                       TilesetGridToolbar::Part_Labels |
 	                       TilesetGridToolbar::Part_Size |
 	                       TilesetGridToolbar::Part_Indicators |
+	                       TilesetGridToolbar::Part_DecayMarkers |
 	                       TilesetGridToolbar::Part_Spacing;
 	const bool initShowLabels = g_settings.getBoolean(Config::BRUSH_ITEMS_SHOW_LABELS);
 	const bool initDogEar = g_settings.getBoolean(Config::BRUSH_ITEMS_INDICATOR_DOGEAR);
@@ -417,7 +409,7 @@ void BrushItemsWindow::SetActiveBrush(const Brush* brush) {
 	m_lastSourceBrushName = brush->getName();
 
 	std::vector<uint16_t> items;
-	const_cast<Brush*>(brush)->getRelatedItems(items);
+	brush->getRelatedItems(items);
 
 	// Deduplicate preserving insertion order
 	std::vector<uint16_t> unique_items;

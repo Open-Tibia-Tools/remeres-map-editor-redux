@@ -60,7 +60,7 @@ void CarpetBrush::undraw(BaseMap* map, Tile* tile) {
 	});
 }
 
-void CarpetBrush::getRelatedItems(std::vector<uint16_t>& items_out) {
+void CarpetBrush::getRelatedItems(std::vector<uint16_t>& items_out) const {
 	for (const auto& group : m_items.getGroups()) {
 		for (const auto& item : group.items) {
 			if (item.id != 0) {

@@ -1,4 +1,5 @@
 #include "palette/panels/brush_palette_panel.h"
+#include "app/preferences/preferences_model.h"
 #include "ui/gui.h"
 #include "game/materials.h"
 #include "palette/palette_window.h"
@@ -137,17 +138,11 @@ void BrushPalettePanel::EnsureDefaultsLoaded() {
 		s_defaultIsListMode = false;
 	}
 
-	int loadedSize = g_settings.getInteger(Config::PALETTE_TILE_SIZE);
-	if (loadedSize == 32 || loadedSize == 64 || loadedSize == 128) {
+	const int loadedSize = g_settings.getInteger(Config::PALETTE_TILE_SIZE);
+	if (rme::app::preferences::IsSupportedPaletteTileSize(loadedSize)) {
 		s_defaultTileSize = loadedSize;
 	} else {
-		if (dynStyle == "64x64 px") {
-			s_defaultTileSize = 64;
-		} else if (dynStyle == "128x128 px") {
-			s_defaultTileSize = 128;
-		} else {
-			s_defaultTileSize = 32;
-		}
+		s_defaultTileSize = rme::app::preferences::TileSizeForPaletteStyle(dynStyle, loadedSize);
 	}
 	s_defaultFilterAll = g_settings.getBoolean(Config::PALETTE_FILTER_ALL);
 		s_defaultIndicatorDogEar = g_settings.getBoolean(Config::PALETTE_INDICATOR_DOGEAR);
@@ -289,7 +284,11 @@ BrushPalettePanel::BrushPalettePanel(wxWindow* parent, const DynamicPaletteDefin
 			ApplyFilter();
 		};
 
-		gridToolbar = new TilesetGridToolbar(tmp_cb, std::move(actions), TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll);
+		gridToolbar = new TilesetGridToolbar(
+			tmp_cb,
+			std::move(actions),
+			TilesetGridToolbar::Part_Standard | TilesetGridToolbar::Part_FilterAll | TilesetGridToolbar::Part_DecayMarkers
+		);
 		gridToolbar->SetStacked(true);
 		gridToolbar->SetState(m_showLabels, m_tileSize, m_hasSort, m_sortKey, m_sortDir, m_filterAll, m_isListMode);
 		gridToolbar->SetIndicatorState(m_indicatorDogEar);
@@ -520,19 +519,17 @@ void BrushPalettePanel::SetListType(BrushListType ltype) {
 		SetDisplayMode(TilesetDisplayMode::List);
 		return;
 	}
-	SetDisplayMode(TilesetDisplayMode::Grid);
-	if (ltype == BRUSHLIST_ICONS_32) {
-		m_tileSize = 32;
-	} else if (ltype == BRUSHLIST_ICONS_64) {
-		m_tileSize = 64;
-	} else if (ltype == BRUSHLIST_ICONS_128) {
-		m_tileSize = 128;
-	}
+	m_tileSize = rme::app::preferences::NormalizePaletteTileSize(m_tileSize);
 	s_defaultTileSize = m_tileSize;
+	m_isListMode = false;
+	s_defaultIsListMode = false;
 
 	g_settings.setInteger(Config::PALETTE_TILE_SIZE, m_tileSize);
-	std::string style = std::to_string(m_tileSize) + "x" + std::to_string(m_tileSize) + " px";
-	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, style);
+	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, rme::app::preferences::FormatPaletteStyle(m_tileSize));
+
+	if (gridToolbar) {
+		gridToolbar->SetState(m_showLabels, m_tileSize, m_hasSort, m_sortKey, m_sortDir, m_filterAll, m_isListMode);
+	}
 
 	if (!choicebook) {
 		return;
@@ -540,23 +537,25 @@ void BrushPalettePanel::SetListType(BrushListType ltype) {
 	for (size_t iz = 0; iz < choicebook->GetPageCount(); ++iz) {
 		BrushPanel* panel = dynamic_cast<BrushPanel*>(choicebook->GetPage(iz));
 		if (panel) {
-			panel->SetListType(ltype);
+			panel->SetDisplayMode(TilesetDisplayMode::Grid);
+			panel->SetTileSize(m_tileSize);
 		}
 	}
 }
 
 void BrushPalettePanel::SetListType(wxString ltype) {
-	if (ltype == "32x32 px" || ltype == "small icons" || ltype == "large icons") {
-		SetListType(BRUSHLIST_ICONS_32);
-	} else if (ltype == "64x64 px") {
-		SetListType(BRUSHLIST_ICONS_64);
-	} else if (ltype == "128x128 px") {
-		SetListType(BRUSHLIST_ICONS_128);
-	} else if (ltype == "listbox" || ltype == "List style") {
+	if (ltype == "listbox" || ltype == "List style") {
 		SetListType(BRUSHLIST_LISTBOX);
-	} else if (ltype == "textlistbox") {
-		SetListType(BRUSHLIST_TEXT_LISTBOX);
+		return;
 	}
+	if (ltype == "textlistbox") {
+		SetListType(BRUSHLIST_TEXT_LISTBOX);
+		return;
+	}
+	const int parsedSize = rme::app::preferences::TileSizeForPaletteStyle(nstr(ltype), m_tileSize);
+	m_tileSize = parsedSize;
+	s_defaultTileSize = parsedSize;
+	SetListType(BRUSHLIST_GRID);
 }
 
 Brush* BrushPalettePanel::GetSelectedBrush() const {
@@ -759,14 +758,14 @@ void BrushPalettePanel::SetShowLabels(bool show) {
 }
 
 void BrushPalettePanel::SetTileSize(int sizePx) {
-	m_tileSize = sizePx;
-	s_defaultTileSize = sizePx;
+	const int normalized = rme::app::preferences::NormalizePaletteTileSize(sizePx);
+	m_tileSize = normalized;
+	s_defaultTileSize = normalized;
 	m_isListMode = false;
 	s_defaultIsListMode = false;
 
-	g_settings.setInteger(Config::PALETTE_TILE_SIZE, sizePx);
-	std::string style = std::to_string(sizePx) + "x" + std::to_string(sizePx) + " px";
-	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, style);
+	g_settings.setInteger(Config::PALETTE_TILE_SIZE, normalized);
+	g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, rme::app::preferences::FormatPaletteStyle(normalized));
 	g_settings.save();
 
 	if (gridToolbar) {
@@ -780,7 +779,7 @@ void BrushPalettePanel::SetTileSize(int sizePx) {
 		BrushPanel* panel = dynamic_cast<BrushPanel*>(choicebook->GetPage(iz));
 		if (panel) {
 			panel->SetDisplayMode(TilesetDisplayMode::Grid);
-			panel->SetTileSize(sizePx);
+			panel->SetTileSize(normalized);
 		}
 	}
 }
@@ -792,8 +791,7 @@ void BrushPalettePanel::SetDisplayMode(TilesetDisplayMode mode) {
 	if (m_isListMode) {
 		g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, "List style");
 	} else {
-		std::string style = std::to_string(m_tileSize) + "x" + std::to_string(m_tileSize) + " px";
-		g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, style);
+		g_settings.setString(Config::PALETTE_DYNAMIC_STYLE, rme::app::preferences::FormatPaletteStyle(m_tileSize));
 	}
 	g_settings.save();
 

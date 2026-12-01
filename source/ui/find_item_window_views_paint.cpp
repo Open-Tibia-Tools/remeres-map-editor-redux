@@ -1,6 +1,8 @@
 #include "ui/find_item_window_views.h"
 
 #include "brushes/creature/creature_brush.h"
+#include "item_definitions/core/item_definition_store.h"
+#include "palette/controls/brush_decay_check.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
@@ -225,6 +227,7 @@ void AdvancedFinderResultsView::drawListRow(NVGcontext* vg, const wxRect& rect, 
 		                            : rme::ui::grid::GetStandardCategoryColor(Theme::Role::BrushCategoryDefaultRaw);
 		rme::ui::grid::DrawDogEarBadge(vg, sprite_rect, catColor);
 	}
+	drawDecayBadgeIfNeeded(vg, sprite_rect, row);
 
 	nvgFontFace(vg, "sans");
 	nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
@@ -264,9 +267,22 @@ void AdvancedFinderResultsView::drawGridCard(NVGcontext* vg, const wxRect& rect,
 		                            : rme::ui::grid::GetStandardCategoryColor(Theme::Role::BrushCategoryDefaultRaw);
 		rme::ui::grid::DrawDogEarBadge(vg, sprite_rect, catColor);
 	}
+	drawDecayBadgeIfNeeded(vg, sprite_rect, row);
 
 	if (show_labels_) {
 		rme::ui::grid::DrawCellLabel(vg, rect, wxstr(row.label), selected, const_cast<AdvancedFinderResultsView*>(this)->label_cache_);
+	}
+}
+
+void AdvancedFinderResultsView::drawDecayBadgeIfNeeded(NVGcontext* vg, const wxRect& sprite_rect, const AdvancedFinderCatalogRow& row) const {
+	if (!g_settings.getBoolean(Config::PALETTE_INDICATOR_DECAY) || row.isCreature()) {
+		return;
+	}
+	const bool has_decay = row.brush
+		? rme::ui::palette::BrushHasDecay(*row.brush, decay_scratch_)
+		: (row.server_id != 0 && rme::ui::palette::ItemHasDecay(g_item_definitions.get(row.server_id)));
+	if (has_decay) {
+		rme::ui::grid::DrawDecayBadge(vg, sprite_rect);
 	}
 }
 

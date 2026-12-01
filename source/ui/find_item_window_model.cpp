@@ -1,5 +1,6 @@
 #include "ui/find_item_window_model.h"
 
+#include "app/preferences/preferences_model.h"
 #include "app/settings.h"
 #include "brushes/creature/creature_brush.h"
 #include "brushes/raw/raw_brush.h"
@@ -416,10 +417,7 @@ AdvancedFinderPersistedState LoadAdvancedFinderPersistedState() {
 	);
 
 	state.view_mode = g_settings.getInteger(Config::ADVANCED_ITEM_FINDER_VIEW_MODE);
-	state.icon_size = g_settings.getInteger(Config::ADVANCED_ITEM_FINDER_ICON_SIZE);
-	if (state.icon_size != 64 && state.icon_size != 128) {
-		state.icon_size = 32;
-	}
+	state.icon_size = rme::app::preferences::NormalizePaletteTileSize(g_settings.getInteger(Config::ADVANCED_ITEM_FINDER_ICON_SIZE));
 	state.grid_spacing = g_settings.getInteger(Config::ADVANCED_ITEM_FINDER_GRID_SPACING);
 	if (state.grid_spacing != 2 && state.grid_spacing != 6) {
 		state.grid_spacing = 4;

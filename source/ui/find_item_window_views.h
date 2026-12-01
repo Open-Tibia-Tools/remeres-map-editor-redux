@@ -25,6 +25,7 @@ enum class AdvancedFinderResultViewMode : uint8_t {
 class AdvancedFinderResultsView final : public NanoVGCanvas {
 public:
 	AdvancedFinderResultsView(wxWindow* parent, wxWindowID id);
+	~AdvancedFinderResultsView() override;
 
 	void SetMode(AdvancedFinderResultViewMode mode);
 	[[nodiscard]] AdvancedFinderResultViewMode GetMode() const {
@@ -100,6 +101,7 @@ private:
 	void drawGridCard(NVGcontext* vg, const wxRect& rect, const AdvancedFinderCatalogRow& row, bool selected, bool hovered) const;
 	void drawGridHoverInfo(NVGcontext* vg, int width, int height, int scroll_pos) const;
 	void drawRowBadge(NVGcontext* vg, const wxRect& rect, const AdvancedFinderCatalogRow& row) const;
+	void drawDecayBadgeIfNeeded(NVGcontext* vg, const wxRect& sprite_rect, const AdvancedFinderCatalogRow& row) const;
 	void applySort();
 
 	EmptyState empty_state_ = EmptyState::Prompt;
@@ -127,6 +129,7 @@ private:
 	int padding_ = 0;
 	int gap_ = 0;
 	wxPoint hover_position_ = wxDefaultPosition;
+	mutable std::vector<uint16_t> decay_scratch_;
 };
 
 #endif

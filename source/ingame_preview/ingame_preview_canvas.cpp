@@ -16,6 +16,7 @@
 #include "game/complexitem.h"
 #include "ui/managers/minimap_manager.h"
 #include "ui/managers/gl_context_manager.h"
+#include "util/image_manager.h"
 
 namespace IngamePreview {
 
@@ -67,8 +68,13 @@ namespace IngamePreview {
 	}
 
 	IngamePreviewCanvas::~IngamePreviewCanvas() {
+		if (m_nvg) {
+			IMAGE_MANAGER.InvalidateNanoVGContext(m_nvg.get());
+		}
 		if (m_glContext) {
-			g_gl_context.EnsureContextCurrent(*m_glContext, this);
+			if (g_gl_context.EnsureContextCurrent(*m_glContext, this)) {
+				m_nvg.reset();
+			}
 		}
 		g_gl_context.UnregisterCanvas(this);
 	}
@@ -405,7 +411,9 @@ namespace IngamePreview {
 		}
 
 		if (m_glContext) {
-			SetCurrent(*m_glContext);
+			if (!g_gl_context.EnsureContextCurrent(*m_glContext, this)) {
+				return;
+			}
 			g_gl_context.ApplyVSyncIfNeeded(*this);
 		}
 
