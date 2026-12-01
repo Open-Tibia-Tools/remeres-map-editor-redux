@@ -642,8 +642,8 @@ std::unique_ptr<LiveClient> GUI::PopPendingLiveClient(LiveClient* ptr) {
 	return nullptr;
 }
 
-bool GUI::NewMap() {
-	return g_editors.NewMap();
+bool GUI::NewMap(const ClientVersionID& selectedClientId) {
+	return g_editors.NewMap(selectedClientId);
 }
 void GUI::OpenMap() {
 	g_editors.OpenMap();

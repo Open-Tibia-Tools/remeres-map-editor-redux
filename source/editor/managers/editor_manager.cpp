@@ -374,13 +374,13 @@ bool EditorManager::SaveCurrentMap(FileName fileName, bool showdialog) {
 	return false;
 }
 
-bool EditorManager::NewMap() {
+bool EditorManager::NewMap(const std::string& selectedClientId) {
 	spdlog::info("EditorManager::NewMap - Creating new map");
 	g_gui.FinishWelcomeDialog();
 
 	std::unique_ptr<Editor> editor;
 	try {
-		editor = EditorFactory::CreateEmpty(g_gui.copybuffer);
+		editor = EditorFactory::CreateEmpty(g_gui.copybuffer, selectedClientId);
 	} catch (std::runtime_error& e) {
 		DialogUtil::PopupDialog(g_gui.root, "Error!", wxString(e.what(), wxConvUTF8), wxOK);
 		return false;

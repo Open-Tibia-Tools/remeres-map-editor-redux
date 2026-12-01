@@ -121,4 +121,21 @@ namespace rme::app::client_config {
         return std::nullopt;
     }
 
+    std::optional<std::string> SelectNewMapClientId(
+        std::span<const ClientVersionCandidate> saved, std::string_view selectedClientId, std::string_view defaultClientId
+    )
+    {
+        for (const std::string_view preferred : {selectedClientId, defaultClientId}) {
+            if (preferred.empty()) {
+                continue;
+            }
+            for (const auto& c : saved) {
+                if (c.id == preferred) {
+                    return c.id;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
 } // namespace rme::app::client_config

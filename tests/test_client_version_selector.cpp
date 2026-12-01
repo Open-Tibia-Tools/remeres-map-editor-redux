@@ -78,3 +78,40 @@ TEST_CASE("SelectInitialMapPropertyVersionId preserves compatible loaded profile
     const ClientVersionCandidate loadedOther {"7.6", 1, 3, true, true};
     REQUIRE(SelectInitialMapPropertyVersionId(saved, loadedOther, 3, 57) == "10.98 Standard (OTBM3)");
 }
+
+TEST_CASE("SelectNewMapClientId prefers the Welcome Screen selection over the default profile", "[client_config][selector]")
+{
+    const std::vector<ClientVersionCandidate> saved = {
+        {"8.60", 1, 20, true, true},
+        {"10.98", 3, 57, true, true},
+    };
+
+    // Selected saved profile wins over the default one.
+    REQUIRE(SelectNewMapClientId(saved, "8.60", "10.98") == "8.60");
+
+    // No selection (File > New, toolbar, startup) keeps the default profile.
+    REQUIRE(SelectNewMapClientId(saved, "", "10.98") == "10.98");
+
+    // A selection that is no longer saved falls back to the default profile.
+    REQUIRE(SelectNewMapClientId(saved, "Removed", "10.98") == "10.98");
+
+    // Neither names a saved profile: the caller falls back to the protocol setting.
+    REQUIRE_FALSE(SelectNewMapClientId(saved, "Removed", "").has_value());
+    REQUIRE_FALSE(SelectNewMapClientId({}, "8.60", "10.98").has_value());
+}
+
+TEST_CASE("SelectNewestMapVersion picks the highest supported OTBM version", "[client_config][selector]")
+{
+    enum TestMapVersion { Unknown = -1, Otbm1 = 0, Otbm2 = 1, Otbm3 = 2, Otbm4 = 3 };
+
+    const std::vector<TestMapVersion> unordered = {Otbm2, Otbm4, Otbm3};
+    REQUIRE(SelectNewestMapVersion<TestMapVersion>(unordered, Unknown) == Otbm4);
+
+    const std::vector<TestMapVersion> single = {Otbm1};
+    REQUIRE(SelectNewestMapVersion<TestMapVersion>(single, Unknown) == Otbm1);
+
+    // A profile without listed OTBM versions keeps the caller's fallback.
+    REQUIRE(SelectNewestMapVersion<TestMapVersion>({}, Unknown) == Unknown);
+
+    static_assert(SelectNewestMapVersion<int>(std::span<const int> {}, -1) == -1);
+}

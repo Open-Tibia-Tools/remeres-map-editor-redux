@@ -232,6 +232,8 @@ public:
 
 	static ClientVersion* get(const ClientVersionID& id);
 	static ClientVersion* getBestMatch(OtbVersionID id);
+	// Profile for a new empty map: `selected_id` when it names a saved profile, else the default profile.
+	static ClientVersion* getForNewMap(const ClientVersionID& selected_id);
 	static ClientVersion* getByItemsVersion(uint32_t major, uint32_t minor);
     static ClientVersion* getBestMatchOrCatalog(OtbVersionID id);
     static ClientVersion* getByItemsVersionOrCatalog(uint32_t major, uint32_t minor);
@@ -493,7 +495,6 @@ private:
 		bool has_frame_groups;
 		FileName client_path;
 		wxString data_path;
-		MapVersionID preferred_map_version;
 		OtbVersion otb;
 		std::vector<ClientData> data_versions;
 		std::vector<MapVersionID> map_versions_supported;
@@ -516,7 +517,6 @@ private:
     std::string items_db_file;
 
     std::vector<MapVersionID> map_versions_supported;
-	MapVersionID preferred_map_version;
 	std::vector<ClientData> data_versions;
 	std::vector<ClientVersion*> extension_versions;
 

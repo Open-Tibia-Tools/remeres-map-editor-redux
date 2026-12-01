@@ -11,8 +11,8 @@ class LiveClient;
 
 class EditorFactory {
 public:
-	// Creates a new empty map, may prompt for version if not set
-	static std::unique_ptr<Editor> CreateEmpty(CopyBuffer& copybuffer);
+	// Creates a new empty map with `selectedClientId` when it names a saved profile, else with the default profile
+	static std::unique_ptr<Editor> CreateEmpty(CopyBuffer& copybuffer, const ClientVersionID& selectedClientId = {});
 
 	// Loads a map from file, handles version checking/switching
 	static std::unique_ptr<Editor> LoadFromFile(CopyBuffer& copybuffer, const FileName& fn, const MapLoadOptions& load_options = {});

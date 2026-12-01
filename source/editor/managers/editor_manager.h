@@ -40,7 +40,7 @@ public:
     bool ShouldSave(const Editor& editor) const;
     bool SaveMap(Editor& editor, MapTab* mapTab, FileName filename, bool showdialog);
     bool SaveCurrentMap(FileName filename, bool showdialog);
-	bool NewMap();
+	bool NewMap(const std::string& selectedClientId = {});
 	void OpenMap();
 	void SaveMap();
 	void SaveMapAs();
