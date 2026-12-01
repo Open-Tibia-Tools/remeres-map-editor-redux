@@ -10,6 +10,7 @@
 NanoVGListBox::NanoVGListBox(wxWindow* parent, wxWindowID id, long style) :
 	NanoVGCanvas(parent, id, wxVSCROLL | wxWANTS_CHARS),
 	m_count(0),
+	m_selection(-1),
 	m_style(style),
 	m_hoverIndex(-1),
 	m_focusIndex(-1) {
@@ -229,6 +230,8 @@ void NanoVGListBox::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			nvgFill(vg);
 		}
 
+		// Only the row under the pointer animates its items.
+		const HoverAnimation hover_animation(*this, hover);
 		OnDrawItem(vg, rect, i);
 	}
 }

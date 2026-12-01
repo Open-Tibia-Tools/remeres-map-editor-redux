@@ -33,6 +33,23 @@ namespace SpriteComposite {
 		return false;
 	}
 
+	[[nodiscard]] inline bool HasEmptyGridCells(int grid_width, int grid_height, std::span<const uint8_t> cell_occupied) noexcept
+	{
+		if (grid_width <= 0 || grid_height <= 0) {
+			return false;
+		}
+		const size_t total = static_cast<size_t>(grid_width) * static_cast<size_t>(grid_height);
+		if (cell_occupied.size() < total) {
+			return true;
+		}
+		for (size_t i = 0; i < total; ++i) {
+			if (cell_occupied[i] == 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/**
 	 * @brief Computes the tight pixel bounding box of occupied sub-tile cells within a composite grid.
 	 *

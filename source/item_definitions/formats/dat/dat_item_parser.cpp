@@ -128,6 +128,7 @@ namespace {
 				return true;
 			case DatFlagAnimateAlways:
 				fragment.flags |= flagMask(ItemFlag::AnimateAlways);
+				entry.animate_always = true;
 				return true;
 			case DatFlagLook:
 			case DatFlagDefault:

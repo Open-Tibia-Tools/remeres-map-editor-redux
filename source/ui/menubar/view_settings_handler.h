@@ -16,6 +16,7 @@ public:
 	void OnSelectionTypeChange(wxCommandEvent& event);
 	void OnSelectionMethodChange(wxCommandEvent& event);
 	void OnMagicWandModeChange(wxCommandEvent& event);
+	void OnUITileAnimationModeChange(wxCommandEvent& event);
 
 private:
 	MainMenuBar* menuBar;

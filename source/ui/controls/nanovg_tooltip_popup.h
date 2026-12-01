@@ -9,6 +9,7 @@
 
 #include <wx/popupwin.h>
 #include <wx/timer.h>
+#include <wx/weakref.h>
 
 #include <cstdint>
 #include <functional>
@@ -122,8 +123,8 @@ namespace rme::ui::tooltip {
 		HoverDelay delay_;
 		TooltipTimer timer_ { *this };
 		std::optional<int> shown_index_;
-		// Child of owner_: destroyed with owner_.
-		NanoVGTooltipPopup* popup_ = nullptr;
+		// Child of owner_: destroyed with owner_, tracked via wxWeakRef to prevent dangling.
+		wxWeakRef<NanoVGTooltipPopup> popup_;
 	};
 
 } // namespace rme::ui::tooltip

@@ -62,6 +62,7 @@ namespace rme::app::preferences {
         int paletteTooltipDelayMs = 500;
         int paletteTooltipTileSize = 32;
         int mapTooltipTileSize = 32;
+        int uiSpriteFiltering = 0; // 0 = Nearest (Crisp), 1 = Smooth (Linear)
         bool switchMouseButtons = false;
         bool doubleClickProperties = true;
         bool invertScroll = false;
@@ -80,6 +81,11 @@ namespace rme::app::preferences {
     [[nodiscard]] float SliderToSpeedFloat(int sliderVal, bool inverted) noexcept;
     [[nodiscard]] int NormalizePaletteTooltipDelayMs(int ms) noexcept;
 
+    [[nodiscard]] constexpr int NormalizeUiSpriteFiltering(int value) noexcept
+    {
+        return value == 1 ? 1 : 0;
+    }
+
     [[nodiscard]] std::string NormalizeScreenshotFormat(std::string_view raw);
     [[nodiscard]] std::string NormalizeScreenshotDirectory(std::string_view raw);
 
@@ -95,6 +101,7 @@ namespace rme::app::preferences {
         bool paletteRebuildNeeded = false;
         bool floorRefreshNeeded = false;
         bool vsyncChanged = false;
+        bool uiSpriteFilteringChanged = false;
     };
 
     [[nodiscard]] PreferenceApplyEffects

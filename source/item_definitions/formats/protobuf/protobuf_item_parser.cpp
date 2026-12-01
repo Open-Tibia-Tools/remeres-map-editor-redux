@@ -373,6 +373,7 @@ namespace {
         }
 
         if (appearance.has_flags()) {
+            entry.animate_always = appearance.flags().animate_always();
             if (apply_item_flags) {
                 applyCommonFlags(appearance.flags(), entry);
                 if (appearance.flags().show_off_socket()) {

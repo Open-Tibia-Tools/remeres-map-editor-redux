@@ -1,6 +1,7 @@
 #include "app/main.h"
 #include "util/grid_cell_renderer.h"
 #include "util/nvg_utils.h"
+#include "util/sprite_fit.h"
 #include "ui/theme.h"
 
 namespace rme::ui::grid {
@@ -312,15 +313,27 @@ namespace rme::ui::grid {
 			return;
 		}
 
-		// Preserve cropped composite proportions inside square grid cells while filling 1:1 slots.
-		NvgUtils::DrawAspectFitTexture(
-			vg,
-			texture,
-			static_cast<float>(iconRect.x),
-			static_cast<float>(iconRect.y),
-			static_cast<float>(iconRect.width),
-			static_cast<float>(iconRect.height)
-		);
+		// The icon size setting is the zoom factor, so a 32px tile is drawn at
+		// 64 or 128 when asked for; wider or taller sprites keep their shape.
+		DrawSpriteFitted(vg, static_cast<float>(iconRect.x), static_cast<float>(iconRect.y), static_cast<float>(iconRect.width), static_cast<float>(iconRect.height), texture);
+	}
+
+	void DrawSpriteFitted(NVGcontext* vg, float x, float y, float width, float height, int texture, float alpha) {
+		if (!vg || texture <= 0) {
+			return;
+		}
+		int textureWidth = 0;
+		int textureHeight = 0;
+		nvgImageSize(vg, texture, &textureWidth, &textureHeight);
+		const rme::ui::SpriteBox box = rme::ui::FitSpriteInSlot(textureWidth, textureHeight, x, y, width, height);
+		if (box.empty()) {
+			return;
+		}
+
+		nvgBeginPath(vg);
+		nvgRect(vg, box.x, box.y, box.width, box.height);
+		nvgFillPaint(vg, nvgImagePattern(vg, box.x, box.y, box.width, box.height, 0.0f, texture, alpha));
+		nvgFill(vg);
 	}
 
 	void DrawCellLabel(NVGcontext* vg, const wxRect& cell, const wxString& text, bool selected, LabelCache& cache) {

@@ -185,6 +185,10 @@ namespace MenuBar {
         SCRIPTS_MANAGER,
         SCRIPTS_OPEN_FOLDER,
         SCRIPTS_RELOAD,
+
+        UI_TILE_ANIMATION_ALWAYS,
+        UI_TILE_ANIMATION_ON_HOVER,
+        UI_TILE_ANIMATION_OFF,
     };
 }
 
@@ -269,6 +273,7 @@ public:
 	void OnSelectionTypeChange(wxCommandEvent& event);
 	void OnSelectionMethodChange(wxCommandEvent& event);
 	void OnMagicWandModeChange(wxCommandEvent& event);
+	void OnUITileAnimationModeChange(wxCommandEvent& event);
 
 	void OnCopy(wxCommandEvent& event);
 	void OnCut(wxCommandEvent& event);

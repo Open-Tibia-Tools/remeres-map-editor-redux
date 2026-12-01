@@ -22,10 +22,10 @@
 #include "ui/icons/editor_icon_registry.h"
 #include "game/sprites.h"
 #include "ui/gui.h"
-#include "util/nvg_utils.h"
 
 #include <glad/glad.h>
 #include <nanovg.h>
+#include "util/grid_cell_renderer.h"
 
 IMPLEMENT_DYNAMIC_CLASS(DCButton, NanoVGCanvas)
 
@@ -150,6 +150,8 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 	if (editor_icon) {
 		tex = GetOrCreateEditorIconTexture(vg, editor_icon, sprite_sz);
 	} else if (sprite) {
+		// The whole button is one cell: it animates while the pointer is on it.
+		const HoverAnimation hover_animation(*this, true);
 		tex = GetOrCreateSpriteTexture(vg, sprite);
 	}
 
@@ -164,7 +166,7 @@ void DCButton::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		}
 
 		const float inset = static_cast<float>(FromDIP(2));
-		NvgUtils::DrawAspectFitTexture(vg, tex, inset, inset, static_cast<float>(imgSize), static_cast<float>(imgSize));
+		rme::ui::grid::DrawSpriteFitted(vg, inset, inset, static_cast<float>(imgSize), static_cast<float>(imgSize), tex);
 	}
 }
 

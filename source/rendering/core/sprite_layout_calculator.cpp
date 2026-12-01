@@ -29,12 +29,12 @@ namespace {
 		return index;
 	}
 
-	size_t resolveOutfitSpriteIndex(const GameSprite& sprite, int x, int y, int dir, int addon, int pattern_z, int frame) {
+	size_t resolveOutfitSpriteIndex(const GameSprite& sprite, int x, int y, int layer, int dir, int addon, int pattern_z, int frame) {
 		if (sprite.numsprites == 0) {
 			return 0;
 		}
 
-		size_t index = sprite.getIndex(x, y, 0, dir, addon, pattern_z, frame);
+		size_t index = sprite.getIndex(x, y, layer, dir, addon, pattern_z, frame);
 		if (index >= sprite.numsprites) {
 			index = sprite.numsprites == 1 ? 0 : index % sprite.numsprites;
 		}
@@ -107,14 +107,16 @@ SpriteLayoutMetrics SpriteLayoutCalculator::BuildOutfitLayoutMetrics(const GameS
 
 	for (int cx = 0; cx < cols; ++cx) {
 		for (int cy = 0; cy < rows; ++cy) {
-			const size_t index = resolveOutfitSpriteIndex(sprite, cx, cy, key.dir, key.addon, key.pattern_z, key.frame);
-			if (index >= sprite.spriteList.size() || !sprite.spriteList[index]) {
-				continue;
-			}
+			for (int layer = 0; layer < sprite.layers; ++layer) {
+				const size_t index = resolveOutfitSpriteIndex(sprite, cx, cy, layer, key.dir, key.addon, key.pattern_z, key.frame);
+				if (index >= sprite.spriteList.size() || !sprite.spriteList[index]) {
+					continue;
+				}
 
-			const auto dimensions = sprite.spriteList[index]->getDimensions();
-			metrics.column_widths[cx] = std::max<int>(metrics.column_widths[cx], static_cast<int>(dimensions.width));
-			metrics.row_heights[cy] = std::max<int>(metrics.row_heights[cy], static_cast<int>(dimensions.height));
+				const auto dimensions = sprite.spriteList[index]->getDimensions();
+				metrics.column_widths[cx] = std::max<int>(metrics.column_widths[cx], static_cast<int>(dimensions.width));
+				metrics.row_heights[cy] = std::max<int>(metrics.row_heights[cy], static_cast<int>(dimensions.height));
+			}
 		}
 	}
 

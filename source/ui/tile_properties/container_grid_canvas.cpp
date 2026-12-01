@@ -12,8 +12,8 @@
 #include "game/sprites.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
-#include "util/nvg_utils.h"
 #include "rendering/indicators/indicator_drawing_utils.h"
+#include "util/grid_cell_renderer.h"
 
 ContainerGridCanvas::ContainerGridCanvas(wxWindow* parent, bool large) :
 	NanoVGCanvas(parent, wxID_ANY, 0),
@@ -322,6 +322,7 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					!m_large
 				);
 			} else {
+				const HoverAnimation hover_animation(*this, is_hovered);
 				int tex = GetOrCreateItemImage(item->getID(), item->getSubtype());
 				if (tex <= 0) {
 					Sprite* sprite = g_gui.gfx.getSprite(item->getClientID());
@@ -330,13 +331,13 @@ void ContainerGridCanvas::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 					}
 				}
 				if (tex > 0) {
-					NvgUtils::DrawAspectFitTexture(
+					rme::ui::grid::DrawSpriteFitted(
 						vg,
-						tex,
 						slot_x + offset_x,
 						slot_y + offset_y,
 						static_cast<float>(img_size),
-						static_cast<float>(img_size)
+						static_cast<float>(img_size),
+						tex
 					);
 				}
 			}

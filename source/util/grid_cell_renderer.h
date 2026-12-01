@@ -119,6 +119,13 @@ namespace rme::ui::grid {
 	 */
 	void DrawCellIcon(NVGcontext* vg, const wxRect& iconRect, int texture, rme::rendering::TileIndicatorType badge);
 
+	/**
+	 * Draws a sprite texture into a slot at one scale for both axes, centred,
+	 * so 2x1, 1x2 and oversized sprites keep their shape. Every UI view that
+	 * shows an item, brush or creature texture draws it through here.
+	 */
+	void DrawSpriteFitted(NVGcontext* vg, float x, float y, float width, float height, int texture, float alpha = 1.0f);
+
 	/** Centred label under the icon, wrapped to the cell width. */
 	void DrawCellLabel(NVGcontext* vg, const wxRect& cell, const wxString& text, bool selected, LabelCache& cache);
 

@@ -306,6 +306,8 @@ namespace Config {
         PALETTE_TOOLTIP_DELAY_MS,
         PALETTE_TOOLTIP_TILE_SIZE,
         MAP_TOOLTIP_TILE_SIZE,
+        UI_TILE_ANIMATION_MODE,
+        UI_SPRITE_FILTERING,
 
         LAST,
     };

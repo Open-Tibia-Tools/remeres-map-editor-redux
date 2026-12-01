@@ -146,6 +146,7 @@ namespace rme::ui::dialogs {
         wxStaticText* m_paletteTooltipDelayLbl = nullptr;
         wxChoice* m_paletteTooltipTileSizeChoice = nullptr;
         wxChoice* m_mapTooltipTileSizeChoice = nullptr;
+        wxChoice* m_uiSpriteFilteringChoice = nullptr;
         mutable std::string m_initialPaletteStyle = "32x32 px";
         mutable int m_initialPaletteSelection = 0;
         rme::app::preferences::PreferenceDraft m_persistedBaseline;

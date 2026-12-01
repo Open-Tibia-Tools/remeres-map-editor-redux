@@ -32,6 +32,7 @@
 #include <glad/glad.h>
 #include <format>
 #include <nanovg.h>
+#include "util/grid_cell_renderer.h"
 
 // ============================================================================
 //
@@ -83,11 +84,7 @@ void BrowseTileListBox::OnDrawItem(NVGcontext* vg, const wxRect& rect, size_t n)
 			int tex = GetOrCreateSpriteTexture(vg, sprite);
 			if (tex > 0) {
 				int icon_size = 32;
-				NVGpaint imgPaint = nvgImagePattern(vg, rect.x, rect.y, icon_size, icon_size, 0, tex, 1.0f);
-				nvgBeginPath(vg);
-				nvgRect(vg, rect.x, rect.y, icon_size, icon_size);
-				nvgFillPaint(vg, imgPaint);
-				nvgFill(vg);
+				rme::ui::grid::DrawSpriteFitted(vg, rect.x, rect.y, icon_size, icon_size, tex);
 			}
 		}
 	}

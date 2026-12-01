@@ -218,7 +218,10 @@ void AdvancedFinderResultsView::drawListRow(NVGcontext* vg, const wxRect& rect, 
 		icon_well
 	);
 	const wxRect sprite_rect(icon_rect.x + (icon_rect.width - icon_size) / 2, icon_rect.y + (icon_rect.height - icon_size) / 2, icon_size, icon_size);
-	drawRowBadge(vg, sprite_rect, row);
+	{
+		const HoverAnimation hover_animation(const_cast<AdvancedFinderResultsView&>(*this), hovered);
+		drawRowBadge(vg, sprite_rect, row);
+	}
 
 	if (indicator_dogear_) {
 		const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);
@@ -258,7 +261,10 @@ void AdvancedFinderResultsView::drawGridCard(NVGcontext* vg, const wxRect& rect,
 	rme::ui::grid::DrawCardChrome(vg, rect, selected, hovered, 0.0f, show_labels_);
 
 	const wxRect sprite_rect = rme::ui::grid::IconRect(rect, icon_size_);
-	drawRowBadge(vg, sprite_rect, row);
+	{
+		const HoverAnimation hover_animation(const_cast<AdvancedFinderResultsView&>(*this), hovered);
+		drawRowBadge(vg, sprite_rect, row);
+	}
 
 	if (indicator_dogear_) {
 		const bool isLightTheme = (Theme::Get(Theme::Role::Surface).Red() > 128);

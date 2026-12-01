@@ -374,6 +374,7 @@ bool Settings::IO(IOMode mode)
 	Bool(SHOW_ONLY_TILEFLAGS, false);
 	Bool(SHOW_ONLY_MODIFIED_TILES, false);
 	Bool(SHOW_PREVIEW, true);
+	Int(UI_TILE_ANIMATION_MODE, 1); // rme::ui::animation::Mode::OnHover
 	Bool(SHOW_AUTOBORDER_PREVIEW, false);
 	Bool(DRAW_ON_FLOOR_BELOW, false);
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_X, -1);
@@ -621,8 +622,10 @@ bool Settings::IO(IOMode mode)
 	Int(PALETTE_TOOLTIP_DELAY_MS, 500);
 	Int(PALETTE_TOOLTIP_TILE_SIZE, 32);
 	Int(MAP_TOOLTIP_TILE_SIZE, 32);
+	Int(UI_SPRITE_FILTERING, 0); // rme::ui::animation::Filtering::Nearest
 
 	if (mode == LOAD) {
+		setInteger(UI_SPRITE_FILTERING, rme::app::preferences::NormalizeUiSpriteFiltering(getInteger(UI_SPRITE_FILTERING)));
 		setInteger(PALETTE_TOOLTIP_TILE_SIZE, rme::app::preferences::NormalizeTooltipTileSize(getInteger(PALETTE_TOOLTIP_TILE_SIZE)));
 		setInteger(MAP_TOOLTIP_TILE_SIZE, rme::app::preferences::NormalizeTooltipTileSize(getInteger(MAP_TOOLTIP_TILE_SIZE)));
 		const bool hasExplicitTileSize = cur_sec && cur_sec->contains("palette_tile_size");

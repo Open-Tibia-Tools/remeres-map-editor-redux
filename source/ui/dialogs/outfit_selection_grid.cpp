@@ -1,6 +1,5 @@
 #include "ui/dialogs/outfit_selection_grid.h"
 #include "ui/dialogs/outfit_chooser_dialog.h"
-#include "ui/icons/sprite_icon_service.h"
 #include "rendering/core/graphics.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
@@ -15,6 +14,7 @@
 #include <iterator>
 #include <format>
 #include <string>
+#include "util/grid_cell_renderer.h"
 
 namespace {
 	const int OUTFIT_TILE_WIDTH = 100;
@@ -99,45 +99,12 @@ wxSize OutfitSelectionGrid::DoGetBestClientSize() const {
 }
 
 int OutfitSelectionGrid::GetOrCreateOutfitImage(NVGcontext* vg, int lookType, const Outfit& outfit) {
-	uint32_t cache_key = (static_cast<uint32_t>(lookType) << 16) | (outfit.getColorHash() & 0xFFFF);
-
-	int existing = GetCachedImage(cache_key);
-	if (existing > 0) {
-		return existing;
-	}
-
 	GameSprite* spr = g_gui.gfx.getCreatureSprite(lookType);
 	if (!spr) {
 		return 0;
 	}
 
-	wxBitmap bmp = SpriteIconService::Generate(spr, SPRITE_SIZE_64x64, outfit);
-	wxImage img = bmp.ConvertToImage();
-
-	if (!img.IsOk()) {
-		return 0;
-	}
-
-	// Convert to RGBA buffer for NanoVG
-	int w = img.GetWidth();
-	int h = img.GetHeight();
-	std::vector<uint8_t> rgba(w * h * 4);
-
-	const uint8_t* data = img.GetData();
-	const uint8_t* alpha = img.GetAlpha();
-
-	for (int i = 0; i < w * h; ++i) {
-		rgba[i * 4 + 0] = data[i * 3 + 0];
-		rgba[i * 4 + 1] = data[i * 3 + 1];
-		rgba[i * 4 + 2] = data[i * 3 + 2];
-		if (alpha) {
-			rgba[i * 4 + 3] = alpha[i];
-		} else {
-			rgba[i * 4 + 3] = 255;
-		}
-	}
-
-	return GetOrCreateImage(cache_key, rgba.data(), w, h);
+	return GetOrCreateOutfitTexture(*spr, outfit);
 }
 
 void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
@@ -208,16 +175,14 @@ void OutfitSelectionGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 			outfit.lookType = lookType;
 		}
 
+		// Only the outfit under the pointer animates.
+		const HoverAnimation hover_animation(*this, i == hover_index);
 		int imgId = GetOrCreateOutfitImage(vg, lookType, outfit);
 		if (imgId > 0) {
 			int ix = rect.x + (rect.width - 64) / 2;
 			int iy = rect.y + 8;
 
-			NVGpaint imgPaint = nvgImagePattern(vg, ix, iy, 64, 64, 0, imgId, 1.0f);
-			nvgBeginPath(vg);
-			nvgRect(vg, ix, iy, 64, 64);
-			nvgFillPaint(vg, imgPaint);
-			nvgFill(vg);
+			rme::ui::grid::DrawSpriteFitted(vg, ix, iy, 64, 64, imgId);
 		}
 
 		// Text

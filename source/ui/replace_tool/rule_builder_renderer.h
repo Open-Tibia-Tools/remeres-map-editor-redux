@@ -29,7 +29,8 @@ struct RenderContext {
 	bool showLabels = false;
 	rme::ui::grid::LabelCache* labelCache = nullptr;
 
-	std::function<int(uint16_t)> getItemTexture;
+	// hovered: the slot is under the pointer, so an animated item moves.
+	std::function<int(uint16_t, bool hovered)> getItemTexture;
 	std::function<int(uint64_t)> getCachedTexture;
 	std::function<int(uint64_t, const unsigned char*, int, int)> createTexture;
 };

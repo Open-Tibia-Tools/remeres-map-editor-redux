@@ -29,6 +29,8 @@
 #include <wx/wx.h>
 #include "item_definitions/core/item_definition_store.h"
 #include "util/nvg_utils.h"
+#include "util/grid_cell_renderer.h"
+#include "util/ui_tile_animation.h"
 #include <algorithm>
 
 namespace {
@@ -158,8 +160,9 @@ int TooltipDrawer::getSpriteImage(NVGcontext* vg, uint16_t itemId, uint16_t subt
 		return 0;
 	}
 
-	// Detect context change and clear cache
-	if (vg != lastContext) {
+	// Detect context or UI sprite filtering change and clear cache
+	const bool smooth = rme::ui::animation::UseSmoothUiSprites();
+	if (vg != lastContext || smooth != lastSmoothFiltering) {
 		if (lastContext) {
 			for (auto& pair : spriteCache) {
 				if (pair.second > 0) {
@@ -169,6 +172,7 @@ int TooltipDrawer::getSpriteImage(NVGcontext* vg, uint16_t itemId, uint16_t subt
 		}
 		spriteCache.clear();
 		lastContext = vg;
+		lastSmoothFiltering = smooth;
 	}
 
 	const auto slot = NvgUtils::GetCompositeSlot(itemId, subtype);
@@ -753,24 +757,8 @@ void TooltipDrawer::drawSunkenSlot(NVGcontext* vg, float sx, float sy, float siz
 	} else if (tooltip.category == TooltipCategory::ZONE) {
 		rme::rendering::DrawNanoVGCustomIndicatorBadge(vg, sx, sy, size, tooltip.zoneRgb, "zone");
 	} else if (tooltip.itemId > 0) {
-		int img = getSpriteImage(vg, tooltip.itemId, tooltip.subtype);
-		if (img > 0) {
-			int imgW = 0;
-			int imgH = 0;
-			nvgImageSize(vg, img, &imgW, &imgH);
-			if (imgW > 0 && imgH > 0) {
-				const float scale = std::min(size / static_cast<float>(imgW), size / static_cast<float>(imgH));
-				const float drawW = static_cast<float>(imgW) * scale;
-				const float drawH = static_cast<float>(imgH) * scale;
-				const float drawX = sx + (size - drawW) * 0.5f;
-				const float drawY = sy + (size - drawH) * 0.5f;
-
-				nvgBeginPath(vg);
-				nvgRect(vg, drawX, drawY, drawW, drawH);
-				nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawW, drawH, 0.0f, img, 1.0f));
-				nvgFill(vg);
-			}
-		}
+		const int img = getSpriteImage(vg, tooltip.itemId, tooltip.subtype);
+		rme::ui::grid::DrawSpriteFitted(vg, sx, sy, size, size, img);
 	}
 }
 
@@ -952,24 +940,8 @@ void TooltipDrawer::drawContainerGrid(NVGcontext* vg, float x, float y, const To
 			nvgText(vg, itemX + geom.halfSlot, itemY + geom.halfSlot, summaryBuf, nullptr);
 		} else if (idx < layout.numContainerItems) {
 			const auto& item = tooltip.containerItems[idx];
-			int img = getSpriteImage(vg, item.id, item.subtype);
-			if (img > 0) {
-				int imgW = 0;
-				int imgH = 0;
-				nvgImageSize(vg, img, &imgW, &imgH);
-				if (imgW > 0 && imgH > 0) {
-					const float scale = std::min(geom.slotSize / static_cast<float>(imgW), geom.slotSize / static_cast<float>(imgH));
-					const float drawW = static_cast<float>(imgW) * scale;
-					const float drawH = static_cast<float>(imgH) * scale;
-					const float drawX = itemX + (geom.slotSize - drawW) * 0.5f;
-					const float drawY = itemY + (geom.slotSize - drawH) * 0.5f;
-
-					nvgBeginPath(vg);
-					nvgRect(vg, drawX, drawY, drawW, drawH);
-					nvgFillPaint(vg, nvgImagePattern(vg, drawX, drawY, drawW, drawH, 0.0f, img, 1.0f));
-					nvgFill(vg);
-				}
-			}
+			const int img = getSpriteImage(vg, item.id, item.subtype);
+			rme::ui::grid::DrawSpriteFitted(vg, itemX, itemY, geom.slotSize, geom.slotSize, img);
 
 			if (item.count > 1) {
 				char countBuf[16];

@@ -2,6 +2,7 @@
 #define RME_UI_SEARCH_SEARCH_CARD_DRAWER_H_
 
 #include "editor/operations/search_query.h"
+#include "ui/search/container_card_slots.h"
 #include <wx/gdicmn.h>
 
 struct NVGcontext;
@@ -29,6 +30,7 @@ public:
 		bool hovered
 	);
 
+	// hovered_slot is the slot under the pointer; only that slot animates.
 	static void DrawContainerCard(
 		NVGcontext* vg,
 		NanoVGCanvas* canvas,
@@ -37,7 +39,8 @@ public:
 		size_t child_idx,
 		size_t total_children,
 		bool selected,
-		bool hovered
+		bool hovered,
+		ContainerSlot hovered_slot
 	);
 
 	static void DrawChildCard(

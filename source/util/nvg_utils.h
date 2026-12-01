@@ -5,7 +5,10 @@
 #include "game/item.h"
 #include "game/subtype_pattern.h"
 #include "ui/gui.h"
+#include "ui/icons/ui_sprite_factory.h"
 #include "util/composite_bounds.h"
+#include "util/rgba_blend.h"
+#include "util/ui_tile_animation.h"
 #include <nanovg.h>
 #include <vector>
 #include <algorithm>
@@ -47,7 +50,12 @@ namespace NvgUtils {
 		return GetPatternSlot(it, it.hasFlag(ItemFlag::Stackable), subtype);
 	}
 
-	// Creates a composite RGBA buffer from a GameSprite.
+	struct CompositeOptions {
+		int frame = 0;
+		bool crop_empty_cells = true;
+	};
+
+	// Creates a composite RGBA buffer from a GameSprite, for one animation frame.
 	// Returns a unique_ptr to the buffer, or nullptr on failure.
 	inline std::unique_ptr<uint8_t[]> CreateCompositeRGBA(
 		GameSprite& gs,
@@ -56,8 +64,9 @@ namespace NvgUtils {
 		std::optional<bool> is_stackable_opt = std::nullopt,
 		std::optional<uint16_t> subtype_opt = std::nullopt,
 		std::optional<ItemDefinitionView> item_def_opt = std::nullopt,
-		bool crop_empty_cells = true
+		CompositeOptions options = {}
 	) {
+		const int frame = (options.frame > 0 && options.frame < gs.frames) ? options.frame : 0;
 		ItemDefinitionView it;
 		if (item_def_opt.has_value()) {
 			it = *item_def_opt;
@@ -92,7 +101,7 @@ namespace NvgUtils {
 		}
 
 		auto buildComposite = [&](int pat_x, int pat_y) -> std::unique_ptr<uint8_t[]> {
-			const auto metrics = gs.getPlainLayoutMetrics(-1, pat_x, pat_y, 0, 0);
+			const auto metrics = gs.getPlainLayoutMetrics(-1, pat_x, pat_y, 0, frame);
 			const int grid_cols = std::min<int>(gs.width, metrics.num_columns);
 			const int grid_rows = std::min<int>(gs.height, metrics.num_rows);
 			if (grid_cols <= 0 || grid_rows <= 0 || metrics.total_width <= 0 || metrics.total_height <= 0) {
@@ -109,7 +118,6 @@ namespace NvgUtils {
 			};
 
 			constexpr int pattern_z = 0;
-			constexpr int frame = 0;
 			std::vector<DecodedPart> parts;
 			parts.reserve(static_cast<size_t>(gs.layers) * static_cast<size_t>(grid_cols) * static_cast<size_t>(grid_rows));
 			std::vector<uint8_t> cell_occupied(static_cast<size_t>(grid_cols) * static_cast<size_t>(grid_rows), 0);
@@ -142,7 +150,42 @@ namespace NvgUtils {
 				}
 			}
 
-			const SpriteComposite::OccupiedBounds bounds = crop_empty_cells
+			// Multi-tile animated sprites (e.g. energy fields) may leave sub-cells empty on
+			// some frames; union cell occupancy across all frames so every frame keeps a
+			// consistent crop size instead of shrinking on sparse frames.
+			if (options.crop_empty_cells && !parts.empty() && gs.frames > 1 && (grid_cols > 1 || grid_rows > 1)
+				&& SpriteComposite::HasEmptyGridCells(grid_cols, grid_rows, cell_occupied)) {
+				for (int w = 0; w < grid_cols; ++w) {
+					for (int h = 0; h < grid_rows; ++h) {
+						const size_t cell_idx = static_cast<size_t>(w) * static_cast<size_t>(grid_rows) + static_cast<size_t>(h);
+						if (cell_occupied[cell_idx] != 0) {
+							continue;
+						}
+						for (int f = 0; f < gs.frames && cell_occupied[cell_idx] == 0; ++f) {
+							if (f == frame) {
+								continue;
+							}
+							for (int l = 0; l < gs.layers; ++l) {
+								const int spriteIdx = gs.getIndex(w, h, l, pat_x, pat_y, pattern_z, f);
+								if (spriteIdx < 0 || static_cast<size_t>(spriteIdx) >= gs.spriteList.size() || !gs.spriteList[spriteIdx]) {
+									continue;
+								}
+								auto spriteData = gs.spriteList[spriteIdx]->getRGBAData();
+								if (!spriteData) {
+									continue;
+								}
+								const auto dimensions = gs.spriteList[spriteIdx]->getDimensions();
+								if (SpriteComposite::HasVisiblePixels(spriteData.get(), dimensions.pixelCount())) {
+									cell_occupied[cell_idx] = 1;
+									break;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			const SpriteComposite::OccupiedBounds bounds = options.crop_empty_cells
 				? SpriteComposite::ComputeOccupiedGridBounds(
 					grid_cols, grid_rows, std::span<const int>(metrics.column_widths.data(), static_cast<size_t>(grid_cols)),
 					std::span<const int>(metrics.row_heights.data(), static_cast<size_t>(grid_rows)), cell_occupied
@@ -176,40 +219,12 @@ namespace NvgUtils {
 				}
 				const int rel_x = part_x - bounds.origin_x;
 				const int rel_y = part_y - bounds.origin_y;
-				const uint8_t* spriteData = part.rgba.get();
-
-				for (int sy = 0; sy < part.dimensions.height; ++sy) {
-					for (int sx = 0; sx < part.dimensions.width; ++sx) {
-						const int dy = rel_y + sy;
-						const int dx = rel_x + sx;
-
-						if (dx < 0 || dx >= outW || dy < 0 || dy >= outH) {
-							continue;
-						}
-
-						const int src_idx = (sy * part.dimensions.width + sx) * 4;
-						const int dst_idx = (dy * outW + dx) * 4;
-
-						const uint8_t sa = spriteData[src_idx + 3];
-						if (sa == 0) {
-							continue;
-						}
-
-						if (sa == 255) {
-							composite[dst_idx + 0] = spriteData[src_idx + 0];
-							composite[dst_idx + 1] = spriteData[src_idx + 1];
-							composite[dst_idx + 2] = spriteData[src_idx + 2];
-							composite[dst_idx + 3] = 255;
-						} else {
-							const float a = sa / 255.0f;
-							const float inv_a = 1.0f - a;
-							composite[dst_idx + 0] = static_cast<uint8_t>(spriteData[src_idx + 0] * a + composite[dst_idx + 0] * inv_a);
-							composite[dst_idx + 1] = static_cast<uint8_t>(spriteData[src_idx + 1] * a + composite[dst_idx + 1] * inv_a);
-							composite[dst_idx + 2] = static_cast<uint8_t>(spriteData[src_idx + 2] * a + composite[dst_idx + 2] * inv_a);
-							composite[dst_idx + 3] = std::max(composite[dst_idx + 3], sa);
-						}
-					}
-				}
+				rme::ui::BlendImageOver(
+					std::span(composite.get(), bufferSize), outW, outH,
+					std::span<const uint8_t>(part.rgba.get(), part.dimensions.pixelCount() * 4),
+					part.dimensions.width, part.dimensions.height,
+					rel_x, rel_y
+				);
 			}
 			return composite;
 		};
@@ -224,43 +239,14 @@ namespace NvgUtils {
 	// Generates RGBA pixel data for a given item ID and optional subtype (fluid / charges / count).
 	// Returns a texture ID created in the given NanoVG context.
 	// Returns 0 if generation fails.
-	inline int CreateItemTexture(NVGcontext* vg, uint32_t id, std::optional<uint16_t> subtype = std::nullopt) {
-		const auto it = g_item_definitions.get(id);
-		GameSprite* gs = it ? dynamic_cast<GameSprite*>(g_gui.gfx.getSprite(it.clientId())) : nullptr;
-		if (!gs) {
+	// The frame comes from rme::ui::UiSpriteFactory, shared with every UI view.
+	inline int CreateItemTexture(NVGcontext* vg, uint32_t id, std::optional<uint16_t> subtype = std::nullopt, int frame = 0) {
+		const rme::ui::SpriteFrame& composite = rme::ui::UiSpriteFactory::Item(id, subtype, frame);
+		if (!composite || !composite.visible) {
 			return 0;
 		}
-
-		int w, h;
-		auto composite = CreateCompositeRGBA(*gs, w, h, it.hasFlag(ItemFlag::Stackable), subtype, it);
-		if (!composite) {
-			return 0;
-		}
-
-		return nvgCreateImageRGBA(vg, w, h, NVG_IMAGE_NEAREST, composite.get());
-	}
-
-	// Draws a NanoVG texture centered inside [x, y, box_w, box_h] while preserving its aspect ratio.
-	inline void DrawAspectFitTexture(NVGcontext* vg, int texture, float x, float y, float box_w, float box_h) {
-		if (!vg || texture <= 0 || box_w <= 0.0f || box_h <= 0.0f) {
-			return;
-		}
-		int img_w = 0;
-		int img_h = 0;
-		nvgImageSize(vg, texture, &img_w, &img_h);
-		if (img_w <= 0 || img_h <= 0) {
-			return;
-		}
-		const float scale = std::min(box_w / static_cast<float>(img_w), box_h / static_cast<float>(img_h));
-		const float dw = static_cast<float>(img_w) * scale;
-		const float dh = static_cast<float>(img_h) * scale;
-		const float dx = x + (box_w - dw) * 0.5f;
-		const float dy = y + (box_h - dh) * 0.5f;
-
-		nvgBeginPath(vg);
-		nvgRect(vg, dx, dy, dw, dh);
-		nvgFillPaint(vg, nvgImagePattern(vg, dx, dy, dw, dh, 0.0f, texture, 1.0f));
-		nvgFill(vg);
+		const int flags = rme::ui::animation::UseSmoothUiSprites() ? 0 : NVG_IMAGE_NEAREST;
+		return nvgCreateImageRGBA(vg, composite.width, composite.height, flags, composite.rgba.get());
 	}
 
 } // namespace NvgUtils

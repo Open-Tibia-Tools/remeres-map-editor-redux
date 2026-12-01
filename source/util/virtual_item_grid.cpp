@@ -71,7 +71,11 @@ VirtualItemGrid::VirtualItemGrid(wxWindow* parent, wxWindowID id) :
 
 VirtualItemGrid::~VirtualItemGrid() {
 	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
-	m_animTimer.Stop();
+	Unbind(wxEVT_SHOW, &VirtualItemGrid::OnShow, this);
+	m_tooltipController.reset();
+	if (m_animTimer.IsRunning()) {
+		m_animTimer.Stop();
+	}
 }
 
 wxSize VirtualItemGrid::CellSize() const {
@@ -311,6 +315,10 @@ void VirtualItemGrid::OnWheel(wxMouseEvent& event) {
 }
 
 void VirtualItemGrid::OnShow(wxShowEvent& event) {
+	if (IsBeingDeleted()) {
+		event.Skip();
+		return;
+	}
 	if (m_tooltipController) {
 		m_tooltipController->OnShow(event.IsShown());
 	}
@@ -384,6 +392,7 @@ void VirtualItemGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 
 		int texture = 0;
 		if (badge == rme::rendering::TileIndicatorType::None) {
+			const HoverAnimation hover_animation(*this, isHovered);
 			texture = GetOrCreateItemTexture(vg, id);
 		}
 		const wxRect iconRect = rme::ui::grid::IconRect(drawn, m_iconSize);

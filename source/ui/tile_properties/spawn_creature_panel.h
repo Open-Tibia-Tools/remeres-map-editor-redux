@@ -11,6 +11,7 @@
 class Tile;
 class Map;
 class wxStaticBitmap;
+class OutfitView;
 class wxStaticText;
 
 class SpawnCreaturePanel : public wxPanel {
@@ -35,7 +36,7 @@ protected:
 	std::function<void()> on_creature_selected_cb;
 
 	wxStaticBitmap* spawn_bitmap;
-	wxStaticBitmap* creature_bitmap;
+	OutfitView* creature_view;
 	wxStaticText* spawn_text;
 	wxStaticText* creature_text;
 };

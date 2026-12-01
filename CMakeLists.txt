@@ -392,6 +392,30 @@ rme_add_catch2_test(test_startup_presentation tests/test_startup_presentation.cp
 # --- Unit test for ClientVersion catalog lookups, MapVersionChanger, and MapProperties selection ---
 rme_add_catch2_test(test_client_version_selector tests/test_client_version_selector.cpp source/app/client_config/client_version_selector.cpp)
 
+# --- Unit tests for fitting composed sprites into UI slots (#1174) ---
+rme_add_catch2_test(test_sprite_fit tests/test_sprite_fit.cpp)
+
+# --- Unit tests for animated UI tiles: repaint timing and per-frame texture keys (#1174) ---
+rme_add_catch2_test(test_ui_tile_animation tests/test_ui_tile_animation.cpp)
+
+# --- Unit tests for the shared UI frame cache: LRU order and byte budget (#1174) ---
+rme_add_catch2_test(test_sprite_frame_cache tests/test_sprite_frame_cache.cpp source/ui/icons/sprite_frame_cache.cpp)
+
+# --- Unit tests for straight-alpha pixel blending in UI compositions (#1174) ---
+rme_add_catch2_test(test_rgba_blend tests/test_rgba_blend.cpp)
+
+# --- Unit tests for NanoVGCanvas scroll clamping and hover resync after scrolling (#1174) ---
+rme_add_catch2_test(test_canvas_scroll tests/test_canvas_scroll.cpp)
+
+# --- Unit test for the NanoVG image cache (LRU, missing images, failed allocations) ---
+rme_add_catch2_test(test_lru_image_cache tests/test_lru_image_cache.cpp)
+
+# --- Unit tests for the outfit composition rules: addons, layers, frames, bounds (#1174) ---
+rme_add_catch2_test(test_outfit_layers tests/test_outfit_layers.cpp)
+
+# --- Unit tests for container card slots in search results: overflow and hit-testing (#1174) ---
+rme_add_catch2_test(test_container_card_slots tests/test_container_card_slots.cpp)
+
 # --- Unit tests for item decay attribute parsing and chain state resolution ---
 rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)
 

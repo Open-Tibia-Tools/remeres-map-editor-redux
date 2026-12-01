@@ -51,6 +51,8 @@ CollectionBrushGrid::CollectionBrushGrid(wxWindow* parent, wxWindowID id) :
 
 CollectionBrushGrid::~CollectionBrushGrid() {
 	rme::ui::palette::UnregisterDecayIndicatorTarget(this);
+	Unbind(wxEVT_SHOW, &CollectionBrushGrid::OnShow, this);
+	m_tooltipController.reset();
 	if (m_animTimer.IsRunning()) {
 		m_animTimer.Stop();
 	}
@@ -247,6 +249,7 @@ void CollectionBrushGrid::DrawBrushItem(NVGcontext* vg, int i, const wxRect& rec
 	int texture = 0;
 	const auto badge = rme::rendering::TechnicalItemRegistry::GetBrushIndicatorType(brush);
 	if (badge == rme::rendering::TileIndicatorType::None) {
+		const HoverAnimation hover_animation(*this, hovered);
 		if (Sprite* sprite = brush->getSprite()) {
 			texture = GetOrCreateSpriteTexture(vg, sprite);
 		} else {
@@ -390,6 +393,10 @@ void CollectionBrushGrid::OnWheel(wxMouseEvent& event) {
 }
 
 void CollectionBrushGrid::OnShow(wxShowEvent& event) {
+	if (IsBeingDeleted()) {
+		event.Skip();
+		return;
+	}
 	if (m_tooltipController) {
 		m_tooltipController->OnShow(event.IsShown());
 	}

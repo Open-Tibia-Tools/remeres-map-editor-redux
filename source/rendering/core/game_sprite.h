@@ -65,6 +65,9 @@ public:
 
 class Image;
 class TemplateImage;
+namespace rme::ui {
+	class OutfitComposer;
+}
 
 class GameSprite : public Sprite {
 public:
@@ -123,6 +126,10 @@ public:
     {
         return draw_height > 0;
     }
+    [[nodiscard]] bool isAnimateAlways() const noexcept
+    {
+        return animate_always;
+    }
 
     // Helper for SpritePreloader to decompress data off-thread
     [[nodiscard]] static std::unique_ptr<uint8_t[]> Decompress(std::span<const uint8_t> dump, bool use_alpha, int id = 0);
@@ -179,6 +186,7 @@ public:
 	uint16_t minimap_color;
 
 	bool has_light = false;
+	bool animate_always = false;
 	SpriteLight light;
 
 	std::vector<uint32_t> sprite_ids;
@@ -197,6 +205,7 @@ public:
 	friend class SpriteIconService;
 	friend class TooltipDrawer;
 	friend class SpritePreloader;
+	friend class rme::ui::OutfitComposer;
 
 	// Exposed for fast-path rendering (BlitItem)
 	const AtlasRegion* getCachedDefaultRegion() const {

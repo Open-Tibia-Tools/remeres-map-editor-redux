@@ -29,7 +29,6 @@
 #include "game/item.h"
 #include "game/sprites.h"
 #include "util/composite_bounds.h"
-#include "util/nvg_utils.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "rendering/core/game_sprite.h"
 #include "rendering/core/light_palette.h"
@@ -38,6 +37,7 @@
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui.h"
 #include "ui/theme.h"
+#include "util/grid_cell_renderer.h"
 #include "util/nanovg_canvas.h"
 
 #include <nanovg.h>
@@ -339,7 +339,7 @@ namespace PaletteTooltip {
 			}
 			const float inner_w = std::max(1.0f, sw - inner_pad * 2.0f);
 			const float inner_h = std::max(1.0f, sh - inner_pad * 2.0f);
-			NvgUtils::DrawAspectFitTexture(vg, tex, sx + inner_pad, sy + inner_pad, inner_w, inner_h);
+			rme::ui::grid::DrawSpriteFitted(vg, sx + inner_pad, sy + inner_pad, inner_w, inner_h, tex);
 		}
 
 		void DrawItemInSlot(NVGcontext* vg, NanoVGCanvas& canvas, uint32_t item_id, float sx, float sy, float sw, float sh, float inner_pad = 2.0f) {
@@ -832,6 +832,7 @@ namespace PaletteTooltip {
 	}
 
 	void BrushTooltipCardRenderer::Paint(NVGcontext* vg, NanoVGCanvas& canvas, int width, int height, float dpi_scale) const {
+		const NanoVGCanvas::HoverAnimation hover_animation(canvas, true);
 		const CardLayout& layout = EnsureNVGLayout(vg, dpi_scale);
 		const float s = std::max(0.5f, dpi_scale);
 		const float w = static_cast<float>(width);

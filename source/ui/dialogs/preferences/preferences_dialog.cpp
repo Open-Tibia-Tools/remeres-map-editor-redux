@@ -164,13 +164,14 @@ namespace rme::ui::dialogs {
             g_settings.setInteger(Config::PALETTE_TOOLTIP_DELAY_MS, draft.paletteTooltipDelayMs);
             g_settings.setInteger(Config::PALETTE_TOOLTIP_TILE_SIZE, draft.paletteTooltipTileSize);
             g_settings.setInteger(Config::MAP_TOOLTIP_TILE_SIZE, draft.mapTooltipTileSize);
+            g_settings.setInteger(Config::UI_SPRITE_FILTERING, draft.uiSpriteFiltering);
 
             // Compatibility
             g_settings.setInteger(Config::WAYPOINT_STORAGE_FORMAT, draft.waypointStorageFormat);
             g_settings.setInteger(Config::SAVE_WITH_OTB_MAGIC_NUMBER, draft.saveWithOtbMagicNumber);
         }
 
-        constexpr std::array<Config::Key, 44> kSnapshotIntKeys {{
+        constexpr std::array<Config::Key, 45> kSnapshotIntKeys {{
             Config::WELCOME_DIALOG,
             Config::USE_UPDATER,
             Config::ONLY_ONE_INSTANCE,
@@ -213,6 +214,7 @@ namespace rme::ui::dialogs {
             Config::PALETTE_TOOLTIP_DELAY_MS,
             Config::PALETTE_TOOLTIP_TILE_SIZE,
             Config::MAP_TOOLTIP_TILE_SIZE,
+            Config::UI_SPRITE_FILTERING,
             Config::WAYPOINT_STORAGE_FORMAT,
             Config::SAVE_WITH_OTB_MAGIC_NUMBER,
         }};
@@ -942,6 +944,13 @@ namespace rme::ui::dialogs {
             "Map Tooltip Tile Size:", m_mapTooltipTileSizeChoice, true,
             "Slot size for the item icon and container contents grid in NanoVG tooltips drawn on the map canvas."
         );
+        m_uiSpriteFilteringChoice = MakeChoice(styleSec->Host());
+        m_uiSpriteFilteringChoice->Append("Nearest (Crisp)");
+        m_uiSpriteFilteringChoice->Append("Smooth (Linear)");
+        styleSec->AddFormRow(
+            "UI Sprite Filtering:", m_uiSpriteFilteringChoice, true,
+            "Texture filtering used for sprites in palettes, item grids, properties, and tooltips (Nearest keeps sharp pixels; Smooth blends scaled edges)."
+        );
         m_paletteTooltipsChk->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { UpdatePaletteTooltipControls(); });
         m_paletteTooltipDelaySlider->Bind(wxEVT_SLIDER, [this](wxCommandEvent&) { UpdatePaletteTooltipControls(); });
         layout->Add(styleSec->Sizer(), wxSizerFlags().Expand().Border(wxLEFT | wxRIGHT | wxBOTTOM, Theme::Grid(3)));
@@ -1054,6 +1063,7 @@ namespace rme::ui::dialogs {
         draft.paletteTooltipDelayMs = NormalizePaletteTooltipDelayMs(g_settings.getInteger(Config::PALETTE_TOOLTIP_DELAY_MS));
         draft.paletteTooltipTileSize = NormalizeTooltipTileSize(g_settings.getInteger(Config::PALETTE_TOOLTIP_TILE_SIZE));
         draft.mapTooltipTileSize = NormalizeTooltipTileSize(g_settings.getInteger(Config::MAP_TOOLTIP_TILE_SIZE));
+        draft.uiSpriteFiltering = NormalizeUiSpriteFiltering(g_settings.getInteger(Config::UI_SPRITE_FILTERING));
 
         const int wp = g_settings.getInteger(Config::WAYPOINT_STORAGE_FORMAT);
         draft.waypointStorageFormat = (wp >= 0 && wp <= 2) ? wp : 0;
@@ -1141,6 +1151,7 @@ namespace rme::ui::dialogs {
         );
         m_paletteTooltipTileSizeChoice->SetSelection(TooltipTileSizeSelectionIndex(draft.paletteTooltipTileSize));
         m_mapTooltipTileSizeChoice->SetSelection(TooltipTileSizeSelectionIndex(draft.mapTooltipTileSize));
+        m_uiSpriteFilteringChoice->SetSelection(NormalizeUiSpriteFiltering(draft.uiSpriteFiltering));
         UpdatePaletteTooltipControls();
 
         m_waypointStorageChoice->SetSelection(std::clamp(draft.waypointStorageFormat, 0, 2));
@@ -1209,6 +1220,7 @@ namespace rme::ui::dialogs {
         draft.paletteTooltipDelayMs = NormalizePaletteTooltipDelayMs(m_paletteTooltipDelaySlider->GetValue() * 100);
         draft.paletteTooltipTileSize = TooltipTileSizeFromSelectionIndex(m_paletteTooltipTileSizeChoice->GetSelection());
         draft.mapTooltipTileSize = TooltipTileSizeFromSelectionIndex(m_mapTooltipTileSizeChoice->GetSelection());
+        draft.uiSpriteFiltering = NormalizeUiSpriteFiltering(m_uiSpriteFilteringChoice->GetSelection());
 
         draft.waypointStorageFormat = std::clamp(m_waypointStorageChoice->GetSelection(), 0, 2);
         draft.saveWithOtbMagicNumber = m_saveOtbMagicChk->GetValue();
@@ -1256,6 +1268,11 @@ namespace rme::ui::dialogs {
             g_gui.RebuildPalettes();
         }
         g_gui.RefreshView();
+        if (effects.uiSpriteFilteringChanged) {
+            for (wxWindow* window : wxTopLevelWindows) {
+                window->Refresh(false);
+            }
+        }
         if (effects.floorRefreshNeeded) {
             g_gui.UpdateMinimap(true);
             g_gui.UpdateMenubar();

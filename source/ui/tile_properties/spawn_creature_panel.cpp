@@ -11,7 +11,7 @@
 #include "game/spawn.h"
 #include "game/creature.h"
 #include "ui/gui_ids.h"
-#include "ui/icons/sprite_icon_service.h"
+#include "ui/controls/outfit_view.h"
 #include "ui/gui.h"
 
 SpawnCreaturePanel::SpawnCreaturePanel(wxWindow* parent) :
@@ -29,10 +29,11 @@ SpawnCreaturePanel::SpawnCreaturePanel(wxWindow* parent) :
 
 	// Creature Node
 	wxBoxSizer* creature_sizer = new wxBoxSizer(wxHORIZONTAL);
-	creature_bitmap = new wxStaticBitmap(main_sizer->GetStaticBox(), wxID_ANY, wxNullBitmap, wxDefaultPosition, FromDIP(wxSize(32, 32)), wxBORDER_SIMPLE);
-	creature_bitmap->Hide();
+	creature_view = new OutfitView(main_sizer->GetStaticBox(), FromDIP(wxSize(32, 32)), wxBORDER_SIMPLE);
+	creature_view->SetFallbackIcon(ICON_DRAGON);
+	creature_view->Hide();
 	creature_text = new wxStaticText(main_sizer->GetStaticBox(), wxID_ANY, "No Creature");
-	creature_sizer->Add(creature_bitmap, wxSizerFlags(0).Center().Border(wxALL, 2));
+	creature_sizer->Add(creature_view, wxSizerFlags(0).Center().Border(wxALL, 2));
 	creature_sizer->Add(creature_text, wxSizerFlags(1).Center().Border(wxALL, 2));
 
 	main_sizer->Add(spawn_sizer, wxSizerFlags(1).Expand().Border(wxALL, 2));
@@ -43,7 +44,7 @@ SpawnCreaturePanel::SpawnCreaturePanel(wxWindow* parent) :
 	// Bind mouse events for clicking
 	spawn_bitmap->Bind(wxEVT_LEFT_UP, &SpawnCreaturePanel::OnSpawnClick, this);
 	spawn_text->Bind(wxEVT_LEFT_UP, &SpawnCreaturePanel::OnSpawnClick, this);
-	creature_bitmap->Bind(wxEVT_LEFT_UP, &SpawnCreaturePanel::OnCreatureClick, this);
+	creature_view->Bind(wxEVT_LEFT_UP, &SpawnCreaturePanel::OnCreatureClick, this);
 	creature_text->Bind(wxEVT_LEFT_UP, &SpawnCreaturePanel::OnCreatureClick, this);
 }
 
@@ -62,17 +63,12 @@ void SpawnCreaturePanel::SetTile(Tile* tile) {
 
 	if (tile && tile->creature) {
 		creature_text->SetLabelText(wxString(tile->creature->getName()));
-		GameSprite* spr = g_gui.gfx.getCreatureSprite(tile->creature->getLookType().lookType);
-		if (spr) {
-			wxBitmap bmp = SpriteIconService::Generate(spr, SPRITE_SIZE_32x32, tile->creature->getLookType(), false, SOUTH);
-			creature_bitmap->SetBitmap(bmp);
-		} else {
-			creature_bitmap->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(ICON_DRAGON));
-		}
-		creature_bitmap->Show();
+		// A look type without a sprite shows the dragon icon (OutfitView fallback).
+		creature_view->SetOutfit(tile->creature->getLookType());
+		creature_view->Show();
 	} else {
 		creature_text->SetLabelText("No Creature");
-		creature_bitmap->Hide();
+		creature_view->Hide();
 	}
 	Layout();
 }

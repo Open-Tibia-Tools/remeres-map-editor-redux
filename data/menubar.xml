@@ -179,6 +179,11 @@
 	<menu name="Show">
 		<!-- item/zone filters -->
 		<item name="Show Animation" hotkey="L" action="SHOW_PREVIEW" help="Show item animations."/>
+		<menu name="UI Tile Animation">
+			<item name="Always" action="UI_TILE_ANIMATION_ALWAYS" help="Animate every item and creature in palettes, item lists, properties and other windows."/>
+			<item name="On Hover" action="UI_TILE_ANIMATION_ON_HOVER" help="Animate only the item or creature under the mouse pointer in palettes, item lists and other windows."/>
+			<item name="Off" action="UI_TILE_ANIMATION_OFF" help="Show items and creatures in palettes, item lists and other windows on their first frame."/>
+		</menu>
 		<item name="Show Light" hotkey="Shift+L" action="SHOW_LIGHTS" help="Show lights."/>
 		<item name="Show Light Strength" hotkey="Shift+K" action="SHOW_LIGHT_STR" help="Show indicators of light strength."/>
 		<item name="Show Technical Items" hotkey="Shift+T" action="SHOW_TECHNICAL_ITEMS" help="Shows some of special items that are not visible in game."/>

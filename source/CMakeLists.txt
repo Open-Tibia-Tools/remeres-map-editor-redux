@@ -316,6 +316,10 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/ui/zoom_controller.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/fps_counter.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/light_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/outfit_composite.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/outfit_layers.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_frame_cache.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/ui_sprite_factory.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_icon_bounds.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_icon_service.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/tile_describer.h
@@ -354,6 +358,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/palette/managers/collection_palette_sync.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_item_grid.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_brush_grid.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/outfit_view.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/collection_options_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/collection_studio_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/properties/object_properties_base.h
@@ -465,6 +470,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/visual_similarity_service.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/result_window.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_card_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/search/container_card_slots.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_card_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/search/search_result_model.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/welcome_dialog.h
@@ -490,11 +496,17 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_view_options.h
     ${CMAKE_CURRENT_LIST_DIR}/util/json.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_canvas.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/nvg_image_handle.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/lru_image_cache.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/rgba_blend.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/canvas_scroll.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_listbox.h
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_table_ctrl.h
     ${CMAKE_CURRENT_LIST_DIR}/util/phase_profiler.h
     ${CMAKE_CURRENT_LIST_DIR}/util/virtual_item_grid.h
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/sprite_fit.h
+    ${CMAKE_CURRENT_LIST_DIR}/util/ui_tile_animation.h
 )
 
 
@@ -797,6 +809,9 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/icon_renderer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/icon_renderer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/light_drawer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/outfit_composite.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_frame_cache.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/icons/ui_sprite_factory.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/icons/sprite_icon_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/utilities/tile_describer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/about_window.cpp
@@ -920,6 +935,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/palette/managers/collection_palette_sync.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_item_grid.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_brush_grid.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/controls/outfit_view.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/collection_options_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/collection_studio_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/result_window.cpp
@@ -941,6 +957,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/util/nanovg_table_ctrl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/virtual_item_grid.cpp
     ${CMAKE_CURRENT_LIST_DIR}/util/grid_cell_renderer.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/util/ui_tile_animation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_window.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/tool_options_surface.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/brush_items/brush_items_window.cpp
