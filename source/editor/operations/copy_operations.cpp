@@ -14,9 +14,11 @@
 #include "editor/action.h"
 #include "editor/action_queue.h"
 #include "app/settings.h"
+#include "brushes/creature/creature_left_out.h"
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 #include <sstream>
 
 void CopyOperations::copy(Editor& editor, CopyBuffer& buffer, int floor) {
@@ -175,34 +177,77 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 
 	std::unique_ptr<BatchAction> batchAction = editor.actionQueue->createBatch(ACTION_PASTE_TILES);
 	std::unique_ptr<Action> action = editor.actionQueue->createAction(batchAction.get());
+	const bool merge_paste = g_settings.getInteger(Config::MERGE_PASTE) != 0;
+	// Where a buffer tile lands; tiles landing off the map are not pasted.
+	const auto destination_of = [&buffer, &toPosition](const Tile& buffer_tile) -> std::optional<Position> {
+		const Position pos = buffer_tile.getPosition() - buffer.copyPos + toPosition;
+		return pos.isValid() ? std::optional<Position>(pos) : std::nullopt;
+	};
+	// A pasted tile with ground replaces the destination tile unless "Merge paste" is on.
+	const auto replaces_destination = [merge_paste](const Tile& buffer_tile) {
+		return !merge_paste && buffer_tile.ground != nullptr;
+	};
+
+	// Pasted creatures are checked against the map as the paste leaves it (#1173): pasted spawns
+	// reach them too, and destination spawns the paste replaces no longer do.
+	TileOperations::CreatureArrival arrival;
+	arrival.auto_create_spawn = g_settings.getBoolean(Config::AUTO_CREATE_SPAWN);
+	arrival.spawn_kinds = editor.map.supportsZones();
+	for (TileLocation& location : *buffer.tiles) {
+		if (const Tile* buffer_tile = location.get()) {
+			if (const auto pos = destination_of(*buffer_tile)) {
+				arrival.noteIncomingTile(*buffer_tile, *pos, editor.map.getTile(*pos), replaces_destination(*buffer_tile));
+			}
+		}
+	}
+	CreaturePlacement::LeftOut left_out;
 	for (TileLocation& location : *buffer.tiles) {
 		Tile* buffer_tile = location.get();
-		Position pos = buffer_tile->getPosition() - buffer.copyPos + toPosition;
-
-		if (!pos.isValid()) {
+		if (!buffer_tile) {
 			continue;
 		}
+		const std::optional<Position> destination = destination_of(*buffer_tile);
+		if (!destination) {
+			continue;
+		}
+		const Position pos = *destination;
 
 		TileLocation* dest_location = editor.map.createTileL(pos);
 		std::unique_ptr<Tile> copy_tile = TileOperations::deepCopy(buffer_tile, editor.map);
 		if (!editor.map.supportsZones() && copy_tile->hasZones()) {
 			copy_tile->setZoneIds({});
 		}
+		// Checked on the tile as it is pasted (zones stripped above), before a merge empties it.
+		const bool brings_only_creature = TileOperations::holdsOnlyCreature(*copy_tile);
 		Tile* old_dest_tile = dest_location->get();
 		std::unique_ptr<Tile> new_dest_tile_ptr;
+		// The destination's creature a pasted one replaces in a merge, until the pasted one is accepted.
+		std::unique_ptr<Creature> displaced;
 		copy_tile->setLocation(dest_location);
 
-		if (g_settings.getInteger(Config::MERGE_PASTE) || !copy_tile->ground) {
+		if (!replaces_destination(*buffer_tile)) {
 			if (old_dest_tile) {
 				new_dest_tile_ptr = TileOperations::deepCopy(old_dest_tile, editor.map);
 			} else {
 				new_dest_tile_ptr = editor.map.allocator(dest_location);
 			}
 			// copy_tile may be partially moved-from after the merge call
-			TileOperations::merge(new_dest_tile_ptr.get(), copy_tile.get(), &editor.map);
+			displaced = TileOperations::mergeIncoming(new_dest_tile_ptr.get(), copy_tile.get(), &editor.map);
 		} else {
 			// If the copied tile has ground, replace target tile
 			new_dest_tile_ptr = std::move(copy_tile);
+		}
+
+		// A pasted creature follows the creature brush's placement rules (#1173).
+		if (buffer_tile->creature) {
+			// A rejected creature is simply not pasted; the copy buffer keeps it.
+			const CreaturePlacement::Result placed = TileOperations::placeArrivingCreature(new_dest_tile_ptr.get(), arrival, std::move(displaced)).result;
+			left_out.add(placed);
+			// When the rejected creature was all the tile brought, the destination stays as it was:
+			// no change, no undo entry and no empty tile on void (as for smears).
+			if (placed != CreaturePlacement::Result::Allowed && brings_only_creature) {
+				continue;
+			}
 		}
 
 		// Add all surrounding tiles to the map, so they get borders
@@ -218,6 +263,9 @@ void CopyOperations::paste(Editor& editor, CopyBuffer& buffer, const Position& t
 		action->addChange(std::make_unique<Change>(std::move(new_dest_tile_ptr)));
 	}
 	batchAction->addAndCommitAction(std::move(action));
+	if (left_out.total() > 0) {
+		g_gui.SetStatusText(wxstr(CreaturePlacement::DescribeLeftOut(left_out, "pasted creature", "left out (still in the copy buffer)")));
+	}
 
 	if (g_settings.getInteger(Config::USE_AUTOMAGIC) && g_settings.getInteger(Config::BORDERIZE_PASTE)) {
 		action = editor.actionQueue->createAction(batchAction.get());

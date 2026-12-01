@@ -95,6 +95,93 @@ namespace TileOperations {
 		}
 	}
 
+	void CreatureArrival::noteIncomingTile(const Tile& incoming, const Position& destination, const Tile* old_destination, bool replaces_tile) {
+		if (incoming.spawn) {
+			arriving_spawns.push_back({ destination, incoming.spawn->getSize() });
+		}
+		if (old_destination && old_destination->spawn && (replaces_tile || incoming.spawn)) {
+			replaced_spawns.push_back({ destination, old_destination->spawn->getSize() });
+		}
+	}
+
+	bool CreatureArrival::insideSpawn(const Position& position, int map_spawn_count) const {
+		const auto reaches = [&position](const SpawnReach& spawn) {
+			return CreaturePlacement::WithinSpawn(position.x - spawn.center.x, position.y - spawn.center.y, position.z - spawn.center.z, spawn.radius);
+		};
+		if (std::ranges::any_of(arriving_spawns, reaches)) {
+			return true;
+		}
+		// The map's spawn count still includes the spawns this operation removes or replaces.
+		return map_spawn_count > std::ranges::count_if(replaced_spawns, reaches);
+	}
+
+	bool holdsOnlyCreature(const Tile& tile) {
+		return tile.creature && !tile.ground && tile.items.empty() && !tile.spawn && tile.house_id == 0 && tile.getMapFlags() == 0 && !tile.hasZones() && !tile.hasInvalidZones();
+	}
+
+	std::unique_ptr<Creature> mergeIncoming(Tile* dest, Tile* src, const BaseMap* target_map) {
+		std::unique_ptr<Creature> displaced;
+		if (src->creature) {
+			displaced = std::move(dest->creature);
+		}
+		merge(dest, src, target_map);
+		return displaced;
+	}
+
+	ArrivalResult placeArrivingCreature(Tile* tile, CreatureArrival& arrival, std::unique_ptr<Creature> displaced) {
+		if (!tile) {
+			return {};
+		}
+		if (!tile->creature) {
+			tile->creature = std::move(displaced);
+			return {};
+		}
+		const bool is_npc = tile->creature->isNpc();
+		const TileLocation* location = tile->getLocation();
+		CreaturePlacement::Input input;
+		input.has_creature_type = true;
+		// The tile as it will be: without ground or items (void, or an empty tile the operation or an
+		// earlier one left there) there is nothing to stand on.
+		input.has_tile = tile->ground || !tile->items.empty();
+		input.tile_blocking = tile->isBlocking();
+		// A spawn on the tile itself is either arriving or kept from the destination.
+		input.inside_spawn = tile->spawn || arrival.insideSpawn(tile->getPosition(), location ? location->getSpawnCount() : 0);
+		input.auto_create_spawn = arrival.auto_create_spawn;
+		// The tile as it will be on the map: a merge keeps the destination's protection zone, a
+		// replacing tile brings its own flags.
+		input.protection_zone = tile->isPZ();
+		input.is_npc = is_npc;
+		const Spawn::Kind kind = is_npc ? Spawn::NPCS : Spawn::MONSTERS;
+		switch (CreaturePlacement::ForArrival(input)) {
+			case CreaturePlacement::Arrival::Keep:
+				// The tile's own spawn now holds this kind too (spawns on other tiles are not part of
+				// this change, so they are left as they are).
+				if (arrival.spawn_kinds && tile->spawn) {
+					tile->spawn->addKind(kind);
+				}
+				return {};
+			case CreaturePlacement::Arrival::KeepWithNewSpawn:
+				tile->spawn = std::make_unique<Spawn>(1); // as the creature brush does
+				if (arrival.spawn_kinds) {
+					tile->spawn->addKind(kind);
+				}
+				// A selected creature takes its new spawn along when the selection is moved again.
+				if (tile->creature->isSelected()) {
+					tile->spawn->select();
+				}
+				// Later arrivals of the same operation lie inside it too, so they share it.
+				arrival.arriving_spawns.push_back({ tile->getPosition(), 1 });
+				return {};
+			case CreaturePlacement::Arrival::Drop:
+				break;
+		}
+		ArrivalResult result { CreaturePlacement::Check(input), std::move(tile->creature) };
+		tile->creature = std::move(displaced);
+		// The removed arrival may have been the tile's only selected content.
+		updateSelectionState(tile);
+		return result;
+	}
+
 	void borderize(Tile* tile, BaseMap* map) {
 		GroundBrush::doBorders(map, tile);
 	}
