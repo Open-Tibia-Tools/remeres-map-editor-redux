@@ -23,6 +23,7 @@
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui_ids.h"
 #include "ui/managers/vsync_policy.h"
+#include "rendering/core/performance_mode.h"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/fmt/ostr.h>
@@ -472,6 +473,7 @@ bool Settings::IO(IOMode mode)
 	String(TILESET_EXPORT_DIR, "");
 	Int(FRAME_RATE_LIMIT, 144);
 	Bool(SHOW_FPS_COUNTER, false);
+	Int(PERFORMANCE_MODE, static_cast<int>(rme::rendering::kDefaultPerformanceMode));
 	Int(VSYNC_MODE, static_cast<int>(VSyncMode::On));
 	Int(ANTI_ALIASING, 0);
 	Int(HARDWARE_PROFILE_MODE, 0);

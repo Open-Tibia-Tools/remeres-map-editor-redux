@@ -11,6 +11,7 @@
 #include "rendering/core/render_frame_context.h"
 #include "rendering/core/render_view.h"
 #include "rendering/core/drawing_options.h"
+#include "rendering/core/performance_mode.h"
 #include "rendering/core/sprite_batch.h"
 #include "rendering/core/shared_geometry.h"
 #include "rendering/drawers/tiles/tile_renderer.h"
@@ -917,6 +918,22 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	}
 }
 
+void ChunkCacheManager::noteNextAnimationChange(const CachedChunk& chunk, long elapsed_time) {
+	for (const AnimatedSpriteFrame& entry : chunk.animated_sprites) {
+		if (!entry.sprite || !entry.sprite->isAnimated()) {
+			continue;
+		}
+		const std::optional<uint32_t> delay = entry.sprite->getTimeToNextFrame(elapsed_time, entry.tile_x, entry.tile_y, entry.tile_z);
+		if (!delay) {
+			continue;
+		}
+		const int64_t change_at = static_cast<int64_t>(elapsed_time) + *delay;
+		if (!next_animation_change_at_ || change_at < *next_animation_change_at_) {
+			next_animation_change_at_ = change_at;
+		}
+	}
+}
+
 bool ChunkCacheManager::refreshAnimatedFrames(CachedChunk& chunk, long elapsed_time) {
 	const size_t slot_count = chunk.animated_sprites.size();
 	if (slot_count == 0) {
@@ -1027,6 +1044,7 @@ void ChunkCacheManager::advanceFrame(int current_floor) {
 	recordFrameStats();
 	// Recomputed by the floors rendered this frame (see renderFloorTerrain).
 	visible_animation_step_ms_ = 0;
+	next_animation_change_at_.reset();
 	incomplete_chunks_ = 0;
 	cold_start_frame_ = cached_chunks_.empty();
 	++current_frame_;
@@ -1105,7 +1123,7 @@ void ChunkCacheManager::renderFloorTerrain(
 
 		// An incomplete chunk must not be animated-patched: the patch path assumes a complete
 		// layout, so a missing sprite would fail it and force a full re-bake every frame.
-		if (!chunk.is_dirty && chunk.is_complete && !chunk.animated_runs.empty() && ctx.options.show_preview && ctx.view.zoom < 10.0) {
+		if (!chunk.is_dirty && chunk.is_complete && !chunk.animated_runs.empty() && ctx.options.show_preview && rme::rendering::AnimatesAtZoom(ctx.options.performance, ctx.view.zoom)) {
 			rme::prof::Scope patch_scope(rme::prof::Phase::AnimPatch);
 			const auto patch_start = std::chrono::steady_clock::now();
 			if (!refreshAnimatedFrames(chunk, ctx.elapsed_time)) {
@@ -1185,7 +1203,12 @@ void ChunkCacheManager::renderFloorTerrain(
 		// animation frame decides how often the view can actually change, which is what the
 		// repaint loop should follow instead of repainting at 60 Hz. Both step values are
 		// cached on the chunk at bake time, so this is O(1) per visible chunk.
-		if (ctx.view.zoom < 10.0) {
+		if (rme::rendering::AnimatesAtZoom(ctx.options.performance, ctx.view.zoom)) {
+			// Same conditions as the animated-frame patch above: only frames that are actually
+			// re-patched can change what is on screen.
+			if (ctx.options.performance.pace_animation_repaints && ctx.options.show_preview && chunk.is_complete && chunk.animated_step_ms > 0) {
+				noteNextAnimationChange(chunk, ctx.elapsed_time);
+			}
 			if (chunk.creature_animation_step_ms > 0) {
 				const uint32_t step = chunk.creature_animation_step_ms;
 				if (visible_animation_step_ms_ == 0 || step < visible_animation_step_ms_) {

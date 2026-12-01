@@ -204,6 +204,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_preview = settings.getBoolean(Config::SHOW_PREVIEW);
 	const bool new_show_hooks = settings.getBoolean(Config::SHOW_WALL_HOOKS);
 	const bool new_hide_items_when_zoomed = settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
+	const rme::rendering::PerformanceProfile new_performance
+		= rme::rendering::ProfileFor(rme::rendering::PerformanceModeFromSetting(settings.getInteger(Config::PERFORMANCE_MODE)));
 	const bool new_show_towns = settings.getBoolean(Config::SHOW_TOWNS);
 	const bool new_always_show_zones = settings.getBoolean(Config::ALWAYS_SHOW_ZONES);
 	const bool new_extended_house_shader = settings.getBoolean(Config::EXT_HOUSE_SHADER);
@@ -307,6 +309,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_preview = new_show_preview;
 	show_hooks = new_show_hooks;
 	hide_items_when_zoomed = new_hide_items_when_zoomed;
+	performance = new_performance;
 	show_towns = new_show_towns;
 	always_show_zones = new_always_show_zones;
 	extended_house_shader = new_extended_house_shader;

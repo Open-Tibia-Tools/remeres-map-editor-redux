@@ -377,6 +377,12 @@ rme_add_catch2_test(
 )
 target_link_libraries(test_saved_clients_store PRIVATE tomlplusplus::tomlplusplus)
 
+# --- Unit tests for the time to the next sprite animation frame (animation repaint pacing) ---
+rme_add_catch2_test(test_sprite_animation_next_frame tests/test_sprite_animation_next_frame.cpp source/rendering/core/sprite_animation.cpp)
+
+# --- Unit tests for the Preferences > Performance modes ---
+rme_add_catch2_test(test_performance_mode tests/test_performance_mode.cpp)
+
 # --- Unit tests for Preferences model and overlay defaults ---
 rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)
 

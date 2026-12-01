@@ -32,6 +32,8 @@
 
 #include "rendering/ui/lasso_gesture.h"
 
+class wxTimer;
+
 struct NVGcontext;
 struct DrawingOptions;
 
@@ -189,6 +191,11 @@ public:
 private:
 	bool IsAnimationEnabled() const;
 	void QueueNativeRefresh(bool immediate);
+	// Paced animation repaint (Preferences > Performance): instead of repainting every idle
+	// cycle, wake once when the earliest visible animated sprite changes frame.
+	void ScheduleAnimationRepaint();
+	std::unique_ptr<wxTimer> animation_repaint_timer_;
+	int64_t scheduled_animation_change_at_ = 0; // animation-clock target of the running timer
 	void EnsureNanoVG();
 	void DrawOverlays(NVGcontext* vg, const DrawingOptions& options);
 	// Mouse position clamped to the client area, so lasso points stay inside the visible view.
