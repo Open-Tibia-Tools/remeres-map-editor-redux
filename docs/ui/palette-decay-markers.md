@@ -25,5 +25,5 @@ if (show_decay && rme::ui::palette::BrushHasDecay(*brush, m_decayScratch)) {
 
 ## 4. Invariants & Pitfalls
 
-- **Never allocate or cache per brush in paint loops:** Reuse a member `std::vector<uint16_t>` scratch buffer (`WallBrush` inspects `items.getWallNode()` excluding doors; `GroundBrush` inspects `getBorderItems()` excluding borders) and query `g_item_definitions` live so client/XML reloads never show stale markers.
+- **Keep paint loops allocation-free:** Reuse a member `std::vector<uint16_t>` scratch buffer and generation-invalidated contiguous pointer tables (`BrushDecayCache`, rebuilt in one pass on `Brushes`/`ItemDefinitionStore` generation changes) so grid paint performs zero per-frame or per-brush heap allocations and never reads stale definitions after client/XML reloads.
 - **Keep badge corners disjoint:** Bottom-left is reserved for `DrawDogEarBadge`, top-right for `DrawRemoveBadge`, and top-left for `DrawDecayBadge` (wrapped in `nvgSave`/`nvgRestore`).

@@ -37,8 +37,8 @@ namespace rme::ui::tooltip {
 			screen_point.y,
 			display_area.GetLeft(),
 			display_area.GetTop(),
-			display_area.GetRight(),
-			display_area.GetBottom(),
+			display_area.GetRight() + 1,
+			display_area.GetBottom() + 1,
 			offset
 		);
 		return wxPoint(origin.x, origin.y);

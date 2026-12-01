@@ -32,6 +32,9 @@ public:
 
 	[[nodiscard]] uint16_t getDoorItemId(BaseMap* map, const Position& pos) const;
 	[[nodiscard]] uint16_t getFallbackDoorItemId() const;
+	[[nodiscard]] DoorType getDoorType() const noexcept {
+		return doortype;
+	}
 
 protected:
 	DoorType doortype;

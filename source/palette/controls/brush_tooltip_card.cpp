@@ -44,6 +44,8 @@
 #include <wx/dcclient.h>
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -267,6 +269,7 @@ namespace PaletteTooltip {
 
 			uint64_t duration_sum = 0;
 			uint32_t cur = root_item_id;
+			std::unordered_set<uint32_t> visited { root_item_id };
 			while (true) {
 				const ItemDefinitionView def = g_item_definitions.get(cur);
 				if (!def) {
@@ -290,7 +293,7 @@ namespace PaletteTooltip {
 				if (!next_def) {
 					break;
 				}
-				if (info.target_id == root_item_id || std::ranges::find(out.target_ids, info.target_id) != out.target_ids.end()) {
+				if (!visited.insert(info.target_id).second) {
 					break;
 				}
 				out.target_ids.push_back(info.target_id);
@@ -802,8 +805,8 @@ namespace PaletteTooltip {
 			}
 			nvgFontFace(vg, "sans");
 			nvgFontSize(vg, font_size);
-			float bounds[4] {};
-			return nvgTextBounds(vg, 0.0f, 0.0f, text.data(), text.data() + text.size(), bounds);
+			std::array<float, 4> bounds {};
+			return nvgTextBounds(vg, 0.0f, 0.0f, text.data(), text.data() + text.size(), bounds.data());
 		};
 		cached_layout_ = ComputeLayout(card_, measure, dpi_scale, LayoutOptions { .tile_size = tile_size_ });
 		cached_vg_ = vg;
@@ -1007,8 +1010,14 @@ namespace PaletteTooltip {
 					if (sec.animated_frames.size() > 1) {
 						const size_t frame_idx = SelectAnimatedFrameIndex(sec.animated_frames.size(), anim_step_);
 						TileSlot active = sec.animated_frames[frame_idx];
-						const std::string step_tag = std::format("{}/{}", frame_idx + 1, sec.animated_frames.size());
-						active.tag = step_tag;
+						std::array<char, 48> tag_buf {};
+						char* const buf_end = tag_buf.data() + tag_buf.size();
+						if (auto [p1, ec1] = std::to_chars(tag_buf.data(), buf_end, frame_idx + 1); ec1 == std::errc {} && p1 < buf_end) {
+							*p1++ = '/';
+							if (auto [p2, ec2] = std::to_chars(p1, buf_end, sec.animated_frames.size()); ec2 == std::errc {}) {
+								active.tag = std::string_view(tag_buf.data(), static_cast<size_t>(p2 - tag_buf.data()));
+							}
+						}
 						active.tag_anchor = TagAnchor::BottomRight;
 						DrawSlotContents(vg, canvas, ps, active, layout.typo);
 					} else {

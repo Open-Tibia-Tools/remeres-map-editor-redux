@@ -6,6 +6,7 @@
 #include "palette/controls/brush_decay_check.h"
 
 #include "brushes/brush.h"
+#include "brushes/door/door_brush.h"
 #include "brushes/ground/ground_brush.h"
 #include "brushes/raw/raw_brush.h"
 #include "brushes/wall/wall_brush.h"
@@ -14,7 +15,7 @@
 #include <wx/window.h>
 
 #include <algorithm>
-#include <unordered_map>
+#include <array>
 #include <vector>
 
 namespace rme::ui::palette {
@@ -61,7 +62,62 @@ namespace rme::ui::palette {
 		struct BrushDecayCache {
 			uint64_t brushes_gen = 0;
 			uint64_t defs_gen = 0;
-			std::unordered_map<const Brush*, bool> entries;
+			bool initialized = false;
+			// Sorted contiguous pointer tables populated outside per-cell checks so paint paths allocate zero heap nodes.
+			std::vector<const Brush*> all_known_brushes;
+			std::vector<const Brush*> decaying_brushes;
+
+			void Rebuild(std::vector<uint16_t>& scratch) {
+				all_known_brushes.clear();
+				decaying_brushes.clear();
+
+				std::array<bool, static_cast<size_t>(WALL_HATCH_WINDOW) + 1> door_type_has_decay {};
+				for (const auto& [name, entry] : g_brushes.getMap()) {
+					if (!entry || !entry->is<WallBrush>()) {
+						continue;
+					}
+					const auto* wb = entry->as<WallBrush>();
+					for (const int align : { WALL_HORIZONTAL, WALL_VERTICAL, WALL_POLE }) {
+						for (const auto& dt : wb->items.getDoorItems(align)) {
+							if (dt.id == 0 || static_cast<size_t>(dt.type) >= door_type_has_decay.size()) {
+								continue;
+							}
+							if (!door_type_has_decay[dt.type] && ItemHasDecay(g_item_definitions.get(dt.id))) {
+								door_type_has_decay[dt.type] = true;
+							}
+						}
+					}
+				}
+
+				const auto& brush_map = g_brushes.getMap();
+				all_known_brushes.reserve(brush_map.size());
+				for (const auto& [name, entry] : brush_map) {
+					if (!entry) {
+						continue;
+					}
+					const Brush* ptr = entry.get();
+					all_known_brushes.push_back(ptr);
+					if (ptr->is<RAWBrush>()) {
+						continue;
+					}
+					bool decays = false;
+					if (ptr->is<DoorBrush>()) {
+						const DoorType dtype = ptr->as<DoorBrush>()->getDoorType();
+						decays = (static_cast<size_t>(dtype) < door_type_has_decay.size()) && door_type_has_decay[dtype];
+					} else {
+						decays = ComputeBrushHasDecayUncached(*ptr, scratch);
+					}
+					if (decays) {
+						decaying_brushes.push_back(ptr);
+					}
+				}
+
+				std::ranges::sort(all_known_brushes);
+				std::ranges::sort(decaying_brushes);
+				brushes_gen = g_brushes.generation();
+				defs_gen = g_item_definitions.generation();
+				initialized = true;
+			}
 		};
 
 	} // namespace
@@ -80,18 +136,14 @@ namespace rme::ui::palette {
 		static BrushDecayCache cache;
 		const uint64_t brushes_gen = g_brushes.generation();
 		const uint64_t defs_gen = g_item_definitions.generation();
-		if (cache.brushes_gen != brushes_gen || cache.defs_gen != defs_gen) {
-			cache.entries.clear();
-			cache.brushes_gen = brushes_gen;
-			cache.defs_gen = defs_gen;
+		if (!cache.initialized || cache.brushes_gen != brushes_gen || cache.defs_gen != defs_gen) {
+			cache.Rebuild(scratch);
 		}
 
-		if (const auto it = cache.entries.find(&brush); it != cache.entries.end()) {
-			return it->second;
+		if (std::ranges::binary_search(cache.all_known_brushes, &brush)) {
+			return std::ranges::binary_search(cache.decaying_brushes, &brush);
 		}
-		const bool result = ComputeBrushHasDecayUncached(brush, scratch);
-		cache.entries.emplace(&brush, result);
-		return result;
+		return ComputeBrushHasDecayUncached(brush, scratch);
 	}
 
 	void RegisterDecayIndicatorTarget(wxWindow* window) {

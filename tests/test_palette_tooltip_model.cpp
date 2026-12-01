@@ -1517,11 +1517,11 @@ TEST_CASE("HoverDelay uses optional index and ComputePopupOrigin avoids covering
 	delay.Reset();
 	CHECK_FALSE(delay.HoveredIndex().has_value());
 
-	// Tight display area (1000x800, inclusive right=999, bottom=799) with 650x500 popup near (345, 400):
-	// full 16 px gap overflows right (345+16+650=1011), so it must use a reduced gap rather than overlapping at (0,0).
-	const auto placed = rme::ui::tooltip::ComputePopupOrigin(650, 500, 345, 400, 0, 0, 999, 799, 16);
-	CHECK(placed.x > 345);
-	CHECK(placed.x + 650 <= 999);
-	const bool covers_pointer = (345 >= placed.x && 345 < placed.x + 650 && 400 >= placed.y && 400 < placed.y + 500);
-	CHECK_FALSE(covers_pointer);
+	// Exclusive display area (1000x800 -> [0, 1000) x [0, 800)) with 650x500 popup near (349, 400):
+	// full 16 px gap overflows right (349+16+650=1015), so it uses the remaining 1 px gap at x=350 (350+650=1000) cleanly without overlapping.
+	const auto edge_placed = rme::ui::tooltip::ComputePopupOrigin(650, 500, 349, 400, 0, 0, 1000, 800, 16);
+	CHECK(edge_placed.x == 350);
+	CHECK(edge_placed.x + 650 <= 1000);
+	const bool covers_edge_pointer = (349 >= edge_placed.x && 349 < edge_placed.x + 650 && 400 >= edge_placed.y && 400 < edge_placed.y + 500);
+	CHECK_FALSE(covers_edge_pointer);
 }
