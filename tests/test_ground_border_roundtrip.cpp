@@ -862,3 +862,22 @@ TEST_CASE("Case 6: Real data/760 dataset binds id+ground_equivalent brushes clea
 	CHECK(merged_south->ground->getID() == 101);
 	CHECK(merged_south->items.empty());
 }
+
+TEST_CASE("TileOperations::update preserves TILESTATE_OP_BORDER from ground item", "[ground_border_roundtrip]") {
+	ScopedEditorEnv env;
+	defineItem(900, "mountain base", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineItem(901, "optional ground border", ITEM_GROUP_GROUND, flagMask(ItemFlag::IsBorder) | flagMask(ItemFlag::IsOptionalBorder));
+
+	Map map;
+	map.convert(MapVersion { MAP_OTBM_2, CLIENT_VERSION_860 }, false);
+
+	std::unique_ptr<Tile> tile = map.allocator(map.createTileL(Position(100, 100, kFloor)));
+	tile->ground = Item::Create(901);
+	TileOperations::update(tile.get());
+
+	CHECK(tile->hasOptionalBorder());
+
+	tile->ground = Item::Create(900);
+	TileOperations::update(tile.get());
+	CHECK_FALSE(tile->hasOptionalBorder());
+}

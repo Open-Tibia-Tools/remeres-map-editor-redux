@@ -517,6 +517,9 @@ namespace TileOperations {
 			if (tile->ground->hasLight()) {
 				tile->statflags |= TILESTATE_HAS_LIGHT;
 			}
+			if (tile->ground->getDefinition().hasFlag(ItemFlag::IsOptionalBorder)) {
+				tile->statflags |= TILESTATE_OP_BORDER;
+			}
 		}
 
 		std::ranges::for_each(tile->items, [&](const auto& i) {
