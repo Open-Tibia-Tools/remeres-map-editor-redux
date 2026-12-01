@@ -8,6 +8,8 @@
 #include "item_definitions/core/item_definition_store.h"
 #include "ext/pugixml.hpp"
 #include <wx/string.h>
+#include <format>
+#include <limits>
 #include <utility>
 
 AutoBorder::AutoBorder(int _id) :
@@ -37,6 +39,56 @@ int AutoBorder::edgeNameToID(std::string_view edgename) {
 		}
 	}
 	return BORDER_NONE;
+}
+
+void AutoBorder::bindGroundEquivalentItem(
+	uint16_t itemid,
+	GroundBrush* owner,
+	uint16_t border_base_ground_id,
+	std::vector<std::string>& warnings
+) {
+	if (itemid == 0 || !owner || border_base_ground_id == 0) {
+		return;
+	}
+
+	const auto definition = g_item_definitions.get(itemid);
+	// Only ground-group border items represent base ground equivalents; non-ground overlays
+	// (e.g. shared corner ornaments like 3189) must not receive BorderBaseGroundId.
+	if (!definition || !definition.isGroundTile()) {
+		return;
+	}
+
+	const uint16_t existing_base_id = static_cast<uint16_t>(definition.attribute(ItemAttributeKey::BorderBaseGroundId));
+	Brush* const existing_brush = definition.editorData().brush;
+	if (existing_base_id == border_base_ground_id && existing_brush == owner) {
+		return;
+	}
+
+	if ((existing_base_id != 0 && existing_base_id != border_base_ground_id)
+		|| (existing_brush != nullptr && existing_brush != owner)) {
+		warnings.push_back(std::format(
+			"Border item {} has conflicting ground_equivalent binding (existing base={}, new base={}).",
+			itemid,
+			existing_base_id,
+			border_base_ground_id
+		));
+		return;
+	}
+
+	g_item_definitions.setAttribute(itemid, ItemAttributeKey::BorderBaseGroundId, border_base_ground_id);
+	g_item_definitions.mutableEditorData(itemid).brush = owner;
+}
+
+void AutoBorder::bindGroundEquivalent(
+	GroundBrush* owner,
+	uint16_t border_base_ground_id,
+	std::vector<std::string>& warnings
+) const {
+	for (const uint32_t tile_id : tiles) {
+		if (tile_id != 0 && tile_id <= std::numeric_limits<uint16_t>::max()) {
+			bindGroundEquivalentItem(static_cast<uint16_t>(tile_id), owner, border_base_ground_id, warnings);
+		}
+	}
 }
 
 bool AutoBorder::load(pugi::xml_node node, std::vector<std::string>& warnings, GroundBrush* owner, uint16_t border_base_ground_id) {
@@ -73,8 +125,7 @@ bool AutoBorder::load(pugi::xml_node node, std::vector<std::string>& warnings, G
 		}
 
 		if (ground) { // We are a ground border
-			g_item_definitions.setAttribute(itemid, ItemAttributeKey::BorderBaseGroundId, border_base_ground_id);
-			g_item_definitions.mutableEditorData(itemid).brush = owner;
+			bindGroundEquivalentItem(itemid, owner, border_base_ground_id, warnings);
 		}
 
 		g_item_definitions.setFlag(itemid, ItemFlag::AlwaysOnBottom, true);

@@ -19,7 +19,9 @@
 #include "live/live_socket.h"
 #include "map/map_region.h"
 #include "io/iomap_otbm.h"
+#include "io/otbm/otbm_tile_item_applier.h"
 #include "live/live_tab.h"
+#include "map/tile_operations.h"
 #include "editor/editor.h"
 
 LiveSocket::LiveSocket() :
@@ -333,7 +335,7 @@ std::unique_ptr<Tile> LiveSocket::readTile(BinaryNode* node, Editor& editor, con
 				if (!item) {
 					// warning("Invalid item at tile %d:%d:%d", pos.x, pos.y, pos.z);
 				}
-				tile->addItem(std::move(item));
+				rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::TileAttribute, std::move(item));
 				break;
 			}
 			default:
@@ -358,7 +360,7 @@ std::unique_ptr<Tile> LiveSocket::readTile(BinaryNode* node, Editor& editor, con
 					if (!item->unserializeItemNode_OTBM(mapVersion, itemNode)) {
 						// warning("Couldn't unserialize item attributes at %d:%d:%d", pos.x, pos.y, pos.z);
 					}
-					tile->addItem(std::move(item));
+					rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
 				}
 			} else {
 				// warning("Unknown type of tile child node");
@@ -367,6 +369,7 @@ std::unique_ptr<Tile> LiveSocket::readTile(BinaryNode* node, Editor& editor, con
 		} while (itemNode->advance());
 	}
 
+	TileOperations::update(tile.get());
 	return tile;
 }
 
