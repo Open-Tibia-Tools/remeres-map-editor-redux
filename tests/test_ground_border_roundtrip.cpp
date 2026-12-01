@@ -881,3 +881,89 @@ TEST_CASE("TileOperations::update preserves TILESTATE_OP_BORDER from ground item
 	TileOperations::update(tile.get());
 	CHECK_FALSE(tile->hasOptionalBorder());
 }
+
+TEST_CASE("Specific overlay check runs after cleanup when with_id is also in items_to_match", "[ground_border_roundtrip]") {
+	ScopedEditorEnv env;
+	defineItem(231, "sand", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineItem(4608, "water", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineBorderItems(4632, 12, ITEM_GROUP_GROUND, "water border");
+	defineItem(4526, "grass", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineBorderItems(4542, 12, ITEM_GROUP_NONE, "grass border");
+	defineItem(4661, "shallow water", ITEM_GROUP_NONE, flagMask(ItemFlag::AlwaysOnBottom) | flagMask(ItemFlag::IsBorder));
+
+	std::vector<std::string> warnings;
+	loadXmlBorder(R"xml(
+		<border id="38">
+			<borderitem edge="n" item="4542" />
+			<borderitem edge="s" item="4543" />
+			<borderitem edge="e" item="4661" />
+			<borderitem edge="w" item="4545" />
+			<borderitem edge="cnw" item="4546" />
+			<borderitem edge="cne" item="4547" />
+			<borderitem edge="csw" item="4548" />
+			<borderitem edge="cse" item="4549" />
+			<borderitem edge="dnw" item="4550" />
+			<borderitem edge="dne" item="4551" />
+			<borderitem edge="dsw" item="4552" />
+			<borderitem edge="dse" item="4553" />
+		</border>
+	)xml", warnings);
+	loadXmlBorder(R"xml(
+		<border id="41">
+			<borderitem edge="n" item="4632" />
+			<borderitem edge="e" item="4635" />
+			<borderitem edge="s" item="4634" />
+			<borderitem edge="w" item="4633" />
+			<borderitem edge="cnw" item="4643" />
+			<borderitem edge="cne" item="4642" />
+			<borderitem edge="csw" item="4641" />
+			<borderitem edge="cse" item="4640" />
+			<borderitem edge="dnw" item="4639" />
+			<borderitem edge="dne" item="4638" />
+			<borderitem edge="dsw" item="4637" />
+			<borderitem edge="dse" item="4636" />
+		</border>
+	)xml", warnings);
+	GroundBrush* grass = loadXmlGroundBrush(R"xml(
+		<brush name="grass" type="ground" lookid="4526" z-order="3500">
+			<item id="4526" chance="1" />
+			<border align="outer" id="38" />
+		</brush>
+	)xml", warnings);
+	GroundBrush* sea = loadXmlGroundBrush(R"xml(
+		<brush name="sea" type="ground" lookid="4608" z-order="6000">
+			<item id="4608" chance="1" />
+		</brush>
+	)xml", warnings);
+	GroundBrush* sand = loadXmlGroundBrush(R"xml(
+		<brush name="sand" type="ground" lookid="231" z-order="3000">
+			<item id="231" chance="1" />
+			<border align="inner" to="sea" id="41" ground_equivalent="231">
+				<specific keep_border="false">
+					<conditions>
+						<match_border id="41" edge="s" />
+						<match_border id="38" edge="e" />
+					</conditions>
+					<actions>
+						<replace_border id="41" edge="s" with="4661" />
+					</actions>
+				</specific>
+			</border>
+		</brush>
+	)xml", warnings);
+	g_brushes.init();
+	REQUIRE(warnings.empty());
+
+	Map map;
+	map.convert(MapVersion { MAP_OTBM_2, CLIENT_VERSION_860 }, false);
+	paintGroundBox(map, sand, 100, 100, 100, 100);
+	paintGroundBox(map, sea, 100, 101, 100, 101);
+	paintGroundBox(map, grass, 101, 100, 101, 100);
+
+	const Tile* tile = map.getTile(100, 100, kFloor);
+	REQUIRE(tile != nullptr);
+	REQUIRE(tile->ground != nullptr);
+	CHECK(tile->ground->getID() == 231);
+	CHECK(tileHasItemId(tile, 4661));
+	CHECK(std::ranges::count_if(tile->items, [](const auto& item) { return item && item->getID() == 4661; }) == 1);
+}

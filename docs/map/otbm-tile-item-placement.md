@@ -22,6 +22,7 @@ if (tile->ground) {
 	}
 }
 rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
+TileOperations::update(tile); // Or once after batched item placement.
 ```
 
 ## 4. Invariants & Pitfalls

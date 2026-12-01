@@ -73,19 +73,13 @@ namespace {
 					tile->ground->setID(specificCaseBlock.with_id);
 					replaced = true;
 					break;
-				case rme::brushes::ground::SpecificGroundAction::RestoreBaseAndInsertOverlay: {
+				case rme::brushes::ground::SpecificGroundAction::RestoreBaseAndInsertOverlay:
 					if (ground_base_id != 0) {
 						tile->ground->setID(ground_base_id);
 					}
-					const bool already_present = std::ranges::any_of(tileItems, [&](const auto& existing) {
-						return existing && existing->getID() == specificCaseBlock.with_id;
-					});
-					if (!already_present) {
-						pending_overlay_border = specificCaseBlock.with_id;
-					}
+					pending_overlay_border = specificCaseBlock.with_id;
 					replaced = true;
 					break;
-				}
 				case rme::brushes::ground::SpecificGroundAction::RestoreBaseGround:
 					tile->ground->setID(ground_base_id);
 					break;
@@ -124,7 +118,12 @@ namespace {
 		}
 
 		if (pending_overlay_border) {
-			TileOperations::addBorderItem(tile, Item::Create(*pending_overlay_border));
+			const bool already_present = std::ranges::any_of(tileItems, [&](const auto& existing) {
+				return existing && existing->getID() == *pending_overlay_border;
+			});
+			if (!already_present) {
+				TileOperations::addBorderItem(tile, Item::Create(*pending_overlay_border));
+			}
 		}
 		TileOperations::update(tile);
 	}
