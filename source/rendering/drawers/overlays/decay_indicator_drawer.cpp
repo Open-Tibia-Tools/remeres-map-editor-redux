@@ -19,21 +19,21 @@ namespace {
 }
 
 DecayIndicatorDrawer::DecayIndicatorDrawer() {
-	positions.reserve(256);
+	badges.reserve(256);
 }
 
 DecayIndicatorDrawer::~DecayIndicatorDrawer() = default;
 
-void DecayIndicatorDrawer::addDecay(const Position& pos) {
-	positions.push_back(pos);
+void DecayIndicatorDrawer::addDecay(const Position& pos, bool has_spawn_badge) {
+	badges.push_back(DecayBadge { .pos = pos, .has_spawn_badge = has_spawn_badge });
 }
 
 void DecayIndicatorDrawer::clear() {
-	positions.clear();
+	badges.clear();
 }
 
-void DecayIndicatorDrawer::draw(NVGcontext* vg, const RenderView& view) {
-	if (positions.empty() || !vg || view.zoom > rme::rendering::decay_overlay::kMaxLabelZoom) {
+void DecayIndicatorDrawer::draw(NVGcontext* vg, const RenderView& view, bool spawn_badges_visible) {
+	if (badges.empty() || !vg || view.zoom > rme::rendering::decay_overlay::kMaxLabelZoom) {
 		return;
 	}
 
@@ -54,7 +54,8 @@ void DecayIndicatorDrawer::draw(NVGcontext* vg, const RenderView& view) {
 	// Pass 1: backgrounds, pass 2: text, so NanoVG keeps one fill state per pass.
 	for (const int pass : { 0, 1 }) {
 		nvgFillColor(vg, pass == 0 ? nvgRGBA(0, 0, 0, 160) : nvgRGBA(255, 255, 255, 255));
-		for (const Position& pos : positions) {
+		for (const DecayBadge& entry : badges) {
+			const Position& pos = entry.pos;
 			if (pos.z != view.floor) {
 				continue;
 			}
@@ -66,7 +67,7 @@ void DecayIndicatorDrawer::draw(NVGcontext* vg, const RenderView& view) {
 
 			const auto badge = rme::rendering::decay_overlay::BadgeInBottomRightCorner(
 				static_cast<float>(unscaled_x) * zoom_factor, static_cast<float>(unscaled_y) * zoom_factor, tile_size, text_width,
-				text_height, kPaddingX, kPaddingY, kCornerInset
+				text_height, kPaddingX, kPaddingY, kCornerInset, spawn_badges_visible && entry.has_spawn_badge
 			);
 			if (pass == 0) {
 				nvgBeginPath(vg);

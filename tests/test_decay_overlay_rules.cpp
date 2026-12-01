@@ -41,3 +41,17 @@ TEST_CASE("Decay badge sits inside the bottom-right corner of the tile", "[rende
 
     static_assert(BadgeInBottomRightCorner(0.0f, 0.0f, 32.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f).x == 32.0f);
 }
+
+TEST_CASE("Decay badge stacks above a creature spawn-time badge instead of covering it", "[rendering][decay_overlay]")
+{
+    REQUIRE(HasSpawnTimeBadge(true, false, 60));
+    REQUIRE_FALSE(HasSpawnTimeBadge(false, false, 0));
+    REQUIRE_FALSE(HasSpawnTimeBadge(true, true, 60)); // NPCs show no spawn time
+    REQUIRE_FALSE(HasSpawnTimeBadge(true, false, 0));
+
+    const BadgeRect alone = BadgeInBottomRightCorner(100.0f, 200.0f, 32.0f, 20.0f, 8.0f, 4.0f, 2.0f, 1.0f);
+    const BadgeRect stacked = BadgeInBottomRightCorner(100.0f, 200.0f, 32.0f, 20.0f, 8.0f, 4.0f, 2.0f, 1.0f, true);
+    REQUIRE_THAT(stacked.x, WithinAbs(alone.x, 0.001f));
+    // Its bottom edge sits one gap above where the spawn-time pill (same height) starts.
+    REQUIRE_THAT(stacked.y + stacked.height, WithinAbs(alone.y - kStackGap, 0.001f));
+}

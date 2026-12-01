@@ -23,20 +23,33 @@ namespace rme::rendering::decay_overlay {
 		float height = 0.0f;
 	};
 
+	// Gap between the decay pill and a creature spawn-time pill stacked below it.
+	inline constexpr float kStackGap = 1.0f;
+
 	/// The pill around a text of `text_width` x `text_height`, padded by
 	/// `pad_x` / `pad_y` and kept `inset` pixels inside the bottom-right corner
 	/// of the tile at (`tile_x`, `tile_y`) with side `tile_size` (screen pixels).
+	/// `above_spawn_badge`: the tile also shows a creature spawn-time pill in that
+	/// corner (same typography, so same height), so this pill sits right above it.
 	[[nodiscard]] constexpr BadgeRect BadgeInBottomRightCorner(
-		float tile_x, float tile_y, float tile_size, float text_width, float text_height, float pad_x, float pad_y, float inset
+		float tile_x, float tile_y, float tile_size, float text_width, float text_height, float pad_x, float pad_y, float inset,
+		bool above_spawn_badge = false
 	) noexcept {
 		const float width = text_width + pad_x * 2.0f;
 		const float height = text_height + pad_y * 2.0f;
+		const float lift = above_spawn_badge ? height + kStackGap : 0.0f;
 		return BadgeRect {
 			.x = tile_x + tile_size - inset - width,
-			.y = tile_y + tile_size - inset - height,
+			.y = tile_y + tile_size - inset - height - lift,
 			.width = width,
 			.height = height,
 		};
+	}
+
+	/// Whether a tile's creature shows a spawn-time pill (CreatureNameDrawer): a
+	/// monster (not an NPC) with a spawn time.
+	[[nodiscard]] constexpr bool HasSpawnTimeBadge(bool has_creature, bool is_npc, int spawn_time) noexcept {
+		return has_creature && !is_npc && spawn_time > 0;
 	}
 
 } // namespace rme::rendering::decay_overlay

@@ -15,6 +15,7 @@
 #include "map/map.h"
 #include "map/tile.h"
 #include "game/item.h"
+#include "game/creature.h"
 #include "game/complexitem.h"
 #include "game/house.h"
 #include "game/town.h"
@@ -221,7 +222,11 @@ void MapOverlayCollector::Collect(
 
 			// 1b. Decay badge (at most one per tile)
 			if (need_decay && TileHasDecayingItem(*tile)) {
-				out_decay_drawer->addDecay(pos);
+				const Creature* creature = tile->creature.get();
+				out_decay_drawer->addDecay(
+					pos,
+					rme::rendering::decay_overlay::HasSpawnTimeBadge(creature != nullptr, creature && creature->isNpc(), creature ? creature->getSpawnTime() : 0)
+				);
 			}
 
 			// 2. Ground tooltip (only complex grounds can have attributes like aid/uid/text)

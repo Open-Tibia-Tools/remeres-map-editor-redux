@@ -399,7 +399,7 @@ void MapDrawer::DrawHookIndicators(NVGcontext* vg) {
 
 void MapDrawer::DrawDecayIndicators(NVGcontext* vg) {
 	if (options.show_decay_overlay && !decay_indicator_drawer.empty() && view.zoom <= 10.0f) {
-		decay_indicator_drawer.draw(vg, view);
+		decay_indicator_drawer.draw(vg, view, options.show_creatures);
 	}
 }
 

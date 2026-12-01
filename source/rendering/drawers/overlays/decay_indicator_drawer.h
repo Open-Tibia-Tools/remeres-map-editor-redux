@@ -19,15 +19,22 @@ public:
 	DecayIndicatorDrawer();
 	~DecayIndicatorDrawer();
 
-	void addDecay(const Position& pos);
+	// has_spawn_badge: the tile's creature has a spawn-time pill for the same corner.
+	void addDecay(const Position& pos, bool has_spawn_badge);
 	void clear();
 	bool empty() const noexcept {
-		return positions.empty();
+		return badges.empty();
 	}
-	void draw(NVGcontext* vg, const RenderView& view);
+	// spawn_badges_visible: creature spawn-time pills are drawn (Show creatures), so
+	// decay pills on those tiles stack above them.
+	void draw(NVGcontext* vg, const RenderView& view, bool spawn_badges_visible);
 
 private:
-	std::vector<Position> positions;
+	struct DecayBadge {
+		Position pos;
+		bool has_spawn_badge = false;
+	};
+	std::vector<DecayBadge> badges;
 };
 
 #endif
