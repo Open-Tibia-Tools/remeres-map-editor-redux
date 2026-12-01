@@ -234,7 +234,7 @@ CandidatePanel::CandidatePanel(wxWindow* parent, Callbacks callbacks_) :
 		return button;
 	};
 	auto* group_buttons = new wxGridSizer(2, gap, gap);
-	group_buttons->Add(group_button("Group as border", "Fills the 12 edges with the group's first 12 items in the order n, e, s, w, corners, diagonals.", &Callbacks::group_as_border), wxSizerFlags().Expand());
+	group_buttons->Add(group_button("Group as border", "Places each piece on the edge its sprite shape shows. Pieces whose shape is unreadable or whose edge is already taken fill the free edges and are listed for you to check.", &Callbacks::group_as_border), wxSizerFlags().Expand());
 	group_buttons->Add(group_button("Group as ground", "Replaces the ground items with the group: the first item gets the main chance.", &Callbacks::group_as_ground), wxSizerFlags().Expand());
 	group_buttons->Add(group_button("Group as doodad", "Replaces the doodad items with the group, each with the same chance.", &Callbacks::group_as_doodad), wxSizerFlags().Expand());
 	box->Add(group_buttons, wxSizerFlags().Expand().Border(wxALL, gap));

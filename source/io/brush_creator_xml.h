@@ -9,6 +9,7 @@
 #include "ext/pugixml.hpp"
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -23,6 +24,13 @@ namespace BrushCreatorXml {
 	// <border id="..."> with one <borderitem edge item> per assigned edge, in edge order. `label`
 	// (e.g. the ground's name) goes into a comment before it; empty for none.
 	pugi::xml_node AppendBorder(pugi::xml_node materials, uint32_t id, const BrushCreator::BorderDraft& border, std::string_view label);
+
+	// `text` made safe for an XML comment: a space breaks up every "--" and follows a closing '-'.
+	[[nodiscard]] std::string CommentText(std::string_view text);
+
+	// Item id -> brush name for every <item id> of the <brush> entries (walls: of their <wall> blocks)
+	// in a creator file: what an earlier export assigned, also before the data files are reloaded.
+	[[nodiscard]] std::map<uint16_t, std::string> ExportedBrushItems(pugi::xml_node materials);
 
 	// <brush name type="ground" server_lookid z-order> with its <item id chance> entries and, when
 	// `border_id` is set, <border align="outer" id>. The look id is the first item's. Expects a draft
@@ -48,7 +56,7 @@ namespace BrushCreatorXml {
 			File, // only <include file>: a new file needs its own include
 		};
 		Kind kind = Kind::None;
-		std::string relative_dir; // relative to materials.xml, with a trailing '/', or empty
+		std::string relative_dir; // relative to materials.xml, '/' separators, with a trailing '/', or empty
 	};
 
 	[[nodiscard]] SectionTarget ResolveSectionTarget(pugi::xml_node materials, std::string_view section_name);

@@ -6,6 +6,7 @@
 
 #include "app/managers/version_manager.h"
 #include "ext/pugixml.hpp"
+#include "io/brush_creator_files.h"
 #include "io/brush_creator_xml.h"
 #include "io/collection_tileset_xml.h"
 #include "io/collection_xml_service.h"
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -105,9 +107,7 @@ namespace BrushCreatorService {
 			if (!snapshot.original) {
 				return fs::remove(snapshot.path, ec) || !fs::exists(snapshot.path, ec);
 			}
-			std::ofstream out(snapshot.path, std::ios::binary | std::ios::trunc);
-			out.write(snapshot.original->data(), static_cast<std::streamsize>(snapshot.original->size()));
-			return static_cast<bool>(out);
+			return BrushCreatorFiles::WriteBytes(snapshot.path, *snapshot.original);
 		}
 
 		// Builds every document of one export in memory; nothing is written until Write.
@@ -158,6 +158,23 @@ namespace BrushCreatorService {
 				return true;
 			}
 
+			// Items an earlier export already gave a brush in the creator brush file: the loaders reject
+			// an item that has a brush, also when that export was not reloaded yet.
+			bool CheckItemsNotExported(std::span<const uint16_t> ids) {
+				PendingFile* brushes = Open("brushes");
+				if (!brushes) {
+					return false;
+				}
+				const std::map<uint16_t, std::string> owners = BrushCreatorXml::ExportedBrushItems(brushes->doc.child("materials"));
+				for (const uint16_t id : ids) {
+					if (const auto owner = owners.find(id); owner != owners.end()) {
+						result.error = std::format("Item {} was already exported in the brush \"{}\": reload the data files and pick other items.", id, owner->second);
+						return false;
+					}
+				}
+				return true;
+			}
+
 			// Lists `brush_name` in the tileset the author chose: an existing one is extended, a new one is
 			// created and palettes.xml gets an include for it. Brushes choosing the same tileset share it.
 			bool ListInTileset(BrushCreator::TilesetPalette palette, const BrushCreator::TilesetTarget& target, const std::string& brush_name) {
@@ -167,10 +184,12 @@ namespace BrushCreatorService {
 				}
 				const std::string palette_name(BrushCreator::PaletteName(palette));
 				const std::string name = Trimmed(target.name);
-				const fs::path path = Normalized(rme::collection::CollectionXmlService::GetTilesetFilePath(palette_name, name));
 
 				PendingFile* file = nullptr;
 				if (target.mode == Mode::Existing) {
+					// The file that declares the tileset: in a folder include its name need not match.
+					const std::optional<fs::path> declared = BrushCreatorFiles::FindTilesetFile(rme::collection::CollectionXmlService::GetPalettesXmlPath(), palette_name, name);
+					const fs::path path = Normalized(declared ? *declared : rme::collection::CollectionXmlService::GetTilesetFilePath(palette_name, name));
 					file = Find(path);
 					if (!file) {
 						std::error_code ec;
@@ -181,7 +200,7 @@ namespace BrushCreatorService {
 						}
 					}
 				} else {
-					file = NewTileset(palette, name, path);
+					file = NewTileset(palette, name, Normalized(rme::collection::CollectionXmlService::GetTilesetFilePath(palette_name, name)));
 					if (!file) {
 						return false;
 					}
@@ -330,9 +349,9 @@ namespace BrushCreatorService {
 			return missing;
 		}
 
-		// All-or-nothing writes: each file's previous bytes are kept, and a failed write puts back the files
-		// already written (a new file is removed, and so are the folders made for it), so a retry starts
-		// from the same state.
+		// Each file's previous bytes are kept, and a failed write puts back the files already written (a new
+		// file is removed, and so are the folders made for it), so a retry starts from the same state. A file
+		// that cannot be put back goes to `not_restored` and may stay partly written.
 		bool WriteAll(std::span<const PendingFile* const> order, ExportResult& result) {
 			std::error_code ec;
 			std::vector<Snapshot> written;
@@ -351,7 +370,7 @@ namespace BrushCreatorService {
 					for (fs::path& dir : CreateMissingDirectories(file->path.parent_path())) {
 						created_dirs.push_back(std::move(dir));
 					}
-					if (file->doc.save_file(file->path.wstring().c_str(), "    ")) {
+					if (BrushCreatorFiles::SaveDocument(file->doc, file->path)) {
 						written.push_back(std::move(snapshot));
 						continue;
 					}
@@ -407,8 +426,34 @@ namespace BrushCreatorService {
 				border_ids.push_back(node.attribute("id").as_uint());
 			}
 			result.border_id = BrushCreator::NextBorderId(border_ids);
+			if (!result.border_id) {
+				result.error = "Every border id is taken: the highest loaded border id is the largest one there is.";
+				return result;
+			}
 			const std::string label = input.export_ground ? input.ground.name : std::string("Brush Creator border");
 			BrushCreatorXml::AppendBorder(borders->doc.child("materials"), *result.border_id, input.border, label);
+		}
+
+		std::vector<uint16_t> brush_items;
+		if (input.export_ground) {
+			for (const BrushCreator::GroundVariant& variant : input.ground.variants) {
+				brush_items.push_back(variant.id);
+			}
+		}
+		if (input.export_wall) {
+			for (const BrushCreator::WallAlignment alignment : BrushCreator::AllWallAlignments()) {
+				for (const BrushCreator::WallItem& item : input.wall.at(alignment)) {
+					brush_items.push_back(item.id);
+				}
+			}
+		}
+		if (input.export_doodad) {
+			for (const BrushCreator::DoodadItem& item : input.doodad.items) {
+				brush_items.push_back(item.id);
+			}
+		}
+		if (!brush_items.empty() && !builder.CheckItemsNotExported(brush_items)) {
+			return result;
 		}
 
 		if (input.export_ground) {

@@ -4,7 +4,9 @@
 
 #include "io/brush_creator_xml.h"
 
+#include <algorithm>
 #include <format>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -12,24 +14,41 @@ namespace BrushCreatorXml {
 
 	namespace {
 
+		// The loader reads both slash forms; std::filesystem on Linux reads only '/'.
+		std::string WithForwardSlashes(std::string_view path) {
+			std::string out(path);
+			std::ranges::replace(out, '\\', '/');
+			return out;
+		}
+
 		std::string DirectoryOf(std::string_view path) {
-			const size_t slash = path.find_last_of("/\\");
-			return slash == std::string_view::npos ? std::string() : std::string(path.substr(0, slash + 1));
+			const std::string forward = WithForwardSlashes(path);
+			const size_t slash = forward.find_last_of('/');
+			return slash == std::string::npos ? std::string() : forward.substr(0, slash + 1);
 		}
 
 		std::string WithTrailingSlash(std::string_view folder) {
-			std::string out(folder);
-			if (!out.empty() && out.back() != '/' && out.back() != '\\') {
+			std::string out = WithForwardSlashes(folder);
+			if (!out.empty() && out.back() != '/') {
 				out.push_back('/');
 			}
 			return out;
+		}
+
+		void AddItemOwners(pugi::xml_node parent, const std::string& brush, std::map<uint16_t, std::string>& owners) {
+			for (pugi::xml_node item = parent.child("item"); item; item = item.next_sibling("item")) {
+				const unsigned int id = item.attribute("id").as_uint();
+				if (id > 0 && id <= std::numeric_limits<uint16_t>::max()) {
+					owners.try_emplace(static_cast<uint16_t>(id), brush);
+				}
+			}
 		}
 
 	} // namespace
 
 	pugi::xml_node AppendBorder(pugi::xml_node materials, uint32_t id, const BrushCreator::BorderDraft& border, std::string_view label) {
 		if (!label.empty()) {
-			materials.append_child(pugi::node_comment).set_value((" " + std::string(label) + " ").c_str());
+			materials.append_child(pugi::node_comment).set_value((" " + CommentText(label) + " ").c_str());
 		}
 		pugi::xml_node node = materials.append_child("border");
 		node.append_attribute("id").set_value(id);
@@ -43,6 +62,34 @@ namespace BrushCreatorXml {
 			entry.append_attribute("item").set_value(static_cast<unsigned int>(*item));
 		}
 		return node;
+	}
+
+	std::string CommentText(std::string_view text) {
+		// XML forbids "--" inside a comment and a '-' right before its closing "-->".
+		std::string out;
+		out.reserve(text.size());
+		for (const char c : text) {
+			if (c == '-' && !out.empty() && out.back() == '-') {
+				out.push_back(' ');
+			}
+			out.push_back(c);
+		}
+		if (!out.empty() && out.back() == '-') {
+			out.push_back(' ');
+		}
+		return out;
+	}
+
+	std::map<uint16_t, std::string> ExportedBrushItems(pugi::xml_node materials) {
+		std::map<uint16_t, std::string> owners;
+		for (pugi::xml_node brush = materials.child("brush"); brush; brush = brush.next_sibling("brush")) {
+			const std::string name = brush.attribute("name").as_string();
+			AddItemOwners(brush, name, owners);
+			for (pugi::xml_node wall = brush.child("wall"); wall; wall = wall.next_sibling("wall")) {
+				AddItemOwners(wall, name, owners);
+			}
+		}
+		return owners;
 	}
 
 	pugi::xml_node AppendGroundBrush(pugi::xml_node materials, const BrushCreator::GroundDraft& ground, std::optional<uint32_t> border_id) {
@@ -141,7 +188,7 @@ namespace BrushCreatorXml {
 		}
 		const std::string file = std::string(relative_dir) + std::string(kCreatorFileName);
 		for (pugi::xml_node include = section.child("include"); include; include = include.next_sibling("include")) {
-			if (file == include.attribute("file").as_string()) {
+			if (file == WithForwardSlashes(include.attribute("file").as_string())) {
 				return false;
 			}
 		}

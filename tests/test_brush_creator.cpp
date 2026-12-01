@@ -1,10 +1,18 @@
 #include "brushes/creator/brush_creator_model.h"
+#include "io/brush_creator_files.h"
 #include "io/brush_creator_xml.h"
 #include "io/collection_tileset_xml.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -99,8 +107,10 @@ TEST_CASE("a typed chance is a whole number that fits an int", "[brush_creator]"
 TEST_CASE("an export is checked before anything is written", "[brush_creator]") {
 	const std::vector<std::string> names { "Grass", "sand" };
 	const std::vector<uint32_t> borders { 1, 7, 3 };
-	REQUIRE(NextBorderId(borders) == 8);
-	REQUIRE(NextBorderId({}) == 1);
+	REQUIRE(NextBorderId(borders) == 8u);
+	REQUIRE(NextBorderId({}) == 1u);
+	const std::vector<uint32_t> highest { 5, std::numeric_limits<uint32_t>::max() };
+	REQUIRE_FALSE(NextBorderId(highest).has_value()); // never wraps around to 0
 
 	ExportInput input;
 	input.existing_brush_names = names;
@@ -528,4 +538,160 @@ TEST_CASE("only ids a brush can store are candidates", "[brush_creator]") {
 	// A wider server id would be cut to another item (65536 -> 0, 70000 -> 4464): it is left out.
 	CHECK_FALSE(BrushItemId(65536).has_value());
 	CHECK_FALSE(BrushItemId(70000).has_value());
+}
+
+TEST_CASE("the chances of one pool must fit the loaders' int total", "[brush_creator]") {
+	constexpr int kMax = std::numeric_limits<int>::max();
+	const auto has_total_problem = [](const ExportInput& input) {
+		return std::ranges::any_of(Validate(input), [](const std::string& problem) { return problem.find("add up to more than") != std::string::npos; });
+	};
+
+	ExportInput ground_input;
+	ground_input.export_ground = true;
+	ground_input.ground = { .name = "big", .variants = { { 300, kMax }, { 301, 0 } } };
+	REQUIRE_FALSE(has_total_problem(ground_input)); // exactly INT_MAX still fits
+	ground_input.ground.variants[1].chance = 1;
+	REQUIRE(has_total_problem(ground_input));
+
+	ExportInput wall_input;
+	wall_input.export_wall = true;
+	wall_input.wall.name = "big wall";
+	wall_input.wall.at(WallAlignment::Horizontal) = { { .id = 400, .chance = kMax }, { .id = 401, .chance = kMax } };
+	wall_input.wall.at(WallAlignment::Vertical) = { { .id = 402, .chance = kMax } };
+	REQUIRE(has_total_problem(wall_input));
+	wall_input.wall.at(WallAlignment::Horizontal).pop_back(); // each alignment is its own pool
+	REQUIRE_FALSE(has_total_problem(wall_input));
+
+	ExportInput doodad_input;
+	doodad_input.export_doodad = true;
+	doodad_input.doodad.name = "big doodad";
+	doodad_input.doodad.items = { { .id = 500, .chance = kMax }, { .id = 501, .chance = kMax } };
+	REQUIRE(has_total_problem(doodad_input));
+}
+
+TEST_CASE("a border label with comment delimiters keeps the XML valid", "[brush_creator]") {
+	REQUIRE(BrushCreatorXml::CommentText("plain") == "plain");
+	REQUIRE(BrushCreatorXml::CommentText("a--b") == "a- -b");
+	REQUIRE(BrushCreatorXml::CommentText("a---") == "a- - - ");
+	REQUIRE(BrushCreatorXml::CommentText("Grass --> <") == "Grass - -> <");
+
+	pugi::xml_document doc;
+	pugi::xml_node materials = doc.append_child("materials");
+	BorderDraft border;
+	border.set(Edge::N, 4542);
+	BrushCreatorXml::AppendBorder(materials, 9, border, "Grass --> <");
+
+	std::ostringstream saved;
+	doc.save(saved);
+	pugi::xml_document reloaded;
+	REQUIRE(reloaded.load(saved.str().c_str(), pugi::parse_default | pugi::parse_comments));
+	const pugi::xml_node root = reloaded.child("materials");
+	REQUIRE(root.first_child().type() == pugi::node_comment);
+	REQUIRE(std::string(root.first_child().value()) == " Grass - -> < ");
+	REQUIRE(root.child("border").attribute("id").as_uint() == 9);
+	REQUIRE(root.child("border").child("borderitem").attribute("item").as_uint() == 4542);
+}
+
+TEST_CASE("include paths with backslashes resolve with forward slashes", "[brush_creator]") {
+	pugi::xml_document doc;
+	REQUIRE(doc.load(
+		R"(<materials>)"
+		R"(<borders><include folder="borders\nested" /></borders>)"
+		R"(<brushes><include file="data\brushes.xml" /><include file="data\brush_creator.xml" /></brushes>)"
+		R"(</materials>)"
+	));
+	pugi::xml_node materials = doc.child("materials");
+	REQUIRE(BrushCreatorXml::ResolveSectionTarget(materials, "borders").relative_dir == "borders/nested/");
+	const auto brushes = BrushCreatorXml::ResolveSectionTarget(materials, "brushes");
+	REQUIRE(brushes.relative_dir == "data/");
+	// The include an earlier export wrote with a backslash counts: no second include for the same file.
+	REQUIRE_FALSE(BrushCreatorXml::EnsureCreatorInclude(materials, "brushes", brushes.relative_dir));
+}
+
+TEST_CASE("items of an earlier export are found in the creator brush file", "[brush_creator]") {
+	pugi::xml_document doc;
+	REQUIRE(doc.load(
+		R"(<materials>)"
+		R"(<brush name="marsh" type="ground"><item id="300" chance="10" /><border align="outer" id="9" /></brush>)"
+		R"(<brush name="fence" type="wall"><wall type="horizontal"><item id="400" chance="1" /></wall>)"
+		R"(<wall type="vertical"><item id="401" chance="1" /></wall></brush>)"
+		R"(<brush name="rocks" type="doodad"><item id="500" chance="1" /></brush>)"
+		R"(<border id="9"><borderitem edge="n" item="600" /></border>)"
+		R"(</materials>)"
+	));
+	const std::map<uint16_t, std::string> owners = BrushCreatorXml::ExportedBrushItems(doc.child("materials"));
+	REQUIRE(owners == std::map<uint16_t, std::string> { { 300, "marsh" }, { 400, "fence" }, { 401, "fence" }, { 500, "rocks" } });
+}
+
+namespace {
+
+	namespace fs = std::filesystem;
+
+	// A folder of its own under the system temp folder, removed again at the end of the test.
+	struct TempFolder {
+		fs::path path;
+		explicit TempFolder(std::string_view name) :
+			path(fs::temp_directory_path() / std::format("rme_brush_creator_{}", name)) {
+			std::error_code ec;
+			fs::remove_all(path, ec);
+			fs::create_directories(path);
+		}
+		~TempFolder() {
+			std::error_code ec;
+			fs::remove_all(path, ec);
+		}
+		TempFolder(const TempFolder&) = delete;
+		TempFolder& operator=(const TempFolder&) = delete;
+	};
+
+	void WriteText(const fs::path& path, std::string_view text) {
+		fs::create_directories(path.parent_path());
+		std::ofstream out(path, std::ios::binary);
+		out << text;
+	}
+
+} // namespace
+
+TEST_CASE("a file write reports a failure instead of a half-written success", "[brush_creator]") {
+	const TempFolder folder("write");
+	const fs::path file = folder.path / "brush_creator.xml";
+
+	pugi::xml_document doc;
+	doc.append_child("materials").append_child("brush").append_attribute("name").set_value("marsh");
+	REQUIRE(BrushCreatorFiles::SaveDocument(doc, file));
+	pugi::xml_document reloaded;
+	REQUIRE(reloaded.load_file(file.wstring().c_str()));
+	REQUIRE(std::string(reloaded.child("materials").child("brush").attribute("name").as_string()) == "marsh");
+
+	REQUIRE(BrushCreatorFiles::WriteBytes(file, "old bytes"));
+	REQUIRE_FALSE(BrushCreatorFiles::WriteBytes(folder.path, "x")); // a folder cannot be written as a file
+	REQUIRE_FALSE(BrushCreatorFiles::SaveDocument(doc, folder.path / "missing" / "x.xml"));
+}
+
+TEST_CASE("an existing tileset is found in the file that declares it", "[brush_creator]") {
+	const TempFolder folder("tilesets");
+	WriteText(folder.path / "palettes.xml",
+		R"(<materials>)"
+		R"(<palette name="Terrain"><tileset><include folder="tilesets\terrain" subfolders="true" /></tileset>)"
+		R"(<tileset><include file="tilesets/roads.xml" /></tileset></palette>)"
+		R"(<palette name="Doodad"><tileset><include folder="tilesets/doodad" /></tileset></palette>)"
+		R"(</materials>)");
+	WriteText(folder.path / "tilesets" / "terrain" / "nature.xml", R"(<tileset name="Nature Set"><brush name="grass" /></tileset>)");
+	WriteText(folder.path / "tilesets" / "terrain" / "deep" / "x.xml", R"(<tileset name="Swamp" />)");
+	WriteText(folder.path / "tilesets" / "roads.xml", R"(<tileset name="Roads" />)");
+	WriteText(folder.path / "tilesets" / "doodad" / "trees.xml", R"(<tileset name="Trees" />)");
+
+	const fs::path palettes = folder.path / "palettes.xml";
+	const auto found = [&palettes](std::string_view palette, std::string_view tileset) {
+		const std::optional<fs::path> file = BrushCreatorFiles::FindTilesetFile(palettes, palette, tileset);
+		return file ? file->lexically_normal().generic_string() : std::string("-");
+	};
+	const auto expected = [&folder](const fs::path& relative) { return (folder.path / relative).lexically_normal().generic_string(); };
+	REQUIRE(found("Terrain", "nature set") == expected("tilesets/terrain/nature.xml"));
+	REQUIRE(found("terrain", "Swamp") == expected("tilesets/terrain/deep/x.xml"));
+	REQUIRE(found("Terrain", "Roads") == expected("tilesets/roads.xml"));
+	REQUIRE(found("Terrain", "Trees") == "-"); // another palette's tileset
+	REQUIRE(found("Doodad", "Trees") == expected("tilesets/doodad/trees.xml"));
+	REQUIRE(found("Terrain", "Missing") == "-");
+	REQUIRE_FALSE(BrushCreatorFiles::FindTilesetFile(folder.path / "none.xml", "Terrain", "Roads").has_value());
 }

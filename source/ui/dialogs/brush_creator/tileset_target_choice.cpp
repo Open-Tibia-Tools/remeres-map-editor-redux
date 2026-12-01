@@ -12,7 +12,9 @@
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
 
+#include <algorithm>
 #include <format>
+#include <iterator>
 
 namespace {
 
@@ -56,10 +58,13 @@ void TilesetTargetChoice::SetTilesets(std::span<const std::string> names) {
 	const int new_index = static_cast<int>(choice->GetCount()) - 1;
 	int selection = kNoneIndex;
 	if (previous.mode != BrushCreator::TilesetTarget::Mode::None) {
-		// Existing names sit between "(none)" and "(new tileset)".
-		const int found = previous.name.empty() ? wxNOT_FOUND : choice->FindString(wxstr(previous.name));
-		if (found > kNoneIndex && found < new_index) {
-			selection = found;
+		// Looked up among the tileset names only, so a tileset named like a label ("(none)") is found
+		// as itself. Existing names sit between "(none)" and "(new tileset)".
+		const auto found = previous.name.empty() ? names.end() : std::ranges::find_if(names, [&previous](const std::string& name) {
+			return wxstr(name).IsSameAs(wxstr(previous.name), false);
+		});
+		if (found != names.end()) {
+			selection = kNoneIndex + 1 + static_cast<int>(std::distance(names.begin(), found));
 			new_name->ChangeValue(wxEmptyString);
 		} else if (previous.mode == BrushCreator::TilesetTarget::Mode::New) {
 			selection = new_index;

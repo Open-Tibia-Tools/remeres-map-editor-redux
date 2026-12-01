@@ -44,11 +44,17 @@ public:
 
 private:
 	void SelectEdge(size_t index);
+	// The author's change to one edge: shown, its guess warning dropped, the owner notified.
 	void SetEdge(size_t index, std::optional<uint16_t> id);
+	void ShowEdge(size_t index, std::optional<uint16_t> id);
+	void ShowUnsureEdges();
+	void Notify();
 
 	std::function<void()> on_change;
 	BrushCreator::BorderDraft draft;
 	size_t selected_edge = 0;
+	// Edges whose item was guessed, not read from its shape, until the author changes them.
+	std::array<bool, BrushCreator::EdgeCount> unsure_edges {};
 
 	std::optional<uint16_t> ground_id;
 

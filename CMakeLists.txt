@@ -309,7 +309,7 @@ rme_add_catch2_test(test_selection_floor_scope tests/test_selection_floor_scope.
 rme_add_catch2_test(test_collection_save_plan tests/test_collection_save_plan.cpp)
 
 # --- Unit test for the Brush Creator model and its XML (#1150) ---
-rme_add_catch2_test(test_brush_creator tests/test_brush_creator.cpp source/brushes/creator/brush_creator_model.cpp source/io/brush_creator_xml.cpp)
+rme_add_catch2_test(test_brush_creator tests/test_brush_creator.cpp source/brushes/creator/brush_creator_model.cpp source/io/brush_creator_xml.cpp source/io/brush_creator_files.cpp)
 
 # --- Unit test for the shared tile context menu model (map canvas and Tile Properties) ---
 rme_add_catch2_test(test_tile_context_menu tests/test_tile_context_menu.cpp)

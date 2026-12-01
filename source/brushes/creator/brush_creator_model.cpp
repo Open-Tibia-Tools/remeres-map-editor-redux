@@ -124,6 +124,18 @@ namespace BrushCreator {
 			}
 		}
 
+		// The loaders add a pool's chances up in an int: a larger sum would overflow it.
+		template <typename Entry>
+		void CheckChanceTotal(std::vector<std::string>& problems, std::string_view pool, std::span<const Entry> entries) {
+			int64_t total = 0;
+			for (const Entry& entry : entries) {
+				total += std::max(entry.chance.value_or(0), 0);
+			}
+			if (total > std::numeric_limits<int>::max()) {
+				problems.push_back(std::format("The chances of {} add up to more than {}.", pool, std::numeric_limits<int>::max()));
+			}
+		}
+
 		void CheckGround(std::vector<std::string>& problems, const ExportInput& input) {
 			const GroundDraft& ground = input.ground;
 			CheckBrushName(problems, "ground brush", Trim(ground.name), input.existing_brush_names);
@@ -146,6 +158,7 @@ namespace BrushCreator {
 				if (std::ranges::none_of(ground.variants, [](const GroundVariant& variant) { return variant.chance.value_or(0) > 0; })) {
 					problems.emplace_back("At least one ground item needs a chance above 0.");
 				}
+				CheckChanceTotal(problems, "the ground brush", std::span<const GroundVariant>(ground.variants));
 			}
 			if (ground.z_order < 0) {
 				problems.emplace_back("The z-order cannot be negative.");
@@ -181,6 +194,7 @@ namespace BrushCreator {
 				if (!items.empty() && std::ranges::none_of(items, [](const WallItem& item) { return item.chance.value_or(0) > 0; })) {
 					problems.push_back(std::format("The \"{}\" alignment needs an item with a chance above 0.", WallAlignmentKey(alignment)));
 				}
+				CheckChanceTotal(problems, std::format("the \"{}\" alignment", WallAlignmentKey(alignment)), std::span<const WallItem>(items));
 			}
 		}
 
@@ -200,6 +214,7 @@ namespace BrushCreator {
 				if (std::ranges::none_of(doodad.items, [](const DoodadItem& item) { return item.chance.value_or(0) > 0; })) {
 					problems.emplace_back("At least one doodad item needs a chance above 0.");
 				}
+				CheckChanceTotal(problems, "the doodad brush", std::span<const DoodadItem>(doodad.items));
 			}
 			if (doodad.thickness < 1 || doodad.thickness_ceiling > kMaxThickness || doodad.thickness > doodad.thickness_ceiling) {
 				problems.push_back(std::format("The thickness must be a/b with 1 <= a <= b <= {}.", kMaxThickness));
@@ -604,9 +619,15 @@ namespace BrushCreator {
 		return problems;
 	}
 
-	uint32_t NextBorderId(std::span<const uint32_t> existing_border_ids) noexcept {
+	std::optional<uint32_t> NextBorderId(std::span<const uint32_t> existing_border_ids) noexcept {
 		const auto highest = std::ranges::max_element(existing_border_ids);
-		return highest == existing_border_ids.end() ? 1 : *highest + 1;
+		if (highest == existing_border_ids.end()) {
+			return 1;
+		}
+		if (*highest == std::numeric_limits<uint32_t>::max()) {
+			return std::nullopt; // no id is above it
+		}
+		return *highest + 1;
 	}
 
 	std::string ExportSummary(const ExportInput& input, std::optional<uint32_t> border_id) {

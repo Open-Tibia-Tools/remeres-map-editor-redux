@@ -17,6 +17,7 @@
 #include <wx/stattext.h>
 #include <wx/tglbtn.h>
 
+#include <algorithm>
 #include <format>
 #include <string>
 
@@ -103,16 +104,14 @@ void BorderEditorPanel::AssignToSelectedEdge(uint16_t id) {
 }
 
 void BorderEditorPanel::SetDraft(const BrushCreator::BorderDraft& new_draft, std::span<const uint16_t> unsure) {
-	std::string unsure_text;
-	for (const uint16_t id : unsure) {
-		unsure_text += (unsure_text.empty() ? "" : ", ") + std::format("{}", id);
-	}
-	unsure_label->SetLabel(unsure_text.empty() ? wxString() : wxstr("Check these, their edge was guessed: " + unsure_text));
-	unsure_label->Wrap(Theme::Grid(75));
 	for (size_t index = 0; index < BrushCreator::EdgeCount; ++index) {
-		SetEdge(index, new_draft.edges[index]);
+		const std::optional<uint16_t> id = new_draft.edges[index];
+		ShowEdge(index, id);
+		unsure_edges[index] = id && std::ranges::find(unsure, *id) != unsure.end();
 	}
+	ShowUnsureEdges();
 	SelectEdge(0);
+	Notify(); // once for the whole draft
 }
 
 bool BorderEditorPanel::ExportEnabled() const {
@@ -146,10 +145,33 @@ void BorderEditorPanel::SelectEdge(size_t index) {
 }
 
 void BorderEditorPanel::SetEdge(size_t index, std::optional<uint16_t> id) {
+	ShowEdge(index, id);
+	if (unsure_edges[index]) {
+		unsure_edges[index] = false; // the author chose this edge's item
+		ShowUnsureEdges();
+	}
+	Notify();
+}
+
+void BorderEditorPanel::ShowEdge(size_t index, std::optional<uint16_t> id) {
 	draft.edges[index] = id;
 	edge_buttons[index]->SetSprite(SpriteOf(id));
 	edge_ids[index]->SetLabel(id ? wxstr(std::format("{}", *id)) : wxString("-"));
 	edge_ids[index]->GetParent()->Layout();
+}
+
+void BorderEditorPanel::ShowUnsureEdges() {
+	std::string unsure_text;
+	for (size_t index = 0; index < BrushCreator::EdgeCount; ++index) {
+		if (unsure_edges[index] && draft.edges[index]) {
+			unsure_text += (unsure_text.empty() ? "" : ", ") + std::format("{}", *draft.edges[index]);
+		}
+	}
+	unsure_label->SetLabel(unsure_text.empty() ? wxString() : wxstr("Check these, their edge was guessed: " + unsure_text));
+	unsure_label->Wrap(Theme::Grid(75));
+}
+
+void BorderEditorPanel::Notify() {
 	if (on_change) {
 		on_change();
 	}

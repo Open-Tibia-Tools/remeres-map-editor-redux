@@ -299,8 +299,9 @@ namespace BrushCreator {
 	// Problems that block the export, in the order the window shows them; empty when it can go ahead.
 	[[nodiscard]] std::vector<std::string> Validate(const ExportInput& input);
 
-	// The lowest id above every existing border (1 when there are none).
-	[[nodiscard]] uint32_t NextBorderId(std::span<const uint32_t> existing_border_ids) noexcept;
+	// The lowest id above every existing border (1 when there are none); nullopt when the highest id is
+	// already the largest uint32_t.
+	[[nodiscard]] std::optional<uint32_t> NextBorderId(std::span<const uint32_t> existing_border_ids) noexcept;
 
 	// What a successful export added, for the window's message, e.g. `border 9, ground brush "x" and
 	// wall brush "y"`. `border_id` is the id the export gave the border.
