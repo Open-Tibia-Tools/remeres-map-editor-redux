@@ -20,6 +20,9 @@ on:
 permissions:
   contents: read
 
+env:
+  VCPKG_COMMIT_ID: '9a5dfef5d1a0438a7d24856a85bd60f309d355e9'
+
 jobs:
   build-linux:
     name: Build Linux
@@ -28,7 +31,6 @@ jobs:
 
     env:
       VCPKG_DEFAULT_TRIPLET: x64-linux
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg_cache
 
     steps:
       - name: Checkout repository
@@ -65,48 +67,64 @@ jobs:
             tar
 
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        uses: ./.github/actions/setup-vcpkg
         with:
-          vcpkgGitCommitId: '9a5dfef5d1a0438a7d24856a85bd60f309d355e9'
+          vcpkg-commit-id: ${{ env.VCPKG_COMMIT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Cache vcpkg installed packages and binary cache
+      - name: Cache vcpkg installed packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            build/vcpkg_installed
-            .vcpkg_cache
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          path: build/vcpkg_installed
+          key: vcpkg-installed-v2-${{ runner.os }}-ubuntu26.04-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-
-            vcpkg-installed-${{ runner.os }}-
+            vcpkg-installed-v2-${{ runner.os }}-ubuntu26.04-${{ env.VCPKG_COMMIT_ID }}-
+            vcpkg-installed-v2-${{ runner.os }}-ubuntu26.04-
 
       - name: Setup ccache
         run: |
           echo "/usr/lib/ccache" >> $GITHUB_PATH
           mkdir -p ~/.ccache
-          ccache --max-size=500M
+          ccache --max-size=2G
           ccache --set-config=compression=true
 
       - name: Cache ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.ccache
-          key: ccache-rme-${{ runner.os }}-${{ github.sha }}
+          key: ccache-rme-${{ runner.os }}-ubuntu26.04-${{ github.sha }}
           restore-keys: |
-            ccache-rme-${{ runner.os }}-
+            ccache-rme-${{ runner.os }}-ubuntu26.04-
 
-      - name: Build RME
+      - name: Configure CMake
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CCACHE_DISABLE: '1'
         run: |
-          cmake -B build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_INSTALL_RPATH="\$ORIGIN:\$ORIGIN/lib" \
-            -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON
-          cmake --build build --parallel
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if [ "${attempt}" -gt 1 ]; then
+              rm -rf build/CMakeCache.txt build/CMakeFiles
+            fi
+            if cmake -B build -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+              -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_INSTALL_RPATH="\$ORIGIN:\$ORIGIN/lib" \
+              -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON; then
+              exit 0
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::CMake configure failed after 3 attempts."
+              exit 1
+            fi
+            echo "CMake configure failed (attempt ${attempt}/3); retrying..."
+            sleep $((attempt * 10))
+          done
+
+      - name: Build RME
+        run: cmake --build build --parallel
 
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
@@ -197,7 +215,9 @@ jobs:
 
     env:
       VCPKG_DEFAULT_TRIPLET: x64-windows
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg_cache
+      CCACHE_DEPEND: '1'
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
+      CCACHE_COMPILERCHECK: content
 
     steps:
       - name: Checkout repository
@@ -238,40 +258,54 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "CXX=cl"
 
       - name: Setup vcpkg
-        uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+        uses: ./.github/actions/setup-vcpkg
         with:
-          vcpkgGitCommitId: '9a5dfef5d1a0438a7d24856a85bd60f309d355e9'
+          vcpkg-commit-id: ${{ env.VCPKG_COMMIT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Cache vcpkg installed packages and binary cache
+      - name: Cache vcpkg installed packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            build/vcpkg_installed
-            .vcpkg_cache
-          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          path: build/vcpkg_installed
+          key: vcpkg-installed-v2-${{ runner.os }}-windows2025-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('vcpkg.json') }}
           restore-keys: |
-            vcpkg-${{ runner.os }}-
-            vcpkg-installed-${{ runner.os }}-
+            vcpkg-installed-v2-${{ runner.os }}-windows2025-${{ env.VCPKG_COMMIT_ID }}-
+            vcpkg-installed-v2-${{ runner.os }}-windows2025-
 
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
-          key: ccache-${{ runner.os }}
-          max-size: 500M
+          key: ccache-${{ runner.os }}-windows2025
+          max-size: 1G
 
       - name: Configure CMake
+        shell: pwsh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: >-
-          cmake -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_C_COMPILER=cl
-          -DCMAKE_CXX_COMPILER=cl
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DVCPKG_TARGET_TRIPLET=x64-windows
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache
-          -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+          CCACHE_DISABLE: '1'
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            if ($attempt -gt 1) {
+              Remove-Item -Recurse -Force -ErrorAction SilentlyContinue build/CMakeCache.txt, build/CMakeFiles
+            }
+            cmake -B build -G Ninja `
+              -DCMAKE_BUILD_TYPE=Release `
+              -DCMAKE_C_COMPILER=cl `
+              -DCMAKE_CXX_COMPILER=cl `
+              -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+              -DVCPKG_TARGET_TRIPLET=x64-windows `
+              -DCMAKE_CXX_COMPILER_LAUNCHER=ccache `
+              -DCMAKE_C_COMPILER_LAUNCHER=ccache `
+              -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
+            if ($LASTEXITCODE -eq 0) {
+              exit 0
+            }
+            if ($attempt -eq 3) {
+              throw "CMake configure failed after 3 attempts."
+            }
+            Write-Warning "CMake configure failed (attempt $attempt/3); retrying..."
+            Start-Sleep -Seconds ($attempt * 10)
+          }
 
       - name: Build RME
         run: cmake --build build --parallel

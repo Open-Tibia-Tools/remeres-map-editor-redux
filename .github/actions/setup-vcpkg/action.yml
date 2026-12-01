@@ -1,0 +1,199 @@
+name: 'Setup vcpkg with cache and HTTP 618 retry'
+description: 'Caches the pinned vcpkg checkout and tool binary across runner updates and pre-bootstraps with authenticated retries and integrity checks on cache miss.'
+
+inputs:
+  vcpkg-commit-id:
+    description: 'Full 40-character SHA of the pinned microsoft/vcpkg commit.'
+    required: true
+  github-token:
+    description: 'GitHub token for authenticated release downloads.'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Cache vcpkg root and tool binary
+      id: vcpkg_root_cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          vcpkg/*
+          !vcpkg/downloads
+          !vcpkg/buildtrees
+          !vcpkg/packages
+          !vcpkg/installed
+          !vcpkg/vcpkg_installed
+        key: vcpkg-root-${{ runner.os }}-${{ inputs.vcpkg-commit-id }}
+
+    - name: Pre-bootstrap vcpkg on Linux (with HTTP 618 retry and SHA-512 check)
+      if: runner.os != 'Windows' && steps.vcpkg_root_cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        VCPKG_COMMIT_ID: ${{ inputs.vcpkg-commit-id }}
+      run: |
+        set -euo pipefail
+        rm -rf vcpkg
+        git init vcpkg
+        git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+        git -C vcpkg fetch --depth 1 origin "${VCPKG_COMMIT_ID}"
+        git -C vcpkg checkout --force FETCH_HEAD
+
+        tag="$(grep -E '^VCPKG_TOOL_RELEASE_TAG=' vcpkg/scripts/vcpkg-tool-metadata.txt | cut -d= -f2- | tr -d '\r')"
+        expected_sha512="$(grep -E '^VCPKG_GLIBC_SHA=' vcpkg/scripts/vcpkg-tool-metadata.txt | cut -d= -f2- | tr -d '\r')"
+        if [ -z "${tag}" ] || [ -z "${expected_sha512}" ]; then
+          echo "::error::Failed to parse VCPKG_TOOL_RELEASE_TAG or VCPKG_GLIBC_SHA from vcpkg-tool-metadata.txt"
+          exit 1
+        fi
+
+        download_ok=false
+        for attempt in 1 2 3 4 5; do
+          rm -f vcpkg/vcpkg-glibc vcpkg/vcpkg
+          if gh release download "${tag}" \
+              --repo microsoft/vcpkg-tool \
+              --pattern "vcpkg-glibc" \
+              --dir vcpkg \
+              --clobber; then
+            mv vcpkg/vcpkg-glibc vcpkg/vcpkg
+          else
+            echo "gh release download failed (attempt ${attempt}/5); trying direct curl with cache-buster..."
+            curl -fsSL --retry 2 --connect-timeout 15 --max-time 120 \
+              -H "Cache-Control: no-cache" \
+              "https://github.com/microsoft/vcpkg-tool/releases/download/${tag}/vcpkg-glibc?ts=$(date +%s)-${attempt}" \
+              -o vcpkg/vcpkg || true
+          fi
+
+          if [ -f vcpkg/vcpkg ] && printf '%s  %s\n' "${expected_sha512}" "vcpkg/vcpkg" | sha512sum -c -; then
+            download_ok=true
+            break
+          fi
+
+          if [ "${attempt}" -lt 5 ]; then
+            sleep $((attempt * 5))
+          fi
+        done
+
+        if [ "${download_ok}" != "true" ]; then
+          echo "::error::Failed to download and verify vcpkg-glibc (${tag}) after 5 attempts."
+          exit 1
+        fi
+
+        chmod +x vcpkg/vcpkg
+        ./vcpkg/vcpkg version --disable-metrics
+        : > vcpkg/vcpkg.disable-metrics
+        printf '%s' "${VCPKG_COMMIT_ID}" > vcpkg/vcpkgLastBuiltCommitId
+
+    - name: Pre-bootstrap vcpkg on Windows (with HTTP 618 retry, SHA-256 and Authenticode check)
+      if: runner.os == 'Windows' && steps.vcpkg_root_cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        VCPKG_COMMIT_ID: ${{ inputs.vcpkg-commit-id }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        if (Test-Path vcpkg) {
+          Remove-Item -Recurse -Force vcpkg
+        }
+        git init vcpkg
+        if ($LASTEXITCODE -ne 0) { throw "git init vcpkg failed" }
+        git -C vcpkg remote add origin https://github.com/microsoft/vcpkg.git
+        if ($LASTEXITCODE -ne 0) { throw "git remote add failed" }
+        git -C vcpkg fetch --depth 1 origin $env:VCPKG_COMMIT_ID
+        if ($LASTEXITCODE -ne 0) { throw "git fetch $env:VCPKG_COMMIT_ID failed" }
+        git -C vcpkg checkout --force FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git checkout FETCH_HEAD failed" }
+
+        $metaLines = Get-Content -Path "vcpkg/scripts/vcpkg-tool-metadata.txt"
+        $tagLine = $metaLines | Where-Object { $_ -match '^VCPKG_TOOL_RELEASE_TAG=' } | Select-Object -First 1
+        if (-not $tagLine) {
+          throw "VCPKG_TOOL_RELEASE_TAG not found in vcpkg-tool-metadata.txt"
+        }
+        $tag = ($tagLine -split '=', 2)[1].Trim()
+
+        $expectedSha256 = $null
+        for ($metaAttempt = 1; $metaAttempt -le 3; $metaAttempt++) {
+          try {
+            $assetsJson = gh release view $tag --repo microsoft/vcpkg-tool --json assets
+            if ($LASTEXITCODE -eq 0 -and $assetsJson) {
+              $releaseAssets = ($assetsJson | ConvertFrom-Json).assets
+              $vcpkgAsset = $releaseAssets | Where-Object { $_.name -eq 'vcpkg.exe' } | Select-Object -First 1
+              if ($vcpkgAsset -and $vcpkgAsset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
+                $expectedSha256 = $matches[1].ToLowerInvariant()
+                break
+              }
+            }
+          } catch {
+            Write-Warning "gh release view threw on attempt $metaAttempt/3: $_"
+          }
+          if ($metaAttempt -lt 3) {
+            Start-Sleep -Seconds ($metaAttempt * 3)
+          }
+        }
+        if (-not $expectedSha256) {
+          throw "Failed to resolve expected SHA-256 digest for vcpkg.exe ($tag)"
+        }
+
+        $downloaded = $false
+        for ($attempt = 1; $attempt -le 5; $attempt++) {
+          Remove-Item -Force -ErrorAction SilentlyContinue "vcpkg/vcpkg.exe"
+          $ok = $false
+          try {
+            gh release download $tag --repo microsoft/vcpkg-tool --pattern "vcpkg.exe" --dir vcpkg --clobber
+            if ($LASTEXITCODE -eq 0 -and (Test-Path "vcpkg/vcpkg.exe")) {
+              $ok = $true
+            }
+          } catch {
+            Write-Warning "gh release download failed on attempt $attempt/5: $_"
+          }
+
+          if (-not $ok) {
+            $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+            $url = "https://github.com/microsoft/vcpkg-tool/releases/download/$tag/vcpkg.exe?ts=$ts-$attempt"
+            Write-Host "Falling back to direct curl download (attempt $attempt/5)..."
+            curl.exe -fsSL --retry 2 --connect-timeout 15 --max-time 120 -H "Cache-Control: no-cache" $url -o "vcpkg/vcpkg.exe"
+            if ($LASTEXITCODE -eq 0 -and (Test-Path "vcpkg/vcpkg.exe")) {
+              $ok = $true
+            }
+          }
+
+          if ($ok) {
+            $actualSha256 = (Get-FileHash -Path "vcpkg/vcpkg.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actualSha256 -ne $expectedSha256) {
+              Write-Warning "SHA-256 mismatch (expected $expectedSha256, got $actualSha256)"
+              $ok = $false
+            } else {
+              $sig = Get-AuthenticodeSignature -FilePath "vcpkg/vcpkg.exe"
+              if ($sig.Status -ne 'Valid') {
+                Write-Warning "Authenticode signature status is $($sig.Status)"
+                $ok = $false
+              }
+            }
+          }
+
+          if ($ok) {
+            $downloaded = $true
+            break
+          }
+          if ($attempt -lt 5) {
+            Start-Sleep -Seconds ($attempt * 5)
+          }
+        }
+
+        if (-not $downloaded) {
+          throw "Failed to download and verify vcpkg.exe ($tag) after 5 attempts."
+        }
+
+        & "vcpkg/vcpkg.exe" version --disable-metrics
+        if ($LASTEXITCODE -ne 0) {
+          throw "vcpkg.exe version check failed."
+        }
+        $vcpkgDir = (Resolve-Path "vcpkg").Path
+        $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+        [System.IO.File]::WriteAllText((Join-Path $vcpkgDir "vcpkg.disable-metrics"), "", $utf8NoBom)
+        [System.IO.File]::WriteAllText((Join-Path $vcpkgDir "vcpkgLastBuiltCommitId"), $env:VCPKG_COMMIT_ID, $utf8NoBom)
+
+    - name: Run lukka/run-vcpkg
+      uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11.6
+      with:
+        vcpkgGitCommitId: ${{ inputs.vcpkg-commit-id }}
+        doNotUpdateVcpkg: true
