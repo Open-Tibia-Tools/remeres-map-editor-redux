@@ -285,6 +285,9 @@ rme_add_full_editor_test(test_universal_rotator tests/test_universal_rotator.cpp
 # --- Unit tests for the magic wand plan and item-level selection (real tiles, items and brushes) ---
 # test_scoped_border_erase_context.cpp shares this full-editor binary (real map, brushes and items).
 rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp tests/test_scoped_border_erase_context.cpp)
+
+# --- Unit test for the ground brushes a floor-below erase keeps as border context (3x3 block) ---
+rme_add_catch2_test(test_erased_ground_context tests/test_erased_ground_context.cpp)
 target_link_libraries(test_magic_wand_plan PRIVATE Catch2::Catch2WithMain)
 
 enable_testing()

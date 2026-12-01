@@ -5,11 +5,10 @@
 #include "app/main.h"
 #include <format>
 #include "editor/operations/draw_operations.h"
+#include "editor/operations/erased_ground_context.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <algorithm>
-#include <array>
-#include <span>
 #include "editor/editor.h"
 #include "editor/action_queue.h"
 #include "ui/gui.h"
@@ -764,34 +763,20 @@ void DrawOperations::punchGroundToFloorBelow(Editor& editor, const PositionVecto
 		// Borders around hole on current floor (z)
 		std::unordered_set<int64_t> border_seen;
 
-		static constexpr std::array<std::pair<int, int>, 9> offsets = {{
-			{ -1, -1 }, { 0, -1 }, { 1, -1 },
-			{ -1,  0 }, { 0,  0 }, { 1,  0 },
-			{ -1,  1 }, { 0,  1 }, { 1,  1 }
-		}};
-
 		// Borderizes a current-floor tile with the brushes erased on it and its 8 neighbours as
 		// context, so a scoped pass keeps their borders even where the active brush shares an id.
 		const auto borderizeCurrentFloor = [&](Tile* tile, const Position& at) {
-			std::array<const GroundBrush*, offsets.size()> removed {};
-			std::size_t removed_count = 0;
-			for (const auto& [dx, dy] : offsets) {
-				const auto it = erased_brushes.find(borderKey(at.x + dx, at.y + dy, at.z));
-				if (it == erased_brushes.end()) {
-					continue;
-				}
-				const auto removed_end = removed.begin() + removed_count;
-				if (std::find(removed.begin(), removed_end, it->second) == removed_end) {
-					removed[removed_count++] = it->second;
-				}
-			}
+			const auto removed = ErasedGroundContext::Around<GroundBrush>(at.x, at.y, [&](int x, int y) -> const GroundBrush* {
+				const auto it = erased_brushes.find(borderKey(x, y, at.z));
+				return it == erased_brushes.end() ? nullptr : it->second;
+			});
 			BorderUpdate::Options options = border_options;
-			options.removed_ground_brushes = std::span<const GroundBrush* const>(removed.data(), removed_count);
+			options.removed_ground_brushes = removed.Span();
 			TileOperations::borderize(tile, &editor.map, options);
 		};
 
 		for (const auto& pos : erased_on_current_floor) {
-			for (const auto& [dx, dy] : offsets) {
+			for (const auto& [dx, dy] : ErasedGroundContext::kNeighbourhood) {
 				const int nx = pos.x + dx;
 				const int ny = pos.y + dy;
 				const int nz = pos.z;
