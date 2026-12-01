@@ -39,6 +39,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/brushes/doodad/doodad_brush_types.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/auto_border.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_border_calculator.h
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_border_placement.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/ground_brush_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/brushes/ground/terrain_placement.h
@@ -140,6 +141,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/otbm/otbm_tile_item_applier.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/otbm/otbm_tile_item_placement.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/waypoint_serialization_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/tile_serialization_otbm.h
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/town_serialization_otbm.h
@@ -644,6 +647,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/io/xml_file_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/item_serialization_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/header_serialization_otbm.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/io/otbm/otbm_tile_item_applier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/waypoint_serialization_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/tile_serialization_otbm.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/otbm/town_serialization_otbm.cpp

@@ -7,6 +7,7 @@
 #include "game/house.h"
 #include "io/otbm/item_serialization_otbm.h"
 #include "io/otbm/fast_otbm_reader.h"
+#include "io/otbm/otbm_tile_item_applier.h"
 #include "item_definitions/core/item_definition_store.h"
 #include "ui/gui.h"
 #include <algorithm>
@@ -200,7 +201,7 @@ void TileSerializationOTBM::readTileArea(
 					auto item = ItemSerializationOTBM::createFromStream(iomap, tileNode.stream);
 					const uint8_t* itemEnd = tileNode.stream.p;
 					if (hasResolvedDefinition(item)) {
-						tile->addItemFast(std::move(item));
+						rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::TileAttribute, std::move(item));
 					} else {
 						FastOTBMStream rawStream(itemStart, itemEnd);
 						std::vector<uint8_t> rawItemBytes = rawStream.readRemainingRawProps();
@@ -215,7 +216,11 @@ void TileSerializationOTBM::readTileArea(
 								.kind = treatAsGround ? InvalidOTBMItemKind::MissingGround : InvalidOTBMItemKind::MissingItem,
 								.rawInlineBytes = rawItemBytes,
 							});
-							tile->addItemFast(std::move(item));
+							if (treatAsGround) {
+								tile->setGroundFast(std::move(item));
+							} else {
+								tile->addChildItemFast(std::move(item));
+							}
 						} else if (!rawItemBytes.empty()) {
 							tile->addOpaqueTileAttribute(OpaqueTileAttributeRecord {
 								.rawBytes = rawItemBytes,
@@ -251,7 +256,7 @@ void TileSerializationOTBM::readTileArea(
 							.kind = InvalidOTBMItemKind::MissingItem,
 							.rawNode = std::move(rawNode),
 						});
-						tile->addItemFast(std::move(item));
+						tile->addChildItemFast(std::move(item));
 					} else if (!rawNode.empty()) {
 						tile->addOpaqueChildNode(std::move(rawNode));
 					}
@@ -264,9 +269,9 @@ void TileSerializationOTBM::readTileArea(
 							.kind = InvalidOTBMItemKind::MissingItem,
 							.rawNode = itemNode.capturePreserved(),
 						});
-						tile->addItemFast(std::move(item));
+						tile->addChildItemFast(std::move(item));
 					} else {
-						tile->addItemFast(std::move(item));
+						rme::io::otbm::ApplyOtbmTileItemPlacement(*tile, rme::io::otbm::OtbmItemSlot::ChildNode, std::move(item));
 					}
 				}
 			} else if (item_type == OTBM_TILE_ZONE && iomap.version.otbm == MAP_OTBM_5 && readTileZones(itemNode, *tile)) {
