@@ -10,6 +10,7 @@
 NanoVGListBox::NanoVGListBox(wxWindow* parent, wxWindowID id, long style) :
 	NanoVGCanvas(parent, id, wxVSCROLL | wxWANTS_CHARS),
 	m_count(0),
+	m_selection(-1),
 	m_style(style),
 	m_hoverIndex(-1),
 	m_focusIndex(-1) {
