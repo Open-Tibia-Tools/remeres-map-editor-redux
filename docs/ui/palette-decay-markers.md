@@ -7,7 +7,7 @@
 - `ApplyItemDecayAttribute` (same file, pure) turns one items.xml `decayTo`, `decaytime`/`decay` or `duration` attribute into `ItemDecayInfo`; `source/item_definitions/formats/xml/xml_item_parser.cpp` calls it for `XmlItemFragment::decay`. The resolver copies it into the row and `item_definitions_loader.cpp` resolves the chains once all rows are known. `ItemDefinitionView::decayInfo()` and `decayState()` expose the result.
 - `source/palette/controls/virtual_brush_grid.cpp`: `BrushDecayState` takes the worst state over the brush's own items (RAW: its item; ground: its tiles; wall: its pieces; others: `getRelatedItems`). `source/util/grid_cell_renderer.cpp`: `DrawDecayBadge`.
 - `source/palette/controls/tileset_grid_toolbar.{h,cpp}`: `Parts::DecayMarkers` (an `enum class` with `|`, `&`, `~` and `Has`), the hourglass toggle, backed by `Config::PALETTE_INDICATOR_DECAY` (on by default).
-- Tests: `tests/test_item_decay.cpp`.
+- Tests: `tests/test_item_decay.cpp`, `tests/test_tileset_size_watch.cpp`.
 
 ## 2. When to Use It
 
@@ -28,7 +28,8 @@ const std::vector<ItemDecayState> states = ResolveItemDecayStates(decay_nodes);
 // Paint path, VirtualBrushGrid::DrawBrushItem (BrushDecayState is file-local there). The grid
 // keeps one buffer member, `std::vector<uint16_t> m_decayRelatedItems;`, reused across cells and
 // frames. RefreshBrushList (every list rebuild, also after a brush reload) reserves it for the
-// largest listed brush, so painting does not allocate.
+// largest listed brush, so painting does not allocate. A tileset that changed size is rebuilt after
+// the paint (TilesetSizeWatch + CallAfter), never inside it.
 const ItemDecayState decay = BrushDecayState(*brush, m_decayRelatedItems);
 if (decay != ItemDecayState::Permanent) {
 	rme::ui::grid::DrawDecayBadge(vg, iconRect, decay);

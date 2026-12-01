@@ -84,7 +84,7 @@ VirtualBrushGrid::VirtualBrushGrid(wxWindow* parent, const DynamicTilesetDefinit
 	hover_index(-1),
 	columns(1),
 	item_size(0),
-	observed_tileset_size(_tileset ? _tileset->size() : 0),
+	m_tilesetSizeWatch(_tileset ? _tileset->size() : 0),
 	m_display_brushes(),
 	m_animTimer(this) {
 
@@ -119,6 +119,7 @@ void VirtualBrushGrid::SetDisplayMode(DisplayMode mode) {
 }
 
 void VirtualBrushGrid::RefreshBrushList() {
+	m_tilesetSizeWatch.Rebuilt(tileset ? tileset->size() : 0);
 	m_labelCache.Clear();
 	Brush* selectedBrush = GetSelectedBrush();
 	m_display_brushes.clear();
@@ -302,10 +303,14 @@ void VirtualBrushGrid::OnNanoVGPaint(NVGcontext* vg, int width, int height) {
 		});
 	}
 
-	if (!m_hasOverrideBrushes && observed_tileset_size != (tileset ? tileset->size() : 0)) {
-		observed_tileset_size = tileset ? tileset->size() : 0;
-		RefreshBrushList();
-		UpdateLayout();
+	// A tileset that gained or lost brushes is rebuilt after this paint, which still draws the
+	// current list (its brushes stay loaded), so painting never rebuilds the list or its buffers.
+	if (!m_hasOverrideBrushes && m_tilesetSizeWatch.NeedsRebuild(tileset ? tileset->size() : 0)) {
+		CallAfter([this]() {
+			RefreshBrushList();
+			UpdateLayout();
+			Refresh();
+		});
 	}
 
 	// Calculate visible range

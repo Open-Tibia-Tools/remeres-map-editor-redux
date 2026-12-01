@@ -5,6 +5,7 @@
 #include "util/nanovg_canvas.h"
 #include "util/grid_cell_renderer.h"
 #include "palette/panels/brush_panel.h"
+#include "palette/controls/tileset_size_watch.h"
 
 /**
  * @class VirtualBrushGrid
@@ -94,7 +95,7 @@ protected:
 	int hover_index;
 	int columns;
 	int item_size;
-	size_t observed_tileset_size;
+	TilesetSizeWatch m_tilesetSizeWatch;
 
 	std::vector<Brush*> m_display_brushes;
 	TilesetSortKey m_sortKey = TilesetSortKey::Name;
