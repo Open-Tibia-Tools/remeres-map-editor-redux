@@ -169,6 +169,7 @@ void BorderEditorPanel::ShowUnsureEdges() {
 	}
 	unsure_label->SetLabel(unsure_text.empty() ? wxString() : wxstr("Check these, their edge was guessed: " + unsure_text));
 	unsure_label->Wrap(Theme::Grid(75));
+	Layout(); // the warning may now take another number of lines: move the controls below it
 }
 
 void BorderEditorPanel::Notify() {
