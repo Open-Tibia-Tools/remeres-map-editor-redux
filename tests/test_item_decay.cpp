@@ -94,3 +94,23 @@ TEST_CASE("ResolveItemDecayStates resolves chains, vanishes, loops, and broken t
 	CHECK(states[8] == ItemDecayState::Invalid);
 	CHECK(states[9] == ItemDecayState::Invalid);
 }
+
+TEST_CASE("ResolveItemDecayStates resolves duplicate server IDs using last row consistently", "[item_decay]") {
+	const std::vector<ItemDecayNode> nodes = {
+		// Shadowed earlier row for 200 is permanent; canonical last row for 200 vanishes.
+		ItemDecayNode { .id = 200, .info = {} },
+		ItemDecayNode { .id = 100, .info = { .configured = true, .target_known = true, .target_id = 200 } },
+		ItemDecayNode { .id = 200, .info = { .configured = true, .target_known = true, .target_id = 0 } },
+		// Shadowed earlier row for 300 vanishes; canonical last row for 300 is permanent.
+		ItemDecayNode { .id = 300, .info = { .configured = true, .target_known = true, .target_id = 0 } },
+		ItemDecayNode { .id = 101, .info = { .configured = true, .target_known = true, .target_id = 300 } },
+		ItemDecayNode { .id = 300, .info = {} },
+	};
+
+	const std::vector<ItemDecayState> states = ResolveItemDecayStates(nodes);
+	REQUIRE(states.size() == nodes.size());
+	CHECK(states[1] == ItemDecayState::Vanishes);
+	CHECK(states[2] == ItemDecayState::Vanishes);
+	CHECK(states[4] == ItemDecayState::Transforms);
+	CHECK(states[5] == ItemDecayState::Permanent);
+}

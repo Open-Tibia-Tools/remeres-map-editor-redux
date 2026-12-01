@@ -91,7 +91,8 @@ std::vector<ItemDecayState> ResolveItemDecayStates(std::span<const ItemDecayNode
 	std::unordered_map<uint32_t, size_t> index_by_id;
 	index_by_id.reserve(nodes.size());
 	for (size_t i = 0; i < nodes.size(); ++i) {
-		index_by_id.emplace(nodes[i].id, i);
+		// Match ItemDefinitionStore::append last-row-wins lookup when duplicate server IDs exist (e.g. resolveDatOnly remapping).
+		index_by_id[nodes[i].id] = i;
 	}
 
 	std::vector<uint8_t> resolved(nodes.size(), kUnresolved);
