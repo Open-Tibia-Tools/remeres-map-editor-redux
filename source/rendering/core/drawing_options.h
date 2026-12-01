@@ -95,6 +95,7 @@ struct DrawingOptions {
 	bool show_only_modified;
 	bool show_preview;
 	bool show_hooks;
+	bool show_decay_overlay = false;
 	bool hide_items_when_zoomed;
 	bool show_towns;
 	bool always_show_zones;

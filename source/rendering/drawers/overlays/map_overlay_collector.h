@@ -13,6 +13,7 @@ struct ViewBounds;
 class TooltipDrawer;
 class DoorIndicatorDrawer;
 class HookIndicatorDrawer;
+class DecayIndicatorDrawer;
 
 class MapOverlayCollector {
 public:
@@ -24,7 +25,8 @@ public:
 		const Editor* editor,
 		TooltipDrawer* out_tooltip_drawer,
 		DoorIndicatorDrawer* out_door_drawer,
-		HookIndicatorDrawer* out_hook_drawer
+		HookIndicatorDrawer* out_hook_drawer,
+		DecayIndicatorDrawer* out_decay_drawer
 	);
 };
 

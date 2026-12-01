@@ -416,6 +416,9 @@ rme_add_catch2_test(test_outfit_layers tests/test_outfit_layers.cpp)
 # --- Unit tests for container card slots in search results: overflow and hit-testing (#1174) ---
 rme_add_catch2_test(test_container_card_slots tests/test_container_card_slots.cpp)
 
+# --- Unit tests for the Show Decay Overlay collection rule and badge placement (#1191) ---
+rme_add_catch2_test(test_decay_overlay_rules tests/test_decay_overlay_rules.cpp)
+
 # --- Unit tests for item decay attribute parsing and chain state resolution ---
 rme_add_catch2_test(test_item_decay tests/test_item_decay.cpp source/item_definitions/core/item_decay.cpp)
 

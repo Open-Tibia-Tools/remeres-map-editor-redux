@@ -6,6 +6,9 @@
 #include "rendering/ui/tooltip_drawer.h"
 #include "rendering/drawers/overlays/door_indicator_drawer.h"
 #include "rendering/drawers/overlays/hook_indicator_drawer.h"
+#include "rendering/drawers/overlays/decay_indicator_drawer.h"
+#include "rendering/drawers/overlays/decay_overlay_rules.h"
+#include "palette/controls/brush_decay_check.h"
 #include "rendering/core/render_view.h"
 #include "rendering/core/drawing_options.h"
 #include "rendering/indicators/zone_colors.h"
@@ -22,6 +25,16 @@
 #include <string_view>
 
 namespace {
+	// One badge per tile: the ground or any stacked item decays.
+	bool TileHasDecayingItem(const Tile& tile) {
+		if (tile.ground && rme::ui::palette::ItemHasDecay(tile.ground->getDefinition())) {
+			return true;
+		}
+		return std::ranges::any_of(tile.items, [](const auto& item) {
+			return item && rme::ui::palette::ItemHasDecay(item->getDefinition());
+		});
+	}
+
 	bool FillItemTooltipData(TooltipData& data, Item* item, const Position& pos, uint32_t houseId, float zoom, const Editor* editor) {
 		if (!item) {
 			return false;
@@ -165,7 +178,8 @@ void MapOverlayCollector::Collect(
 	const Editor* editor,
 	TooltipDrawer* out_tooltip_drawer,
 	DoorIndicatorDrawer* out_door_drawer,
-	HookIndicatorDrawer* out_hook_drawer
+	HookIndicatorDrawer* out_hook_drawer,
+	DecayIndicatorDrawer* out_decay_drawer
 ) {
 	// Zoom LOD guard: do not collect overlays when zoomed beyond 10% zoom (matching editor LOD policy)
 	const bool can_read_labels = view.zoom <= 10.0f;
@@ -176,8 +190,10 @@ void MapOverlayCollector::Collect(
 	const bool need_tooltips = out_tooltip_drawer != nullptr;
 	const bool need_doors = !options.ingame && options.highlight_locked_doors && out_door_drawer != nullptr;
 	const bool need_hooks = !options.ingame && options.show_hooks && out_hook_drawer != nullptr;
+	const bool need_decay = out_decay_drawer != nullptr
+		&& rme::rendering::decay_overlay::ShouldCollect(options.show_decay_overlay, options.ingame, view.zoom);
 
-	if (!need_tooltips && !need_doors && !need_hooks) {
+	if (!need_tooltips && !need_doors && !need_hooks && !need_decay) {
 		return;
 	}
 
@@ -201,6 +217,11 @@ void MapOverlayCollector::Collect(
 			// 1. Hook indicators (fast O(1) bitflag lookup)
 			if (need_hooks && (tile->hasHookSouth() || tile->hasHookEast())) {
 				out_hook_drawer->addHook(pos, tile->hasHookSouth(), tile->hasHookEast());
+			}
+
+			// 1b. Decay badge (at most one per tile)
+			if (need_decay && TileHasDecayingItem(*tile)) {
+				out_decay_drawer->addDecay(pos);
 			}
 
 			// 2. Ground tooltip (only complex grounds can have attributes like aid/uid/text)

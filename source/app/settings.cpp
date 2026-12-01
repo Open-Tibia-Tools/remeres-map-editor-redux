@@ -380,6 +380,7 @@ bool Settings::IO(IOMode mode)
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_X, -1);
 	Int(DRAW_ON_FLOOR_BELOW_OFFSET_Y, -1);
 	Bool(SHOW_WALL_HOOKS, false);
+	Bool(SHOW_DECAY_OVERLAY, false);
 	Bool(SHOW_TOWNS, false);
 	Bool(ALWAYS_SHOW_ZONES, true);
 	Bool(EXT_HOUSE_SHADER, true);

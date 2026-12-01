@@ -33,6 +33,7 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/render_frame_context.h"
 #include "rendering/drawers/overlays/map_overlay_collector.h"
+#include "rendering/drawers/overlays/decay_overlay_rules.h"
 #include "rendering/io/screen_capture.h"
 #include "rendering/core/gl_resources.h"
 #include "rendering/shaders/sprite_batch_shader.h"
@@ -318,6 +319,7 @@ void MapDrawer::CollectOverlays() {
 		if (overlay_cache.valid) {
 			tooltip_drawer.clear();
 			hook_indicator_drawer.clear();
+			decay_indicator_drawer.clear();
 			door_indicator_drawer.clear();
 			overlay_cache.invalidate();
 		}
@@ -331,13 +333,15 @@ void MapDrawer::CollectOverlays() {
 	const bool opt_zones = !options.ingame && options.show_zones;
 	const bool opt_hooks = !options.ingame && options.show_hooks;
 	const bool opt_doors = !options.ingame && options.highlight_locked_doors;
+	const bool opt_decay = rme::rendering::decay_overlay::ShouldCollect(options.show_decay_overlay, options.ingame, view.zoom);
 
 	const bool need_tooltips = opt_tooltips || opt_houses || opt_waypoints || opt_towns || opt_zones;
 
-	if (!need_tooltips && !opt_doors && !opt_hooks) {
+	if (!need_tooltips && !opt_doors && !opt_hooks && !opt_decay) {
 		if (overlay_cache.valid) {
 			tooltip_drawer.clear();
 			hook_indicator_drawer.clear();
+			decay_indicator_drawer.clear();
 			door_indicator_drawer.clear();
 			overlay_cache.invalidate();
 		}
@@ -348,12 +352,13 @@ void MapDrawer::CollectOverlays() {
 	const ViewBounds current_bounds = view.getBoundsForFloor(map_z);
 	const uint64_t current_generation = editor.map.getChangeTracker().getGeneration();
 
-	if (overlay_cache.isValid(map_z, view.zoom, current_bounds, opt_tooltips, opt_houses, opt_waypoints, opt_towns, opt_zones, opt_hooks, opt_doors, current_generation)) {
+	if (overlay_cache.isValid(map_z, view.zoom, current_bounds, opt_tooltips, opt_houses, opt_waypoints, opt_towns, opt_zones, opt_hooks, opt_decay, opt_doors, current_generation)) {
 		return;
 	}
 
 	tooltip_drawer.clear();
 	hook_indicator_drawer.clear();
+	decay_indicator_drawer.clear();
 	door_indicator_drawer.clear();
 
 	constexpr int EXTRA_MARGIN_TILES = 8;
@@ -367,7 +372,8 @@ void MapDrawer::CollectOverlays() {
 		&editor,
 		need_tooltips ? &tooltip_drawer : nullptr,
 		opt_doors ? &door_indicator_drawer : nullptr,
-		opt_hooks ? &hook_indicator_drawer : nullptr
+		opt_hooks ? &hook_indicator_drawer : nullptr,
+		opt_decay ? &decay_indicator_drawer : nullptr
 	);
 
 	overlay_cache.floor = map_z;
@@ -379,6 +385,7 @@ void MapDrawer::CollectOverlays() {
 	overlay_cache.show_towns = opt_towns;
 	overlay_cache.show_zones = opt_zones;
 	overlay_cache.show_hooks = opt_hooks;
+	overlay_cache.show_decay = opt_decay;
 	overlay_cache.highlight_locked_doors = opt_doors;
 	overlay_cache.map_generation = current_generation;
 	overlay_cache.valid = true;
@@ -387,6 +394,12 @@ void MapDrawer::CollectOverlays() {
 void MapDrawer::DrawHookIndicators(NVGcontext* vg) {
 	if (options.show_hooks && !hook_indicator_drawer.empty() && view.zoom <= 10.0f) {
 		hook_indicator_drawer.draw(vg, view);
+	}
+}
+
+void MapDrawer::DrawDecayIndicators(NVGcontext* vg) {
+	if (options.show_decay_overlay && !decay_indicator_drawer.empty() && view.zoom <= 10.0f) {
+		decay_indicator_drawer.draw(vg, view);
 	}
 }
 
@@ -422,6 +435,9 @@ bool MapDrawer::hasOverlays() {
 		return true;
 	}
 	if (options.highlight_locked_doors && !door_indicator_drawer.empty() && can_read_labels) {
+		return true;
+	}
+	if (options.show_decay_overlay && !decay_indicator_drawer.empty() && can_read_labels) {
 		return true;
 	}
 	if (lua_overlay_drawer.hasUIElements(view)) {

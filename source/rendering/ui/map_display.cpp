@@ -279,6 +279,9 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 	if (options.show_hooks) {
 		drawer->DrawHookIndicators(vg);
 	}
+	if (options.show_decay_overlay) {
+		drawer->DrawDecayIndicators(vg);
+	}
 	if (options.highlight_locked_doors) {
 		drawer->DrawDoorIndicators(vg);
 	}
