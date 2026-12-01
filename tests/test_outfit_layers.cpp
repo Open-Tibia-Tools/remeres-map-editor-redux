@@ -89,3 +89,13 @@ TEST_CASE("the frame bounds cover the body and a shifted mount", "[outfit_layers
 	CHECK(bounds.Width() == 104);
 	CHECK(bounds.Height() == 64);
 }
+
+TEST_CASE("outfit RGBA byte size rejects zero, negative, and oversized bounds", "[outfit_layers]") {
+	CHECK(ValidOutfitRgbaBytes(64, 64) == 64u * 64u * 4u);
+	CHECK(ValidOutfitRgbaBytes(kMaxSpriteIconDimension, kMaxSpriteIconDimension)
+		== static_cast<size_t>(kMaxSpriteIconDimension) * kMaxSpriteIconDimension * 4u);
+	CHECK_FALSE(ValidOutfitRgbaBytes(0, 32).has_value());
+	CHECK_FALSE(ValidOutfitRgbaBytes(32, -1).has_value());
+	CHECK_FALSE(ValidOutfitRgbaBytes(kMaxSpriteIconDimension + 1, 32).has_value());
+	CHECK_FALSE(ValidOutfitRgbaBytes(65567, 65567).has_value());
+}

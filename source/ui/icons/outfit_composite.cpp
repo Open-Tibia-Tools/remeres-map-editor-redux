@@ -116,10 +116,11 @@ namespace rme::ui {
 
 		out.width = bounds.Width();
 		out.height = bounds.Height();
-		if (out.width <= 0 || out.height <= 0) {
+		const auto rgba_bytes = layers::ValidOutfitRgbaBytes(out.width, out.height);
+		if (!rgba_bytes) {
 			return {};
 		}
-		const size_t size = static_cast<size_t>(out.width) * out.height * 4;
+		const size_t size = *rgba_bytes;
 		out.rgba = std::make_unique<uint8_t[]>(size);
 		std::fill_n(out.rgba.get(), size, uint8_t { 0 });
 

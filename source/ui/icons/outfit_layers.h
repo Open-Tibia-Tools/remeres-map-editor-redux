@@ -2,7 +2,12 @@
 #ifndef RME_UI_ICONS_OUTFIT_LAYERS_H_
 #define RME_UI_ICONS_OUTFIT_LAYERS_H_
 
+#include "ui/icons/sprite_icon_bounds.h"
+
 #include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <optional>
 #include <span>
 
 // The decisions of the outfit composition (rme::ui::ComposeOutfit): which addon
@@ -81,6 +86,22 @@ namespace rme::ui::outfit {
 			return max_y - min_y;
 		}
 	};
+
+	/// Validates composed outfit dimensions against `max_dimension` and RGBA byte
+	/// count overflow, returning `width * height * 4` or `std::nullopt`.
+	[[nodiscard]] constexpr std::optional<size_t> ValidOutfitRgbaBytes(
+		int width, int height, int max_dimension = kMaxSpriteIconDimension
+	) noexcept {
+		if (width <= 0 || height <= 0 || max_dimension <= 0 || width > max_dimension || height > max_dimension) {
+			return std::nullopt;
+		}
+		const auto w = static_cast<size_t>(width);
+		const auto h = static_cast<size_t>(height);
+		if (w > (std::numeric_limits<size_t>::max() / 4) / h) {
+			return std::nullopt;
+		}
+		return w * h * 4;
+	}
 
 } // namespace rme::ui::outfit
 
