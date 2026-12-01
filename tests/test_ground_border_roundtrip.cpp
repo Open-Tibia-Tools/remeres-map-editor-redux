@@ -485,7 +485,7 @@ TEST_CASE("Case 3: Inline ground_equivalent (sandstone & sand-to-sea) plus speci
 	const Tile* sand_specific = reloaded.getTile(101, 120, kFloor);
 	REQUIRE(sand_specific != nullptr);
 	REQUIRE(sand_specific->ground != nullptr);
-	CHECK(sand_specific->ground->getID() == 4634);
+	CHECK(sand_specific->ground->getID() == 231); // 4634 restored to base sand 231 beneath overlay 4661
 	CHECK(sand_specific->getGroundBrush() == sand);
 	CHECK(tileHasItemId(sand_specific, 4661));
 	CHECK(tileHasItemId(sand_specific, 4544));
@@ -506,6 +506,175 @@ TEST_CASE("Case 3: Inline ground_equivalent (sandstone & sand-to-sea) plus speci
 	paintGroundBox(reloaded, sandstone, 119, 99, 121, 101);
 	CHECK(reloaded.getTile(120, 100, kFloor)->ground->getID() == 777);
 	CHECK(reloaded.getTile(120, 100, kFloor)->items.empty());
+}
+
+TEST_CASE("Specific match_group on ground and delete_borders on void tile refresh tile state", "[ground_border_roundtrip]") {
+	ScopedEditorEnv env;
+	defineItem(231, "sand", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineItem(4608, "water", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineBorderItems(4632, 12, ITEM_GROUP_GROUND, "water border");
+	defineItem(4526, "grass", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineBorderItems(4542, 12, ITEM_GROUP_NONE, "grass border");
+	defineItem(4661, "shallow water", ITEM_GROUP_NONE, flagMask(ItemFlag::AlwaysOnBottom) | flagMask(ItemFlag::IsBorder));
+
+	defineItem(5100, "cliff", ITEM_GROUP_GROUND, flagMask(ItemFlag::FullTile));
+	defineItem(5150, "walkable pebble", ITEM_GROUP_NONE);
+	defineBorderItems(5110, 12, ITEM_GROUP_NONE, "cliff outer border a");
+	defineBorderItems(5130, 12, ITEM_GROUP_NONE, "cliff outer border b");
+	g_item_definitions.setFlag(5112, ItemFlag::Unpassable, true);
+	g_item_definitions.setFlag(5112, ItemFlag::IsOptionalBorder, true);
+
+	std::vector<std::string> warnings;
+	loadXmlBorder(R"xml(
+		<border id="38">
+			<borderitem edge="n" item="4542" />
+			<borderitem edge="s" item="4543" />
+			<borderitem edge="e" item="4544" />
+			<borderitem edge="w" item="4545" />
+			<borderitem edge="cnw" item="4546" />
+			<borderitem edge="cne" item="4547" />
+			<borderitem edge="csw" item="4548" />
+			<borderitem edge="cse" item="4549" />
+			<borderitem edge="dnw" item="4550" />
+			<borderitem edge="dne" item="4551" />
+			<borderitem edge="dsw" item="4552" />
+			<borderitem edge="dse" item="4553" />
+		</border>
+	)xml", warnings);
+	loadXmlBorder(R"xml(
+		<border id="41" group="7">
+			<borderitem edge="n" item="4632" />
+			<borderitem edge="e" item="4635" />
+			<borderitem edge="s" item="4634" />
+			<borderitem edge="w" item="4633" />
+			<borderitem edge="cnw" item="4643" />
+			<borderitem edge="cne" item="4642" />
+			<borderitem edge="csw" item="4641" />
+			<borderitem edge="cse" item="4640" />
+			<borderitem edge="dnw" item="4639" />
+			<borderitem edge="dne" item="4638" />
+			<borderitem edge="dsw" item="4637" />
+			<borderitem edge="dse" item="4636" />
+		</border>
+	)xml", warnings);
+	loadXmlBorder(R"xml(
+		<border id="90">
+			<borderitem edge="n" item="5110" />
+			<borderitem edge="e" item="5111" />
+			<borderitem edge="s" item="5112" />
+			<borderitem edge="w" item="5113" />
+			<borderitem edge="cnw" item="5114" />
+			<borderitem edge="cne" item="5115" />
+			<borderitem edge="csw" item="5116" />
+			<borderitem edge="cse" item="5117" />
+			<borderitem edge="dnw" item="5118" />
+			<borderitem edge="dne" item="5119" />
+			<borderitem edge="dsw" item="5120" />
+			<borderitem edge="dse" item="5121" />
+		</border>
+	)xml", warnings);
+	loadXmlBorder(R"xml(
+		<border id="91">
+			<borderitem edge="n" item="5130" />
+			<borderitem edge="e" item="5131" />
+			<borderitem edge="s" item="5132" />
+			<borderitem edge="w" item="5133" />
+			<borderitem edge="cnw" item="5134" />
+			<borderitem edge="cne" item="5135" />
+			<borderitem edge="csw" item="5136" />
+			<borderitem edge="cse" item="5137" />
+			<borderitem edge="dnw" item="5138" />
+			<borderitem edge="dne" item="5139" />
+			<borderitem edge="dsw" item="5140" />
+			<borderitem edge="dse" item="5141" />
+		</border>
+	)xml", warnings);
+
+	GroundBrush* grass = loadXmlGroundBrush(R"xml(
+		<brush name="grass" type="ground" lookid="4526" z-order="3500">
+			<item id="4526" chance="1" />
+			<border align="outer" id="38" />
+			<border align="outer" to="none" id="90" />
+		</brush>
+	)xml", warnings);
+	GroundBrush* sea = loadXmlGroundBrush(R"xml(
+		<brush name="sea" type="ground" lookid="4608" z-order="6000">
+			<item id="4608" chance="1" />
+		</brush>
+	)xml", warnings);
+	GroundBrush* sand = loadXmlGroundBrush(R"xml(
+		<brush name="sand" type="ground" lookid="231" z-order="3000">
+			<item id="231" chance="1" />
+			<border align="inner" to="sea" id="41" ground_equivalent="231">
+				<specific keep_border="true">
+					<conditions>
+						<match_group group="7" edge="s" />
+						<match_border id="38" edge="e" />
+					</conditions>
+					<actions>
+						<replace_border id="41" edge="s" with="4661" />
+					</actions>
+				</specific>
+			</border>
+		</brush>
+	)xml", warnings);
+	GroundBrush* cliff = loadXmlGroundBrush(R"xml(
+		<brush name="cliff" type="ground" lookid="5100" z-order="7000">
+			<item id="5100" chance="1" />
+			<border align="outer" to="none" id="91">
+				<specific>
+					<conditions>
+						<match_border id="90" edge="s" />
+						<match_border id="91" edge="e" />
+					</conditions>
+					<actions>
+						<delete_borders />
+					</actions>
+				</specific>
+			</border>
+		</brush>
+	)xml", warnings);
+	g_brushes.init();
+	REQUIRE(warnings.empty());
+
+	Map map;
+	map.convert(MapVersion { MAP_OTBM_2, CLIENT_VERSION_860 }, false);
+
+	// Part A: match_group matches ground-equivalent border 4634 (group 7, align s) in tile->ground,
+	// restores base 231, and inserts overlay 4661.
+	paintGroundBox(map, sand, 100, 100, 101, 101);
+	paintGroundBox(map, sea, 100, 102, 101, 102);
+	paintGroundBox(map, grass, 102, 100, 102, 101);
+
+	const Tile* group_tile = map.getTile(101, 101, kFloor);
+	REQUIRE(group_tile != nullptr);
+	REQUIRE(group_tile->ground != nullptr);
+	CHECK(group_tile->ground->getID() == 231);
+	CHECK(tileHasItemId(group_tile, 4661));
+	CHECK(tileHasItemId(group_tile, 4544));
+
+	// Part B: Void tile (120, 120) with walkable non-border item 5150 receives grass S (outer border 5112, blocking + optional border)
+	// and cliff E (outer border 5131); <delete_borders /> deletes the borders and TileOperations::update(tile) clears flags on ground == nullptr.
+	std::unique_ptr<Tile> void_seed = map.allocator(map.createTileL(Position(120, 120, kFloor)));
+	void_seed->items.push_back(Item::Create(5150));
+	TileOperations::update(void_seed.get());
+	static_cast<void>(map.setTile(Position(120, 120, kFloor), std::move(void_seed)));
+
+	paintGroundBox(map, grass, 120, 121, 120, 121);
+	const Tile* void_before = map.getTile(120, 120, kFloor);
+	REQUIRE(void_before != nullptr);
+	CHECK(void_before->isBlocking());
+	CHECK(void_before->hasOptionalBorder());
+
+	paintGroundBox(map, cliff, 121, 120, 121, 120);
+
+	const Tile* void_tile = map.getTile(120, 120, kFloor);
+	REQUIRE(void_tile != nullptr);
+	CHECK(void_tile->ground == nullptr);
+	CHECK(void_tile->items.size() == 1);
+	CHECK(tileHasItemId(void_tile, 5150));
+	CHECK_FALSE(void_tile->isBlocking());
+	CHECK_FALSE(void_tile->hasOptionalBorder());
 }
 
 TEST_CASE("Case 4 & 5: Outer void borders and doodads with ITEM_GROUP_GROUND survive OTBM roundtrip", "[ground_border_roundtrip]") {

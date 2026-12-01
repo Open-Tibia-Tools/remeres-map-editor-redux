@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "brushes/ground/ground_border_calculator.h"
+#include "brushes/ground/ground_border_placement.h"
 #include "brushes/ground/ground_brush.h"
 #include "brushes/ground/auto_border.h"
 #include "map/basemap.h"
@@ -13,6 +14,122 @@
 #include <array>
 #include <algorithm>
 #include <initializer_list>
+#include <optional>
+
+namespace {
+
+	[[nodiscard]] bool matchesSpecificCandidate(const Item& candidate, const GroundBrush::SpecificCaseBlock& block) {
+		if (block.match_group > 0 &&
+			candidate.getBorderGroup() == block.match_group &&
+			candidate.getBorderAlignment() == block.group_match_alignment) {
+			return true;
+		}
+		return std::ranges::find(block.items_to_match, candidate.getID()) != block.items_to_match.end();
+	}
+
+	[[nodiscard]] uint32_t countSpecificMatches(const Tile& tile, const GroundBrush::SpecificCaseBlock& block) {
+		uint32_t matches = 0;
+		if (tile.ground && tile.ground->isBorder() && !tile.ground->isInvalidOTBMItem()) {
+			if (matchesSpecificCandidate(*tile.ground, block)) {
+				++matches;
+			}
+		}
+		for (const auto& item : tile.items) {
+			if (!item->isBorder()) {
+				break;
+			}
+			if (matchesSpecificCandidate(*item, block)) {
+				++matches;
+			}
+		}
+		return matches;
+	}
+
+	void applySpecificCase(Tile* tile, const GroundBrush::SpecificCaseBlock& specificCaseBlock) {
+		auto& tileItems = tile->items;
+		auto it = tileItems.begin();
+
+		// if delete_all mode, consider the border replaced
+		bool replaced = specificCaseBlock.delete_all;
+		std::optional<uint16_t> pending_overlay_border;
+
+		if (tile->ground && tile->ground->isBorder() && !tile->ground->isInvalidOTBMItem()) {
+			const uint16_t ground_id = tile->ground->getID();
+			const uint16_t ground_base_id = tile->ground->borderBaseGroundId();
+			const bool ground_matched = matchesSpecificCandidate(*tile->ground, specificCaseBlock);
+			const ItemDefinitionView with_def = g_item_definitions.get(specificCaseBlock.with_id);
+			const auto action = rme::brushes::ground::DecideSpecificGroundBorderAction(
+				ground_matched,
+				replaced,
+				ground_id == specificCaseBlock.to_replace_id,
+				with_def && with_def.isGroundTile(),
+				specificCaseBlock.delete_all,
+				specificCaseBlock.keepBorder,
+				ground_base_id
+			);
+
+			switch (action) {
+				case rme::brushes::ground::SpecificGroundAction::ReplaceGroundId:
+					tile->ground->setID(specificCaseBlock.with_id);
+					replaced = true;
+					break;
+				case rme::brushes::ground::SpecificGroundAction::RestoreBaseAndInsertOverlay: {
+					if (ground_base_id != 0) {
+						tile->ground->setID(ground_base_id);
+					}
+					const bool already_present = std::ranges::any_of(tileItems, [&](const auto& existing) {
+						return existing && existing->getID() == specificCaseBlock.with_id;
+					});
+					if (!already_present) {
+						pending_overlay_border = specificCaseBlock.with_id;
+					}
+					replaced = true;
+					break;
+				}
+				case rme::brushes::ground::SpecificGroundAction::RestoreBaseGround:
+					tile->ground->setID(ground_base_id);
+					break;
+				case rme::brushes::ground::SpecificGroundAction::None:
+					break;
+			}
+		}
+
+		while (it != tileItems.end()) {
+			Item* item = it->get();
+			if (!item->isBorder()) {
+				++it;
+				continue;
+			}
+
+			bool inc = true;
+			for (uint16_t matchId : specificCaseBlock.items_to_match) {
+				if (item->getID() == matchId) {
+					if (!replaced && item->getID() == specificCaseBlock.to_replace_id) {
+						// replace the matching border, delete everything else
+						item->setID(specificCaseBlock.with_id);
+						replaced = true;
+					} else {
+						if (specificCaseBlock.delete_all || !specificCaseBlock.keepBorder) {
+							it = tileItems.erase(it);
+							inc = false;
+							break;
+						}
+					}
+				}
+			}
+
+			if (inc) {
+				++it;
+			}
+		}
+
+		if (pending_overlay_border) {
+			TileOperations::addBorderItem(tile, Item::Create(*pending_overlay_border));
+		}
+		TileOperations::update(tile);
+	}
+
+} // namespace
 
 void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 	static const auto extractGroundBrushFromTile = [](BaseMap* map, int x, int y, int z) -> GroundBrush* {
@@ -346,101 +463,8 @@ void GroundBorderCalculator::calculate(BaseMap* map, Tile* tile) {
 	for (const GroundBrush::BorderBlock* borderBlock : specificList) {
 		for (const auto& specificCaseBlockPtr : borderBlock->specific_cases) {
 			const GroundBrush::SpecificCaseBlock* specificCaseBlock = specificCaseBlockPtr.get();
-			uint32_t matches = 0;
-
-			auto countMatch = [&](const Item* candidate) {
-				if (specificCaseBlock->match_group > 0) {
-					if (candidate->getBorderGroup() == specificCaseBlock->match_group &&
-						candidate->getBorderAlignment() == specificCaseBlock->group_match_alignment) {
-						++matches;
-						return;
-					}
-				}
-				for (uint16_t matchId : specificCaseBlock->items_to_match) {
-					if (candidate->getID() == matchId) {
-						++matches;
-					}
-				}
-			};
-
-			if (tile->ground && tile->ground->isBorder() && !tile->ground->isInvalidOTBMItem()) {
-				countMatch(tile->ground.get());
-			}
-			for (const auto& item : tile->items) {
-				if (!item->isBorder()) {
-					break;
-				}
-				countMatch(item.get());
-			}
-
-			if (matches >= specificCaseBlock->items_to_match.size()) {
-				auto& tileItems = tile->items;
-				auto it = tileItems.begin();
-
-				// if delete_all mode, consider the border replaced
-				bool replaced = specificCaseBlock->delete_all;
-				std::vector<uint16_t> pending_overlay_borders;
-
-				if (tile->ground && tile->ground->isBorder() && !tile->ground->isInvalidOTBMItem()) {
-					const uint16_t ground_id = tile->ground->getID();
-					const bool ground_matched = std::ranges::find(specificCaseBlock->items_to_match, ground_id) != specificCaseBlock->items_to_match.end();
-					if (ground_matched) {
-						if (!replaced && ground_id == specificCaseBlock->to_replace_id) {
-							const ItemDefinitionView with_def = g_item_definitions.get(specificCaseBlock->with_id);
-							if (with_def && with_def.isGroundTile()) {
-								tile->ground->setID(specificCaseBlock->with_id);
-							} else {
-								const bool already_present = std::ranges::any_of(tileItems, [&](const auto& existing) {
-									return existing && existing->getID() == specificCaseBlock->with_id;
-								});
-								if (!already_present) {
-									pending_overlay_borders.push_back(specificCaseBlock->with_id);
-								}
-							}
-							replaced = true;
-						} else if (specificCaseBlock->delete_all || !specificCaseBlock->keepBorder) {
-							if (const uint16_t base_id = tile->ground->borderBaseGroundId(); base_id != 0) {
-								tile->ground->setID(base_id);
-							}
-						}
-					}
-				}
-
-				while (it != tileItems.end()) {
-					Item* item = it->get();
-					if (!item->isBorder()) {
-						++it;
-						continue;
-					}
-
-					bool inc = true;
-					for (uint16_t matchId : specificCaseBlock->items_to_match) {
-						if (item->getID() == matchId) {
-							if (!replaced && item->getID() == specificCaseBlock->to_replace_id) {
-								// replace the matching border, delete everything else
-								item->setID(specificCaseBlock->with_id);
-								replaced = true;
-							} else {
-								if (specificCaseBlock->delete_all || !specificCaseBlock->keepBorder) {
-									it = tileItems.erase(it);
-									inc = false;
-									break;
-								}
-							}
-						}
-					}
-
-					if (inc) {
-						++it;
-					}
-				}
-
-				for (const uint16_t overlay_id : pending_overlay_borders) {
-					TileOperations::addBorderItem(tile, Item::Create(overlay_id));
-				}
-				if (tile->ground) {
-					TileOperations::update(tile);
-				}
+			if (countSpecificMatches(*tile, *specificCaseBlock) >= specificCaseBlock->items_to_match.size()) {
+				applySpecificCase(tile, *specificCaseBlock);
 			}
 		}
 	}

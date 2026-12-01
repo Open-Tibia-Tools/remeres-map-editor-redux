@@ -5,6 +5,8 @@
 using rme::brushes::ground::BorderPlacementAction;
 using rme::brushes::ground::DecideBorderGroundReset;
 using rme::brushes::ground::DecideBorderItemPlacement;
+using rme::brushes::ground::DecideSpecificGroundBorderAction;
+using rme::brushes::ground::SpecificGroundAction;
 
 TEST_CASE("DecideBorderGroundReset reverts valid border-variant ground back to base ground", "[ground_border_placement]") {
 	CHECK(DecideBorderGroundReset(false, false, 101) == std::nullopt);
@@ -32,4 +34,13 @@ TEST_CASE("DecideBorderItemPlacement replaces ground only for matching ground-eq
 	// Foreign ground (e.g. grass 4526) or standalone optional border (371, base 0) stays in tile->items.
 	CHECK(DecideBorderItemPlacement(true, false, 4526, 0, true, 101) == BorderPlacementAction::InsertIntoTileItems);
 	CHECK(DecideBorderItemPlacement(true, false, 101, 0, true, 0) == BorderPlacementAction::InsertIntoTileItems);
+}
+
+TEST_CASE("DecideSpecificGroundBorderAction restores base ground for overlays and respects keep_border/delete_all", "[ground_border_placement]") {
+	CHECK(DecideSpecificGroundBorderAction(false, false, true, false, false, true, 231) == SpecificGroundAction::None);
+	CHECK(DecideSpecificGroundBorderAction(true, false, true, true, false, true, 231) == SpecificGroundAction::ReplaceGroundId);
+	CHECK(DecideSpecificGroundBorderAction(true, false, true, false, false, true, 231) == SpecificGroundAction::RestoreBaseAndInsertOverlay);
+	CHECK(DecideSpecificGroundBorderAction(true, true, true, false, false, false, 231) == SpecificGroundAction::RestoreBaseGround);
+	CHECK(DecideSpecificGroundBorderAction(true, false, false, false, true, true, 231) == SpecificGroundAction::RestoreBaseGround);
+	CHECK(DecideSpecificGroundBorderAction(true, true, false, false, false, true, 231) == SpecificGroundAction::None);
 }

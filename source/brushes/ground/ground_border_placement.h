@@ -19,6 +19,16 @@ namespace rme::brushes::ground {
 	};
 
 	/**
+	 * @brief Mutation action for a ground-resident border inside a <specific> block.
+	 */
+	enum class SpecificGroundAction : uint8_t {
+		None,
+		ReplaceGroundId,
+		RestoreBaseAndInsertOverlay,
+		RestoreBaseGround,
+	};
+
+	/**
 	 * @brief Returns the base ground ID to restore before border recalculation, if any.
 	 *
 	 * Ground-equivalent border variants (e.g. 364 -> 101) live directly in tile->ground.
@@ -56,6 +66,32 @@ namespace rme::brushes::ground {
 		}
 
 		return BorderPlacementAction::InsertIntoTileItems;
+	}
+
+	/**
+	 * @brief Decides how a matching <specific> block updates a ground-resident border variant.
+	 */
+	[[nodiscard]] constexpr SpecificGroundAction DecideSpecificGroundBorderAction(
+		bool ground_matched,
+		bool already_replaced,
+		bool is_replace_target,
+		bool replacement_is_ground,
+		bool delete_all,
+		bool keep_border,
+		uint16_t ground_base_id
+	) noexcept {
+		if (!ground_matched) {
+			return SpecificGroundAction::None;
+		}
+		if (!already_replaced && is_replace_target) {
+			return replacement_is_ground
+				? SpecificGroundAction::ReplaceGroundId
+				: SpecificGroundAction::RestoreBaseAndInsertOverlay;
+		}
+		if ((delete_all || !keep_border) && ground_base_id != 0) {
+			return SpecificGroundAction::RestoreBaseGround;
+		}
+		return SpecificGroundAction::None;
 	}
 
 } // namespace rme::brushes::ground
