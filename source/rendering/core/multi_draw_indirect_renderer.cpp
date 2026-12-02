@@ -14,14 +14,14 @@ MultiDrawIndirectRenderer::~MultiDrawIndirectRenderer() {
 MultiDrawIndirectRenderer::MultiDrawIndirectRenderer(MultiDrawIndirectRenderer&& other) noexcept :
     commands_(std::move(other.commands_)),
     command_ring_(std::move(other.command_ring_)),
+    ring_state_(other.ring_state_),
     max_commands_(other.max_commands_),
     available_(other.available_),
-    initialized_(other.initialized_),
-    has_uploaded_commands_(other.has_uploaded_commands_)
+    initialized_(other.initialized_)
 {
     other.available_ = false;
     other.initialized_ = false;
-    other.has_uploaded_commands_ = false;
+    other.ring_state_.reset();
 }
 
 MultiDrawIndirectRenderer& MultiDrawIndirectRenderer::operator=(MultiDrawIndirectRenderer&& other) noexcept {
@@ -29,13 +29,13 @@ MultiDrawIndirectRenderer& MultiDrawIndirectRenderer::operator=(MultiDrawIndirec
 		cleanup();
 		commands_ = std::move(other.commands_);
         command_ring_ = std::move(other.command_ring_);
+        ring_state_ = other.ring_state_;
         max_commands_ = other.max_commands_;
         available_ = other.available_;
         initialized_ = other.initialized_;
-        has_uploaded_commands_ = other.has_uploaded_commands_;
         other.available_ = false;
         other.initialized_ = false;
-        other.has_uploaded_commands_ = false;
+        other.ring_state_.reset();
     }
     return *this;
 }
@@ -64,7 +64,7 @@ bool MultiDrawIndirectRenderer::initialize(int max_commands) {
     }
 
     initialized_ = true;
-    has_uploaded_commands_ = false;
+    ring_state_.reset();
     return true;
 }
 
@@ -72,12 +72,12 @@ void MultiDrawIndirectRenderer::cleanup() {
     command_ring_.cleanup();
     commands_.clear();
     initialized_ = false;
-    has_uploaded_commands_ = false;
+    ring_state_.reset();
 }
 
 void MultiDrawIndirectRenderer::clear() {
 	commands_.clear();
-    has_uploaded_commands_ = false;
+    ring_state_.failUpload();
 }
 
 void MultiDrawIndirectRenderer::addDrawCommand(GLuint count, GLuint instanceCount, GLuint firstIndex, GLuint baseVertex, GLuint baseInstance) {
@@ -102,7 +102,7 @@ void MultiDrawIndirectRenderer::addDrawCommand(GLuint count, GLuint instanceCoun
 
 bool MultiDrawIndirectRenderer::upload()
 {
-    has_uploaded_commands_ = false;
+    ring_state_.beginUpload();
     if (commands_.empty() || !initialized_) {
         return false;
     }
@@ -110,17 +110,18 @@ bool MultiDrawIndirectRenderer::upload()
     void* ptr = command_ring_.waitAndMap(commands_.size());
     if (!ptr) {
         spdlog::error("MultiDrawIndirectRenderer: Command RingBuffer mapping failed");
+        ring_state_.failUpload();
         return false;
     }
 
     std::memcpy(ptr, commands_.data(), commands_.size() * sizeof(DrawElementsIndirectCommand));
     command_ring_.finishWrite();
-    has_uploaded_commands_ = true;
+    ring_state_.markUploaded();
     return true;
 }
 
 void MultiDrawIndirectRenderer::execute() {
-    if (!has_uploaded_commands_ || commands_.empty() || !available_ || !initialized_) {
+    if (!ring_state_.canExecute() || commands_.empty() || !available_ || !initialized_) {
         return;
     }
 
@@ -133,5 +134,5 @@ void MultiDrawIndirectRenderer::execute() {
     glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
 
     command_ring_.signalFinished();
-    has_uploaded_commands_ = false;
+    ring_state_.consumeExecute();
 }

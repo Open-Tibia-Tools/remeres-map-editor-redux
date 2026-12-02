@@ -1,8 +1,8 @@
 #include "rendering/core/sprite_batch.h"
 #include "rendering/core/shared_geometry.h"
+#include "rendering/core/sprite_batch_sync.h"
 #include "rendering/indicators/zone_flags.h"
 #include "rendering/shaders/sprite_batch_shader.h"
-#include <algorithm>
 #include <cstring>
 #include <spdlog/spdlog.h>
 #include <utility>
@@ -260,7 +260,11 @@ void SpriteBatch::flush(const AtlasManager& atlas_manager) {
     const size_t max_batch = ring_buffer_.getCapacity();
 
     while (processed < total) {
-        const size_t batch_size = std::min(total - processed, max_batch);
+        const auto chunk = rme::rendering::NextSpriteBatchChunk(processed, total, max_batch);
+        if (chunk.size == 0) {
+            break;
+        }
+        const size_t batch_size = chunk.size;
         void* ptr = ring_buffer_.waitAndMap(batch_size);
         if (!ptr) {
             spdlog::error("SpriteBatch: RingBuffer mapping failed. Aborting batch.");
@@ -290,7 +294,7 @@ void SpriteBatch::flush(const AtlasManager& atlas_manager) {
 
         ring_buffer_.signalFinished();
 
-        processed += batch_size;
+        processed = chunk.next_processed;
         draw_call_count_++;
         sprite_count_ += static_cast<int>(batch_size);
     }

@@ -2,6 +2,7 @@
 #define RME_RENDERING_CORE_MULTI_DRAW_INDIRECT_RENDERER_H_
 
 #include "rendering/core/ring_buffer.h"
+#include "rendering/core/sprite_batch_sync.h"
 #include <cstdint>
 #include <glad/glad.h>
 #include <vector>
@@ -99,10 +100,10 @@ public:
 private:
 	std::vector<DrawElementsIndirectCommand> commands_;
     RingBuffer command_ring_;
+    rme::rendering::IndirectCommandRingState<RingBuffer::BUFFER_COUNT> ring_state_;
     int max_commands_ = DEFAULT_MAX_COMMANDS;
     bool available_ = false;
     bool initialized_ = false;
-    bool has_uploaded_commands_ = false;
 };
 
 #endif
