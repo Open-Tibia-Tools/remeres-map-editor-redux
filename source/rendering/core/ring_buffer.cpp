@@ -5,6 +5,8 @@
 #include <cstring>
 #include <utility>
 
+RingBuffer::RingBuffer() = default;
+
 RingBuffer::~RingBuffer() {
 	cleanup();
 }
@@ -151,20 +153,6 @@ void RingBuffer::signalFinished() {
 
 	// Advance to next section
 	current_section_ = (current_section_ + 1) % BUFFER_COUNT;
-}
-
-void RingBuffer::advance() {
-	if (!initialized_) {
-		return;
-	}
-	current_section_ = (current_section_ + 1) % BUFFER_COUNT;
-}
-
-void RingBuffer::fence(size_t section_index) {
-	if (!initialized_ || section_index >= BUFFER_COUNT) {
-		return;
-	}
-	fences_[section_index].reset(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
 }
 
 size_t RingBuffer::getCurrentSectionOffset() const {

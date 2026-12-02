@@ -19,18 +19,18 @@
  * High-performance batched sprite renderer using instanced drawing.
  *
  * Features:
- * - Instanced rendering (1 quad shared + 64-byte instance data)
+ * - Instanced rendering (1 quad shared + 80-byte instance data)
  * - Triple-buffered persistent mapping (RingBuffer)
  * - Multi-Draw Indirect support (GL 4.3+)
  * - Single draw call per batch (with MDI) or per texture (without MDI)
  */
 class SpriteBatch {
 public:
-	// 100k sprites buffer = ~6.4MB
-	static constexpr size_t MAX_SPRITES_PER_BATCH = 100000;
+    // 100k sprites buffer = ~8.0MB
+    static constexpr size_t MAX_SPRITES_PER_BATCH = 100000;
 
-	SpriteBatch();
-	~SpriteBatch();
+    SpriteBatch();
+    ~SpriteBatch();
 
 	// Non-copyable, but movable
 	SpriteBatch(const SpriteBatch&) = delete;
@@ -128,11 +128,10 @@ private:
 	RingBuffer ring_buffer_;
 	MultiDrawIndirectRenderer mdi_renderer_;
 
-	std::vector<SpriteInstance> pending_sprites_;
-	std::vector<size_t> used_sections_;
-	glm::mat4 projection_ { 1.0f };
-	glm::vec4 global_tint_ { 1.0f };
-	std::optional<glm::vec4> last_applied_tint_;
+    std::vector<SpriteInstance> pending_sprites_;
+    glm::mat4 projection_ {1.0f};
+    glm::vec4 global_tint_ {1.0f};
+    std::optional<glm::vec4> last_applied_tint_;
 	const AtlasManager* current_atlas_manager_ = nullptr;
 
 	// Scoped state for batch duration

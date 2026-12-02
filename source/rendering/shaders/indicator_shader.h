@@ -59,8 +59,8 @@ bool evaluateTileIndicator(vec2 quadCoord, uint indicatorType,
 
     vec4 zBlack = vec4(0.05, 0.05, 0.07, 0.98);
 
-    vec4 zWash;
-    uint inMask[7];
+    vec4 zWash = vec4(0.0);
+    uint inMask[7] = uint[7](0u, 0u, 0u, 0u, 0u, 0u, 0u);
     int rowBase1 = 12;
     bool hasSecondLine = false;
     uint inMask2[7] = uint[7](0u, 0u, 0u, 0u, 0u, 0u, 0u);

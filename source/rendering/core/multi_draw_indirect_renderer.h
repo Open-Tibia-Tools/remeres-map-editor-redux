@@ -1,11 +1,10 @@
 #ifndef RME_RENDERING_CORE_MULTI_DRAW_INDIRECT_RENDERER_H_
 #define RME_RENDERING_CORE_MULTI_DRAW_INDIRECT_RENDERER_H_
 
-#include <glad/glad.h>
-#include "rendering/core/gl_resources.h"
-#include <vector>
+#include "rendering/core/ring_buffer.h"
 #include <cstdint>
-#include <memory>
+#include <glad/glad.h>
+#include <vector>
 
 /**
  * GPU command buffer for glMultiDrawElementsIndirect (GL 4.3+).
@@ -98,10 +97,11 @@ public:
 
 private:
 	std::vector<DrawElementsIndirectCommand> commands_;
-	std::unique_ptr<GLBuffer> command_buffer_;
-	int max_commands_ = DEFAULT_MAX_COMMANDS;
-	bool available_ = false;
-	bool initialized_ = false;
+    RingBuffer command_ring_;
+    int max_commands_ = DEFAULT_MAX_COMMANDS;
+    bool available_ = false;
+    bool initialized_ = false;
+    bool has_uploaded_commands_ = false;
 };
 
 #endif
