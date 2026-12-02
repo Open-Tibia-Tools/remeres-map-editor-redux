@@ -2,7 +2,10 @@
 #define RME_MAP_LOAD_DECISION_H_
 
 #include "editor/persistence/map_load_options.h"
+#include "map/map_version_id.h"
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 
 enum class MapLoadResolution {
@@ -91,6 +94,50 @@ IsClientCompatibleWithMap(int loaded_protocol, uint32_t loaded_items_major, int 
     return MapLoadDecisionResult {
         .resolution = MapLoadResolution::PromptMismatch,
         .requires_switch = true,
+    };
+}
+
+struct OpenMapCandidate {
+    bool is_current = false;
+    // A map backed by a file or holding unsaved changes; untouched placeholder maps do not count.
+    bool is_real = false;
+    MapVersionID otbm = MAP_OTBM_UNKNOWN;
+};
+
+// Picks the OTBM format a force-loaded map must match: the current tab's map when it is real,
+// otherwise the first real map in tab order. Maps without a known OTBM format are never a reference,
+// so a force-loaded map is not converted to an invalid version. No such map open means there is nothing to match.
+[[nodiscard]] inline std::optional<MapVersionID> SelectForceLoadReferenceOtbm(std::span<const OpenMapCandidate> open_maps) noexcept {
+    std::optional<MapVersionID> first_real;
+    for (const auto& candidate : open_maps) {
+        if (!candidate.is_real || candidate.otbm == MAP_OTBM_UNKNOWN) {
+            continue;
+        }
+        if (candidate.is_current) {
+            return candidate.otbm;
+        }
+        if (!first_real) {
+            first_real = candidate.otbm;
+        }
+    }
+    return first_real;
+}
+
+struct ForcedLoadVersion {
+    MapVersionID otbm = MAP_OTBM_UNKNOWN;
+    int protocol = 0;
+    uint32_t items_major = 0;
+};
+
+// A force-loaded map is read against the active client's items, so it takes that client's protocol and
+// OTB major. Its OTBM format follows the reference map when one is open, otherwise the file's own format.
+[[nodiscard]] constexpr ForcedLoadVersion ResolveForcedLoadVersion(
+    MapVersionID file_otbm, std::optional<MapVersionID> reference_otbm, int active_protocol, uint32_t active_items_major
+) noexcept {
+    return ForcedLoadVersion {
+        .otbm = reference_otbm.value_or(file_otbm),
+        .protocol = active_protocol,
+        .items_major = active_items_major,
     };
 }
 
