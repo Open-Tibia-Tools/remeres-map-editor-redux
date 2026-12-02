@@ -153,6 +153,18 @@ bool MainMenuBar::IsItemChecked(MenuBar::ActionID id) const {
 	return false;
 }
 
+std::vector<MainMenuBar::ActionEntry> MainMenuBar::ActionEntries() const {
+	std::vector<ActionEntry> entries;
+	for (const auto& [name, action] : actions) {
+		const auto found = items.find(static_cast<MenuBar::ActionID>(action->id));
+		if (found != items.end() && !found->second.empty()) {
+			entries.push_back({ name, found->second.front() });
+		}
+	}
+	std::ranges::sort(entries, {}, &ActionEntry::name);
+	return entries;
+}
+
 void MainMenuBar::Update() {
 	using namespace MenuBar;
 	// This updates all buttons and sets them to proper enabled/disabled state

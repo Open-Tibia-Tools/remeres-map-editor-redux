@@ -3,6 +3,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_controller.h
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_http_server.h
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_service.h
+    ${CMAKE_CURRENT_LIST_DIR}/ai/ai_ui_control.h
     ${CMAKE_CURRENT_LIST_DIR}/app/application.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_asset_detector.h
     ${CMAKE_CURRENT_LIST_DIR}/app/client_version.h
@@ -511,6 +512,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_controller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_http_server.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ai/ai_control_service.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ai/ai_ui_control.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/application.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/client_asset_detector.cpp
     ${CMAKE_CURRENT_LIST_DIR}/app/client_version.cpp

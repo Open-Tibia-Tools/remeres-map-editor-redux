@@ -20,8 +20,10 @@
 
 #include <wx/docview.h>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <string_view>
+#include <vector>
 #include "ui/managers/recent_files_manager.h"
 
 namespace MenuBar {
@@ -215,6 +217,14 @@ public:
 	void EnableItem(MenuBar::ActionID id, bool enable);
 	void CheckItem(MenuBar::ActionID id, bool check);
 	bool IsItemChecked(MenuBar::ActionID id) const;
+
+	// A loaded action (its menubar.xml name) and the first menu item that shows it.
+	struct ActionEntry {
+		std::string name;
+		wxMenuItem* item = nullptr;
+	};
+	// Every action that has a menu item, sorted by name; the AI Control API lists them as commands.
+	[[nodiscard]] std::vector<ActionEntry> ActionEntries() const;
 
 	// Handlers
 	void OnNew(wxCommandEvent& event);

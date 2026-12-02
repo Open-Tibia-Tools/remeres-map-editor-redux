@@ -161,6 +161,32 @@ namespace AiControl {
 			return std::nullopt;
 		}
 
+		// The required "path" field of a PNG output: an absolute local file path ending in .png,
+		// never a network (UNC) or device path.
+		std::optional<ApiError> ReadPngPath(const nlohmann::json& body, std::string& out) {
+			const auto path = body.find("path");
+			if (path == body.end() || !path->is_string()) {
+				return BadRequest("Expected path: an absolute .png file path.");
+			}
+			std::string text = path->get<std::string>();
+			if (text.find('\0') != std::string::npos) {
+				return BadRequest("path must not contain NUL characters.");
+			}
+			if (IsNetworkOrDevicePath(text)) {
+				return BadRequest("path must be a local file path; network (UNC) and device paths are not allowed.");
+			}
+#ifdef _WIN32
+			if (IsWindowsDeviceName(text)) {
+				return BadRequest("path must not name a Windows device (CON, PRN, AUX, NUL, COM1-9, LPT1-9).");
+			}
+#endif
+			if (!IsAbsoluteUtf8Path(text) || !ToLower(text).ends_with(".png")) {
+				return BadRequest("path must be an absolute file path ending in .png.");
+			}
+			out = std::move(text);
+			return std::nullopt;
+		}
+
 		std::optional<int> IntegerValue(const nlohmann::json& value) {
 			if (!value.is_number_integer()) {
 				return std::nullopt;
@@ -194,7 +220,7 @@ namespace AiControl {
 			return std::nullopt;
 		}
 
-		constexpr std::array<RouteSpec, 16> RouteTable { {
+		constexpr std::array<RouteSpec, 29> RouteTable { {
 			{ RouteId::Health, HttpMethod::Get, "/health", RouteKind::Status, false, "Liveness, API version and whether a map is open.", "none" },
 			{ RouteId::Capabilities, HttpMethod::Get, "/capabilities", RouteKind::Status, false, "This route table, limits and rules.", "none" },
 			{ RouteId::Snapshot, HttpMethod::Get, "/snapshot", RouteKind::Query, true, "Open map, selection, active tool state and the brush catalog.", "none" },
@@ -211,6 +237,19 @@ namespace AiControl {
 			{ RouteId::History, HttpMethod::Get, "/history", RouteKind::Query, true, "Undo index, size and the last 100 entries.", "none" },
 			{ RouteId::Batch, HttpMethod::Post, "/batch", RouteKind::Mutation, false, "Run up to 200 ops in order, stopping at the first failure.", "{ops: [{op: route name, ...route body}], rollbackOnError?: bool}" },
 			{ RouteId::ExportRegion, HttpMethod::Post, "/export_region", RouteKind::Query, true, "Render a map region at 100% zoom into a plain PNG file.", "{minX, minY, maxX, maxY, z, path: absolute local .png path, overwrite?: bool}" },
+			{ RouteId::UiWindows, HttpMethod::Get, "/ui/windows", RouteKind::Ui, false, "Visible windows and panels with refs; modal marks an open dialog, focus the focused widget.", "none" },
+			{ RouteId::UiTree, HttpMethod::Post, "/ui/tree", RouteKind::Ui, false, "Widgets of a window, panel or widget with refs, kinds, texts and state.", "{ref? | window?: ref or title (default: open dialog, else every window), depth?: 1-100, all?: bool (containers too), filter?: text, limit?: 1-5000}" },
+			{ RouteId::UiFind, HttpMethod::Post, "/ui/find", RouteKind::Ui, false, "One widget by target; 409 lists the candidates when several match.", "{target}: ref | text | label (the field right of a label) | name | tip | kind, with window?, exact?: bool, index?: n-th match" },
+			{ RouteId::UiDescribe, HttpMethod::Post, "/ui/describe", RouteKind::Ui, false, "One widget with the items of its combo box, list, table or tabs.", "{target}" },
+			{ RouteId::UiClick, HttpMethod::Post, "/ui/click", RouteKind::Ui, false, "Click a widget, an item of a list, combo box or tabs, or a point or tile of the map; runs after the response.", "{target, item?: text | row?: n, column?: n, x?, y? | tile?: [x, y, z?], button?: left|right|middle, double?: bool, modifiers?: \"ctrl+shift\"}" },
+			{ RouteId::UiSet, HttpMethod::Post, "/ui/set", RouteKind::Ui, false, "Set the value of an edit, spin box, slider, combo box, check box or toggle button; runs after the response.","{target, value: text | number | bool | item index, submit?: bool (Enter in an edit)}" },
+			{ RouteId::UiKey, HttpMethod::Post, "/ui/key", RouteKind::Ui, false, "Press a shortcut (menu accelerators run their command) or type text; runs after the response.", "{target?, keys?: \"Ctrl+Z\", text?: string}" },
+			{ RouteId::UiScroll, HttpMethod::Post, "/ui/scroll", RouteKind::Ui, false, "Turn the mouse wheel over a widget or map tile; runs after the response.", "{target, dy?: notches (positive = up), dx?, x?, y? | tile?, modifiers?}" },
+			{ RouteId::UiDrag, HttpMethod::Post, "/ui/drag", RouteKind::Ui, false, "Drag with a mouse button between two points or map tiles; runs after the response.", "{target, from: [x, y] | {tile: [x, y, z?]}, to: same, button?, modifiers?, steps?: 1-200}" },
+			{ RouteId::UiScreenshot, HttpMethod::Post, "/ui/screenshot", RouteKind::Ui, false, "Save a window, panel or widget as a PNG, as it looks on screen.", "{target? | window?, path: absolute local .png path, overwrite?: bool, screen?: bool, scale?: 0-1}" },
+			{ RouteId::UiCommands, HttpMethod::Get, "/ui/commands", RouteKind::Ui, false, "Menu commands: id, text, shortcut, enabled, checked.", "none" },
+			{ RouteId::UiCommand, HttpMethod::Post, "/ui/command", RouteKind::Ui, false, "Run a menu command like choosing it in the menu; runs after the response.", "{id: command id from /ui/commands}" },
+			{ RouteId::UiClose, HttpMethod::Post, "/ui/close", RouteKind::Ui, false, "Close a window, dialog (like its close button) or panel; runs after the response.", "{target}" },
 		} };
 
 		std::string_view RouteKindName(RouteKind kind) {
@@ -221,6 +260,8 @@ namespace AiControl {
 					return "query";
 				case RouteKind::Mutation:
 					return "mutation";
+				case RouteKind::Ui:
+					return "ui";
 			}
 			return "query";
 		}
@@ -325,6 +366,8 @@ namespace AiControl {
 				result.request.host = std::string(value);
 			} else if (name == "origin") {
 				result.request.hasOrigin = true;
+			} else if (name == "x-rme-ui") {
+				result.request.hasUiHeader = true;
 			} else if (name == "content-type") {
 				if (result.request.contentType) {
 					return reject(400, "bad_request", "Duplicate Content-Type header.");
@@ -369,6 +412,10 @@ namespace AiControl {
 			if (ToLower(TrimView(content_type.substr(0, content_type.find(';')))) != "application/json") {
 				return ApiError { 415, "unsupported_media_type", "POST requests must send Content-Type: application/json." };
 			}
+		}
+		// Driving the interface can press any button, so a plain cross-site POST must not reach it.
+		if (NormalizeRoutePath(request.path).starts_with("/ui/") && !request.hasUiHeader) {
+			return ApiError { 403, "ui_header_required", "/ui routes need the header X-RME-UI: 1." };
 		}
 		return std::nullopt;
 	}
@@ -513,7 +560,7 @@ namespace AiControl {
 						} },
 			{ "rules", {
 						   "Every POST needs Content-Type: application/json; requests with an Origin header or another Host than 127.0.0.1:<port> / localhost:<port> are rejected.",
-						   "Everything except health and capabilities answers 503 busy while the editor loads, a modal dialog is open or another request is running.",
+						   "Everything except health, capabilities and /ui answers 503 busy while the editor loads, a modal dialog is open or another request is running.",
 						   "Mutations are undo steps of the open map and never merge with the user's own actions; a Live client is read-only.",
 						   "paint draws through the editor's own brushes on single tiles with automagic on unless \"automagic\": false, in one undo step; the user's brush, brush size, automagic, editor mode and selection are never touched. Doors follow the editor's locked-door toggle (snapshot tools.doorsLocked). \"changed\": false means the brush placed nothing (e.g. a doodad on tiles without ground).",
 						   "undo and redo act like the editor's own Undo/Redo, including switching to selection mode when they leave a selection.",
@@ -522,6 +569,10 @@ namespace AiControl {
 						   "batch checks op names and the fields of every paint, clear_area, apply_patch, undo, redo and export_region before anything runs, then stops at the first failing op; rollbackOnError (default true) undoes exactly the history entries the batch added. rolledBack is false when that cannot restore the start: an entry was merged or dropped from full history, the batch replaced the user's redo steps, or an undo/redo op ran in the batch (then nothing is undone). A batch whose op results exceed batchResultBytes fails with batch_result_too_large.",
 						   "Mutations and export_region answer 503 busy while the user is drawing, dragging or pasting.",
 						   "export_region renders the region at 100% zoom on its floor into a plain PNG; the view and minimap are restored afterwards. The editor is blocked while it renders, about one redraw per viewport-sized tile, so the largest regions take seconds. An existing file is replaced only with \"overwrite\": true.",
+						   "/ui routes drive the editor's windows like a user and need the header X-RME-UI: 1 (any value). They need no open map, answer while a dialog is open (503 only while another request runs) and are not batchable.",
+						   "/ui targets: ref from /ui/windows, /ui/tree or /ui/find (stable while the widget lives), or text, label (the field to the right of a label), name, tip and kind, searched in window (ref or title) or else in the open dialog or every window; exact matches whole text, index picks the n-th match, several matches answer 409 ambiguous with candidates. x, y are pixels inside the target; tile [x, y, z?] is a tile on a map view's current floor.",
+						   "/ui/click, set, key, scroll, drag, command and close answer {queued: true} and run right after the response, since they may open a dialog; read the result with /ui/tree or /ui/screenshot. A right click on the map opens a context menu that /ui cannot operate.",
+						   "/ui input reaches only what a user could reach: while a modal dialog is open, input outside it and menu commands answer 409 modal_open, and a system dialog (message box, file chooser) answers 409 native_dialog. A focused text field takes its keys (characters, Backspace, Delete, arrows, Ctrl+A/C/V/X/Z/Y; Enter presses the dialog's default button) before menu shortcuts.",
 					   } },
 			{ "endpoints", std::move(endpoints) },
 		};
@@ -533,6 +584,9 @@ namespace AiControl {
 		}
 		if (activity.requestInProgress) {
 			return ApiError { 503, "busy", "Another AI Control API request is still running." };
+		}
+		if (route.kind == RouteKind::Ui) {
+			return std::nullopt;
 		}
 		if (activity.loading) {
 			return ApiError { 503, "busy", "The editor is loading." };
@@ -1135,31 +1189,13 @@ namespace AiControl {
 			return fail(ApiError { 400, "region_too_large", std::format("The PNG may be at most {} pixels per side and {} pixels in total.", ExportSideLimitPixels, ExportPixelLimit) });
 		}
 
-		const auto path = body.find("path");
-		if (path == body.end() || !path->is_string()) {
-			return fail(BadRequest("Expected path: an absolute .png file path."));
-		}
-		const std::string text = path->get<std::string>();
-		if (text.find('\0') != std::string::npos) {
-			return fail(BadRequest("path must not contain NUL characters."));
-		}
-		if (IsNetworkOrDevicePath(text)) {
-			return fail(BadRequest("path must be a local file path; network (UNC) and device paths are not allowed."));
-		}
-#ifdef _WIN32
-		if (IsWindowsDeviceName(text)) {
-			return fail(BadRequest("path must not name a Windows device (CON, PRN, AUX, NUL, COM1-9, LPT1-9)."));
-		}
-#endif
-		if (!IsAbsoluteUtf8Path(text) || !ToLower(text).ends_with(".png")) {
-			return fail(BadRequest("path must be an absolute file path ending in .png."));
+		std::string text;
+		if (auto error = ReadPngPath(body, text)) {
+			return fail(std::move(*error));
 		}
 		bool overwrite = false;
-		if (const auto found = body.find("overwrite"); found != body.end()) {
-			if (!found->is_boolean()) {
-				return fail(BadRequest("overwrite must be a boolean."));
-			}
-			overwrite = found->get<bool>();
+		if (auto error = ReadBool(body, "overwrite", overwrite)) {
+			return fail(std::move(*error));
 		}
 
 		ExportRegionRequest request;
@@ -1259,6 +1295,378 @@ namespace AiControl {
 			plan.ops.push_back({ route, std::move(args) });
 		}
 		return { std::nullopt, std::move(plan) };
+	}
+
+	std::optional<UiModifiers> ParseUiModifiers(std::string_view text) {
+		UiModifiers modifiers;
+		const std::string lower = ToLower(text);
+		size_t start = 0;
+		while (start <= lower.size()) {
+			const size_t end = lower.find('+', start);
+			const std::string_view part = TrimView(std::string_view(lower).substr(start, end == std::string::npos ? std::string::npos : end - start));
+			if (part == "ctrl" || part == "control") {
+				modifiers.ctrl = true;
+			} else if (part == "shift") {
+				modifiers.shift = true;
+			} else if (part == "alt") {
+				modifiers.alt = true;
+			} else if (part == "meta" || part == "win") {
+				modifiers.meta = true;
+			} else if (!part.empty() || !TrimView(lower).empty()) {
+				return std::nullopt;
+			}
+			if (end == std::string::npos) {
+				break;
+			}
+			start = end + 1;
+		}
+		return modifiers;
+	}
+
+	std::optional<UiButton> ParseUiButton(std::string_view text) {
+		const std::string lower = ToLower(text);
+		if (lower == "left") {
+			return UiButton::Left;
+		}
+		if (lower == "right") {
+			return UiButton::Right;
+		}
+		if (lower == "middle") {
+			return UiButton::Middle;
+		}
+		return std::nullopt;
+	}
+
+	namespace {
+
+		constexpr std::array<std::string_view, 9> UiTargetFields { "ref", "text", "label", "name", "tip", "kind", "window", "exact", "index" };
+
+		std::optional<ApiError> UiString(const nlohmann::json& body, std::string_view key, bool required = false) {
+			const auto found = body.find(key);
+			if (found == body.end()) {
+				return required ? std::optional(BadRequest(std::format("Expected {}.", key))) : std::nullopt;
+			}
+			if (!found->is_string()) {
+				return BadRequest(std::format("{} must be a string.", key));
+			}
+			return std::nullopt;
+		}
+
+		std::optional<ApiError> UiInteger(const nlohmann::json& body, std::string_view key, int min, int max) {
+			if (!body.contains(key)) {
+				return std::nullopt;
+			}
+			const auto value = Integer(body, key);
+			if (!value || *value < min || *value > max) {
+				return BadRequest(std::format("{} must be an integer from {} to {}.", key, min, max));
+			}
+			return std::nullopt;
+		}
+
+		std::optional<ApiError> UiBool(const nlohmann::json& body, std::string_view key) {
+			bool ignored = false;
+			return ReadBool(body, key, ignored);
+		}
+
+		// A tile on the map: [x, y] or [x, y, z].
+		std::optional<ApiError> UiTile(const nlohmann::json& tile) {
+			if (!tile.is_array() || tile.size() < 2 || tile.size() > 3) {
+				return BadRequest("tile must be [x, y] or [x, y, z].");
+			}
+			for (size_t index = 0; index < tile.size(); ++index) {
+				const auto value = IntegerValue(tile[index]);
+				if (!value || *value < 0 || (index < 2 && *value > MAP_MAX_WIDTH) || (index == 2 && *value > MAP_MAX_LAYER)) {
+					return BadRequest(std::format("tile must hold map coordinates (x, y from 0 to {}, z from 0 to {}).", MAP_MAX_WIDTH, MAP_MAX_LAYER));
+				}
+			}
+			return std::nullopt;
+		}
+
+		// A point in an object: x and y pixels, or a tile; both absent means the widget's centre.
+		std::optional<ApiError> UiPointFields(const nlohmann::json& body) {
+			const bool has_x = body.contains("x");
+			const bool has_y = body.contains("y");
+			if (has_x != has_y) {
+				return BadRequest("Give x and y together.");
+			}
+			if (has_x && (!Integer(body, "x") || !Integer(body, "y"))) {
+				return BadRequest("x and y must be integers.");
+			}
+			if (const auto tile = body.find("tile"); tile != body.end()) {
+				if (has_x) {
+					return BadRequest("Give either x, y or tile.");
+				}
+				return UiTile(*tile);
+			}
+			return std::nullopt;
+		}
+
+		// A drag end: [x, y] pixels, {tile: [x, y, z?]} or {x, y}.
+		std::optional<ApiError> UiDragPoint(const nlohmann::json& body, std::string_view key) {
+			const auto found = body.find(key);
+			if (found == body.end()) {
+				return BadRequest(std::format("Expected {}.", key));
+			}
+			if (found->is_array()) {
+				if (found->size() != 2 || !IntegerValue((*found)[0]) || !IntegerValue((*found)[1])) {
+					return BadRequest(std::format("{} must be [x, y] or {{tile: [x, y, z]}}.", key));
+				}
+				return std::nullopt;
+			}
+			static constexpr std::array<std::string_view, 3> PointFields { "x", "y", "tile" };
+			if (auto error = RejectUnknownFields(*found, PointFields, key)) {
+				return error;
+			}
+			if (!found->contains("tile") && !found->contains("x")) {
+				return BadRequest(std::format("{} must be [x, y] or {{tile: [x, y, z]}}.", key));
+			}
+			return UiPointFields(*found);
+		}
+
+		std::optional<ApiError> UiTargetValues(const nlohmann::json& body, bool required) {
+			if (auto error = UiInteger(body, "ref", 1, std::numeric_limits<int>::max())) {
+				return error;
+			}
+			for (const std::string_view key : { "text", "label", "name", "tip", "kind" }) {
+				if (auto error = UiString(body, key)) {
+					return error;
+				}
+			}
+			if (const auto kind = body.find("kind"); kind != body.end() && std::ranges::find(UiWidgetKinds, kind->get<std::string>()) == UiWidgetKinds.end()) {
+				return BadRequest("Unknown kind; /capabilities lists the widget kinds.");
+			}
+			if (const auto window = body.find("window"); window != body.end()) {
+				const auto ref = IntegerValue(*window);
+				if (!(ref && *ref >= 1) && !(window->is_string() && !window->get<std::string>().empty())) {
+					return BadRequest("window must be a window ref or a non-empty title.");
+				}
+			}
+			if (auto error = UiBool(body, "exact")) {
+				return error;
+			}
+			if (auto error = UiInteger(body, "index", 0, std::numeric_limits<int>::max())) {
+				return error;
+			}
+			if (required && !body.contains("ref") && !body.contains("text") && !body.contains("label") && !body.contains("name") && !body.contains("tip") && !body.contains("kind")) {
+				return ApiError { 400, "no_target", "Give ref, text, label, name, tip or kind." };
+			}
+			return std::nullopt;
+		}
+
+		std::optional<ApiError> UiModifierField(const nlohmann::json& body) {
+			if (auto error = UiString(body, "modifiers")) {
+				return error;
+			}
+			if (const auto found = body.find("modifiers"); found != body.end() && !ParseUiModifiers(found->get<std::string>())) {
+				return BadRequest("modifiers must be parts like \"ctrl+shift\" (ctrl, shift, alt, meta).");
+			}
+			return std::nullopt;
+		}
+
+		std::optional<ApiError> UiButtonField(const nlohmann::json& body) {
+			if (auto error = UiString(body, "button")) {
+				return error;
+			}
+			if (const auto found = body.find("button"); found != body.end() && !ParseUiButton(found->get<std::string>())) {
+				return BadRequest("button must be left, right or middle.");
+			}
+			return std::nullopt;
+		}
+
+		template <size_t N>
+		std::optional<ApiError> UiFields(const nlohmann::json& body, const std::array<std::string_view, N>& extra, std::string_view context) {
+			std::vector<std::string_view> allowed(UiTargetFields.begin(), UiTargetFields.end());
+			allowed.insert(allowed.end(), extra.begin(), extra.end());
+			return RejectUnknownFields(body, allowed, context);
+		}
+
+	} // namespace
+
+	std::optional<ApiError> ValidateUiRequest(RouteId route, const nlohmann::json& body) {
+		const std::string_view context = RouteFor(route).path;
+		switch (route) {
+			case RouteId::UiWindows:
+			case RouteId::UiCommands:
+				return std::nullopt;
+			case RouteId::UiTree: {
+				static constexpr std::array<std::string_view, 6> Fields { "ref", "window", "depth", "all", "filter", "limit" };
+				if (auto error = RejectUnknownFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, false)) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "depth", 1, UiTreeDepthLimit)) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "limit", 1, UiTreeLimit)) {
+					return error;
+				}
+				if (auto error = UiBool(body, "all")) {
+					return error;
+				}
+				return UiString(body, "filter");
+			}
+			case RouteId::UiFind:
+			case RouteId::UiDescribe:
+			case RouteId::UiClose: {
+				if (auto error = UiFields(body, std::array<std::string_view, 0> {}, context)) {
+					return error;
+				}
+				return UiTargetValues(body, true);
+			}
+			case RouteId::UiClick: {
+				static constexpr std::array<std::string_view, 9> Fields { "item", "row", "column", "x", "y", "tile", "button", "double", "modifiers" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, true)) {
+					return error;
+				}
+				if (auto error = UiString(body, "item")) {
+					return error;
+				}
+				if (body.contains("item") && body.contains("row")) {
+					return BadRequest("Give either item or row.");
+				}
+				if (auto error = UiInteger(body, "row", 0, std::numeric_limits<int>::max())) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "column", 0, std::numeric_limits<int>::max())) {
+					return error;
+				}
+				if ((body.contains("item") || body.contains("row")) && (body.contains("x") || body.contains("tile"))) {
+					return BadRequest("Give either an item (item, row) or a point (x, y, tile).");
+				}
+				if (auto error = UiPointFields(body)) {
+					return error;
+				}
+				if (auto error = UiButtonField(body)) {
+					return error;
+				}
+				if (auto error = UiBool(body, "double")) {
+					return error;
+				}
+				return UiModifierField(body);
+			}
+			case RouteId::UiSet: {
+				static constexpr std::array<std::string_view, 2> Fields { "value", "submit" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, true)) {
+					return error;
+				}
+				const auto value = body.find("value");
+				if (value == body.end() || !(value->is_string() || value->is_number() || value->is_boolean())) {
+					return BadRequest("Expected value: a string, number or boolean.");
+				}
+				return UiBool(body, "submit");
+			}
+			case RouteId::UiKey: {
+				static constexpr std::array<std::string_view, 2> Fields { "keys", "text" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, false)) {
+					return error;
+				}
+				if (auto error = UiString(body, "keys")) {
+					return error;
+				}
+				if (auto error = UiString(body, "text")) {
+					return error;
+				}
+				const auto keys = body.find("keys");
+				const auto text = body.find("text");
+				if ((keys == body.end() || keys->get<std::string>().empty()) && (text == body.end() || text->get<std::string>().empty())) {
+					return ApiError { 400, "no_keys", "Give keys or text." };
+				}
+				return std::nullopt;
+			}
+			case RouteId::UiScroll: {
+				static constexpr std::array<std::string_view, 6> Fields { "dx", "dy", "x", "y", "tile", "modifiers" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, true)) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "dx", -UiScrollNotchLimit, UiScrollNotchLimit)) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "dy", -UiScrollNotchLimit, UiScrollNotchLimit)) {
+					return error;
+				}
+				if (!body.contains("dx") && !body.contains("dy")) {
+					return BadRequest("Give dy or dx wheel notches.");
+				}
+				if (auto error = UiPointFields(body)) {
+					return error;
+				}
+				return UiModifierField(body);
+			}
+			case RouteId::UiDrag: {
+				static constexpr std::array<std::string_view, 5> Fields { "from", "to", "button", "modifiers", "steps" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, true)) {
+					return error;
+				}
+				if (auto error = UiDragPoint(body, "from")) {
+					return error;
+				}
+				if (auto error = UiDragPoint(body, "to")) {
+					return error;
+				}
+				if (auto error = UiButtonField(body)) {
+					return error;
+				}
+				if (auto error = UiInteger(body, "steps", 1, UiDragStepLimit)) {
+					return error;
+				}
+				return UiModifierField(body);
+			}
+			case RouteId::UiScreenshot: {
+				static constexpr std::array<std::string_view, 4> Fields { "path", "overwrite", "screen", "scale" };
+				if (auto error = UiFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiTargetValues(body, false)) {
+					return error;
+				}
+				std::string path;
+				if (auto error = ReadPngPath(body, path)) {
+					return error;
+				}
+				if (auto error = UiBool(body, "overwrite")) {
+					return error;
+				}
+				if (auto error = UiBool(body, "screen")) {
+					return error;
+				}
+				if (const auto scale = body.find("scale"); scale != body.end() && (!scale->is_number() || scale->get<double>() <= 0.0 || scale->get<double>() > 1.0)) {
+					return BadRequest("scale must be a number above 0 and at most 1.");
+				}
+				return std::nullopt;
+			}
+			case RouteId::UiCommand: {
+				static constexpr std::array<std::string_view, 1> Fields { "id" };
+				if (auto error = RejectUnknownFields(body, Fields, context)) {
+					return error;
+				}
+				if (auto error = UiString(body, "id", true)) {
+					return error;
+				}
+				if (body.at("id").get<std::string>().empty()) {
+					return BadRequest("id must not be empty.");
+				}
+				return std::nullopt;
+			}
+			default:
+				return ApiError { 404, "not_found", "Not a /ui route." };
+		}
 	}
 
 } // namespace AiControl

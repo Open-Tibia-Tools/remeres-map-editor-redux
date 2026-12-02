@@ -188,7 +188,7 @@ TEST_CASE("route table is unique and capabilities list every route", "[ai_contro
 		CHECK(paths.insert(route.path).second);
 		CHECK(&RouteFor(route.id) == &route);
 	}
-	CHECK(paths.size() == 16);
+	CHECK(paths.size() == 29);
 
 	const nlohmann::json capabilities = CapabilitiesJson();
 	REQUIRE(capabilities.at("endpoints").size() == Routes().size());
@@ -733,4 +733,126 @@ TEST_CASE("batch prevalidation rejects a bad map-changing op before anything run
 	CHECK(PrevalidateBatch(plan_of({ { { "op", "undo" }, { "steps", 0 } } }), 100, 100));
 	CHECK(PrevalidateBatch(plan_of({ { { "op", "apply_patch" }, { "tiles", nlohmann::json::array() } } }), 100, 100));
 	CHECK(PrevalidateBatch(plan_of({ { { "op", "export_region" }, { "path", "relative.png" } } }), 100, 100));
+}
+
+TEST_CASE("http parser notices an X-RME-UI header", "[ai_control][http][ui]") {
+	CHECK_FALSE(ParseHttpRequest(PostRequest("/ui/windows", "{}")).request.hasUiHeader);
+	const auto result = ParseHttpRequest(PostRequest("/ui/click", R"({"ref":1})", "x-rme-ui: 1\r\n"));
+	REQUIRE(result.state == HttpParseState::Complete);
+	CHECK(result.request.hasUiHeader);
+}
+
+TEST_CASE("ui routes need the X-RME-UI header, other routes do not", "[ai_control][policy][ui]") {
+	auto ui = PolicyRequest(HttpMethod::Get, "127.0.0.1:17310");
+	ui.path = "/ui/windows";
+	const auto missing = CheckRequestPolicy(ui, TestPort);
+	REQUIRE(missing);
+	CHECK(missing->status == 403);
+	CHECK(missing->code == "ui_header_required");
+
+	ui.path = "/ai/ui/windows";
+	CHECK(CheckRequestPolicy(ui, TestPort));
+
+	ui.hasUiHeader = true;
+	CHECK_FALSE(CheckRequestPolicy(ui, TestPort));
+
+	// The header does not excuse an Origin: browsers send one.
+	ui.hasOrigin = true;
+	CHECK(CheckRequestPolicy(ui, TestPort)->code == "origin_forbidden");
+
+	CHECK_FALSE(CheckRequestPolicy(PolicyRequest(HttpMethod::Get, "127.0.0.1:17310"), TestPort));
+}
+
+TEST_CASE("ui routes are routed, not batchable and only wait for another request", "[ai_control][gate][ui]") {
+	CHECK(LookupRoute(HttpMethod::Get, "/ui/windows").route == &RouteFor(RouteId::UiWindows));
+	CHECK(LookupRoute(HttpMethod::Post, "/ai/ui/click").route == &RouteFor(RouteId::UiClick));
+	CHECK(LookupRoute(HttpMethod::Get, "/ui/click").error->status == 405);
+
+	for (const RouteSpec& route : Routes()) {
+		CHECK((route.kind == RouteKind::Ui) == route.path.starts_with("/ui/"));
+		if (route.kind == RouteKind::Ui) {
+			CHECK_FALSE(route.batchable);
+		}
+	}
+	const auto batch = ParseBatchRequest({ { "ops", nlohmann::json::array({ { { "op", "ui/click" }, { "ref", 1 } } }) } });
+	REQUIRE(batch.error);
+	CHECK(batch.error->code == "invalid_op");
+
+	const RouteSpec& click = RouteFor(RouteId::UiClick);
+	for (const EditorActivity busy : { EditorActivity { .loading = true }, EditorActivity { .renderingDisabled = true }, EditorActivity { .modalDialogOpen = true }, EditorActivity { .userInteracting = true } }) {
+		CHECK_FALSE(CheckBusyGate(click, busy));
+	}
+	REQUIRE(CheckBusyGate(click, EditorActivity { .requestInProgress = true }));
+	CHECK(CheckBusyGate(click, EditorActivity { .requestInProgress = true })->status == 503);
+}
+
+TEST_CASE("ui modifiers and buttons parse case-insensitively", "[ai_control][ui]") {
+	const auto modifiers = ParseUiModifiers("Ctrl+SHIFT");
+	REQUIRE(modifiers);
+	CHECK(modifiers->ctrl);
+	CHECK(modifiers->shift);
+	CHECK_FALSE(modifiers->alt);
+	CHECK(ParseUiModifiers("control + alt + win")->meta);
+	CHECK_FALSE(ParseUiModifiers("")->Any());
+	CHECK_FALSE(ParseUiModifiers("ctrl+hyper"));
+	CHECK_FALSE(ParseUiModifiers("ctrl+"));
+
+	CHECK(ParseUiButton("Right") == UiButton::Right);
+	CHECK(ParseUiButton("middle") == UiButton::Middle);
+	CHECK_FALSE(ParseUiButton("fourth"));
+}
+
+TEST_CASE("ui requests are validated before anything runs", "[ai_control][ui]") {
+	const auto code_of = [](RouteId route, const nlohmann::json& body) {
+		const auto error = ValidateUiRequest(route, body);
+		return error ? error->code : std::string("ok");
+	};
+
+	CHECK(code_of(RouteId::UiWindows, nlohmann::json::object()) == "ok");
+	CHECK(code_of(RouteId::UiTree, { { "window", "Preferences" }, { "depth", 3 }, { "filter", "zoom" } }) == "ok");
+	CHECK(code_of(RouteId::UiTree, { { "depth", 0 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiTree, { { "text", "OK" } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiFind, nlohmann::json::object()) == "no_target");
+	CHECK(code_of(RouteId::UiFind, { { "text", "OK" }, { "kind", "button" }, { "exact", true }, { "index", 1 } }) == "ok");
+	CHECK(code_of(RouteId::UiFind, { { "kind", "gizmo" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiFind, { { "ref", 0 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiFind, { { "text", "OK" }, { "window", "" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiFind, { { "text", "OK" }, { "colour", "red" } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "tile", { 100, 200, 7 } }, { "button", "right" }, { "modifiers", "shift" } }) == "ok");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "item", "Grass" } }) == "ok");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "item", "Grass" }, { "row", 1 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "row", 1 }, { "x", 5 }, { "y", 5 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "x", 5 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "tile", { 1 } } }) == "bad_request");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "tile", { 1, 2, 16 } } }) == "bad_request");
+	CHECK(code_of(RouteId::UiClick, { { "ref", 3 }, { "button", "fourth" } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiSet, { { "label", "Width" }, { "value", 12 } }) == "ok");
+	CHECK(code_of(RouteId::UiSet, { { "label", "Width" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiSet, { { "label", "Width" }, { "value", nlohmann::json::array() } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiKey, { { "keys", "Ctrl+Z" } }) == "ok");
+	CHECK(code_of(RouteId::UiKey, { { "text", "abc" }, { "ref", 4 } }) == "ok");
+	CHECK(code_of(RouteId::UiKey, nlohmann::json::object()) == "no_keys");
+
+	CHECK(code_of(RouteId::UiScroll, { { "kind", "map" }, { "dy", -2 } }) == "ok");
+	CHECK(code_of(RouteId::UiScroll, { { "kind", "map" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiScroll, { { "kind", "map" }, { "dy", 1000 } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiDrag, { { "kind", "map" }, { "from", { { "tile", { 10, 10 } } } }, { "to", { 40, 50 } }, { "steps", 4 } }) == "ok");
+	CHECK(code_of(RouteId::UiDrag, { { "kind", "map" }, { "from", { 1, 2 } } }) == "bad_request");
+	CHECK(code_of(RouteId::UiDrag, { { "kind", "map" }, { "from", { 1, 2, 3 } }, { "to", { 1, 2 } } }) == "bad_request");
+	CHECK(code_of(RouteId::UiDrag, { { "kind", "map" }, { "from", { { "z", 7 } } }, { "to", { 1, 2 } } }) == "bad_request");
+
+	CHECK(code_of(RouteId::UiScreenshot, { { "path", std::string(AbsolutePng) }, { "scale", 0.5 } }) == "ok");
+	CHECK(code_of(RouteId::UiScreenshot, { { "path", "relative.png" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiScreenshot, { { "path", std::string(AbsolutePng) }, { "scale", 2 } }) == "bad_request");
+	CHECK(code_of(RouteId::UiScreenshot, nlohmann::json::object()) == "bad_request");
+
+	CHECK(code_of(RouteId::UiCommand, { { "id", "UNDO" } }) == "ok");
+	CHECK(code_of(RouteId::UiCommand, { { "id", "" } }) == "bad_request");
+	CHECK(code_of(RouteId::UiCommand, nlohmann::json::object()) == "bad_request");
+	CHECK(code_of(RouteId::UiClose, { { "window", 2 } }) == "no_target");
 }

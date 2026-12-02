@@ -9,6 +9,7 @@
 #include "map/position_rect.h"
 #include "util/json.h"
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <cstddef>
@@ -93,6 +94,8 @@ namespace AiControl {
 		std::optional<std::string> host;
 		std::optional<std::string> contentType;
 		bool hasOrigin = false;
+		// An X-RME-UI header was sent; the /ui routes require it.
+		bool hasUiHeader = false;
 		std::string body;
 	};
 
@@ -113,7 +116,8 @@ namespace AiControl {
 	[[nodiscard]] HttpParseResult ParseHttpRequest(std::string_view received);
 
 	// Browser and DNS-rebinding defense: no Origin header, Host is 127.0.0.1:<port> or
-	// localhost:<port>, and every POST declares Content-Type: application/json.
+	// localhost:<port>, and every POST declares Content-Type: application/json. The /ui routes
+	// also need an X-RME-UI header: a web page cannot add one without a CORS preflight.
 	[[nodiscard]] std::optional<ApiError> CheckRequestPolicy(const HttpRequest& request, uint16_t port);
 
 	struct JsonBodyResult {
@@ -151,14 +155,29 @@ namespace AiControl {
 		History,
 		Batch,
 		ExportRegion,
+		UiWindows,
+		UiTree,
+		UiFind,
+		UiDescribe,
+		UiClick,
+		UiSet,
+		UiKey,
+		UiScroll,
+		UiDrag,
+		UiScreenshot,
+		UiCommands,
+		UiCommand,
+		UiClose,
 	};
 
 	// Status routes always answer; Query and Mutation routes pass the busy gate first, and
-	// Mutation routes additionally need an editor that accepts map changes.
+	// Mutation routes additionally need an editor that accepts map changes. Ui routes drive the
+	// editor's windows like a user: they need no open map and still answer while a dialog is open.
 	enum class RouteKind {
 		Status,
 		Query,
 		Mutation,
+		Ui,
 	};
 
 	struct RouteSpec {
@@ -197,7 +216,8 @@ namespace AiControl {
 	};
 
 	// 503 for every non-status route while the editor cannot safely run a request; while the user
-	// is interacting, 503 only for mutations and export_region (which re-renders the view).
+	// is interacting, 503 only for mutations and export_region (which re-renders the view). Ui
+	// routes only wait for another request: they must reach open dialogs.
 	[[nodiscard]] std::optional<ApiError> CheckBusyGate(const RouteSpec& route, const EditorActivity& activity);
 
 	// Seconds since the phase began, for every phase, so a client sending or reading a few bytes at
@@ -420,6 +440,52 @@ namespace AiControl {
 	[[nodiscard]] RollbackPlan PlanBatchRollback(
 		const HistoryCounters& before, const HistoryCounters& after, size_t currentIndex, bool historyMoved, bool hadRedo
 	);
+
+	//=========================================================================
+	// /ui routes: the editor's windows, driven like a user
+
+	inline constexpr int UiTreeDefaultLimit = 1500;
+	inline constexpr int UiTreeLimit = 5000;
+	inline constexpr int UiTreeDefaultDepth = 40;
+	inline constexpr int UiTreeDepthLimit = 100;
+	inline constexpr int UiDragDefaultSteps = 8;
+	inline constexpr int UiDragStepLimit = 200;
+	inline constexpr int UiScrollNotchLimit = 100;
+	// Items listed per combo box, list or table by /ui/describe.
+	inline constexpr int UiItemListLimit = 300;
+
+	// Widget kinds as /ui reports them; `kind` in a target must be one of these.
+	inline constexpr std::array<std::string_view, 17> UiWidgetKinds {
+		"window", "panel", "map", "button", "checkbox", "radio", "edit", "textarea", "spin",
+		"combo", "tabs", "table", "list", "tree", "slider", "label", "widget",
+	};
+
+	struct UiModifiers {
+		bool ctrl = false;
+		bool shift = false;
+		bool alt = false;
+		bool meta = false;
+
+		[[nodiscard]] bool Any() const {
+			return ctrl || shift || alt || meta;
+		}
+	};
+
+	// "ctrl+shift" style; parts are ctrl/control, shift, alt and meta/win, in any order and case.
+	[[nodiscard]] std::optional<UiModifiers> ParseUiModifiers(std::string_view text);
+
+	enum class UiButton {
+		Left,
+		Right,
+		Middle,
+	};
+
+	[[nodiscard]] std::optional<UiButton> ParseUiButton(std::string_view text);
+
+	// Checks the body of a /ui route before anything happens: no unknown fields, the expected types
+	// and ranges, a target where the route acts on one widget (ref, text, label, name, tip or kind)
+	// and an absolute local .png path for screenshots. The handler can then read the fields as given.
+	[[nodiscard]] std::optional<ApiError> ValidateUiRequest(RouteId route, const nlohmann::json& body);
 
 } // namespace AiControl
 

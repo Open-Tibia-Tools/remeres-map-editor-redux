@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "ai/ai_control_service.h"
+#include "ai/ai_ui_control.h"
 
 #include "app/settings.h"
 #include "brushes/brush.h"
@@ -887,6 +888,14 @@ namespace AiControl {
 			return response;
 		}
 
+		// /ui routes need no open map: the body is checked, then the window code runs it.
+		Response DispatchUi(const RouteSpec& route, const nlohmann::json& body) {
+			if (auto error = ValidateUiRequest(route.id, body)) {
+				return Fail(*error);
+			}
+			return HandleUiRoute(route.id, body);
+		}
+
 		Response DispatchForEditor(const RouteSpec& route, const nlohmann::json& body, Editor& editor) {
 			if (route.kind == RouteKind::Mutation) {
 				if (auto error = CheckEditorAcceptsChanges(editor)) {
@@ -926,6 +935,20 @@ namespace AiControl {
 					return HandleBatch(editor, body);
 				case RouteId::ExportRegion:
 					return HandleExportRegion(editor, body);
+				case RouteId::UiWindows:
+				case RouteId::UiTree:
+				case RouteId::UiFind:
+				case RouteId::UiDescribe:
+				case RouteId::UiClick:
+				case RouteId::UiSet:
+				case RouteId::UiKey:
+				case RouteId::UiScroll:
+				case RouteId::UiDrag:
+				case RouteId::UiScreenshot:
+				case RouteId::UiCommands:
+				case RouteId::UiCommand:
+				case RouteId::UiClose:
+					return DispatchUi(route, body);
 			}
 			return Fail({ 404, "not_found", "Unknown AI Control API endpoint." });
 		}
@@ -959,6 +982,9 @@ namespace AiControl {
 	}
 
 	Response Dispatch(const RouteSpec& route, const nlohmann::json& body) {
+		if (route.kind == RouteKind::Ui) {
+			return DispatchUi(route, body);
+		}
 		switch (route.id) {
 			case RouteId::Health:
 				return HandleHealth();
