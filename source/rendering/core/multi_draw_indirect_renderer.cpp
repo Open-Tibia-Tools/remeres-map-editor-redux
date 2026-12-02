@@ -100,21 +100,23 @@ void MultiDrawIndirectRenderer::addDrawCommand(GLuint count, GLuint instanceCoun
 	commands_.push_back(cmd);
 }
 
-void MultiDrawIndirectRenderer::upload() {
+bool MultiDrawIndirectRenderer::upload()
+{
     has_uploaded_commands_ = false;
     if (commands_.empty() || !initialized_) {
-        return;
+        return false;
     }
 
     void* ptr = command_ring_.waitAndMap(commands_.size());
     if (!ptr) {
         spdlog::error("MultiDrawIndirectRenderer: Command RingBuffer mapping failed");
-        return;
+        return false;
     }
 
     std::memcpy(ptr, commands_.data(), commands_.size() * sizeof(DrawElementsIndirectCommand));
     command_ring_.finishWrite();
     has_uploaded_commands_ = true;
+    return true;
 }
 
 void MultiDrawIndirectRenderer::execute() {

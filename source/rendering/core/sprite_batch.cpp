@@ -275,12 +275,16 @@ void SpriteBatch::flush(const AtlasManager& atlas_manager) {
         const size_t offset = ring_buffer_.getCurrentSectionOffset();
         glVertexArrayVertexBuffer(vao_->GetID(), 1, ring_buffer_.getBufferId(), offset, sizeof(SpriteInstance));
 
+        bool drew_mdi = false;
         if (use_mdi_) {
             mdi_renderer_.clear();
             mdi_renderer_.addDrawCommand(6, static_cast<GLuint>(batch_size), 0, 0, 0);
-            mdi_renderer_.upload();
-            mdi_renderer_.execute();
-        } else {
+            if (mdi_renderer_.upload()) {
+                mdi_renderer_.execute();
+                drew_mdi = true;
+            }
+        }
+        if (!drew_mdi) {
             glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0, static_cast<GLsizei>(batch_size));
         }
 

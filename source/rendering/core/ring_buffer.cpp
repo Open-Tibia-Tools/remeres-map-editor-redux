@@ -106,7 +106,8 @@ void RingBuffer::cleanup() {
 		buffer_.reset();
 	}
 
-	initialized_ = false;
+    current_section_ = 0;
+    initialized_ = false;
 }
 
 GLuint RingBuffer::getBufferId() const {
@@ -148,10 +149,14 @@ void RingBuffer::signalFinished() {
 		return;
 	}
 
-	// Insert fence for this section
-	fences_[current_section_].reset(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
+    GLsync sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) {
+        spdlog::warn("RingBuffer: glFenceSync failed on section {}, draining GPU with glFinish()", current_section_);
+        glFinish();
+    }
+    fences_[current_section_].reset(sync);
 
-	// Advance to next section
+    // Advance to next section
 	current_section_ = (current_section_ + 1) % BUFFER_COUNT;
 }
 

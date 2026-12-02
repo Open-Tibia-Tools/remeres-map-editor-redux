@@ -63,12 +63,13 @@ public:
 	 */
 	void addDrawCommand(GLuint count, GLuint instanceCount, GLuint firstIndex = 0, GLuint baseVertex = 0, GLuint baseInstance = 0);
 
-	/**
-	 * Upload command buffer to GPU.
-	 */
-	void upload();
+    /**
+     * Upload command buffer to GPU.
+     * @return true if commands were uploaded and are ready to execute
+     */
+    [[nodiscard]] bool upload();
 
-	/**
+    /**
 	 * Execute all draw commands with single glMultiDrawElementsIndirect call.
 	 * VAO and shader must already be bound.
 	 */
