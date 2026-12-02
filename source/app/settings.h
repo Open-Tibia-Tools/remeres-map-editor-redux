@@ -60,7 +60,6 @@ namespace Config {
         SHOW_TOOLTIPS,
         SHOW_PREVIEW,
         SHOW_WALL_HOOKS,
-        SHOW_DECAY_OVERLAY,
         SHOW_AS_MINIMAP,
         SHOW_ONLY_TILEFLAGS,
         SHOW_ONLY_MODIFIED_TILES,
@@ -309,6 +308,7 @@ namespace Config {
         MAP_TOOLTIP_TILE_SIZE,
         UI_TILE_ANIMATION_MODE,
         UI_SPRITE_FILTERING,
+        SHOW_DECAY_OVERLAY,
 
         LAST,
     };
