@@ -6,10 +6,16 @@
 #define RME_EDITOR_HOTKEY_MANAGER_H_
 
 #include "map/position.h"
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <iostream>
 
 class Brush;
+
+namespace Config {
+	enum class Key : uint32_t; // app/settings.h
+}
 
 class Hotkey {
 public:
@@ -62,6 +68,10 @@ public:
 	const Hotkey& GetHotkey(int index) const;
 	void SaveHotkeys() const;
 	void LoadHotkeys();
+
+	static constexpr int SLOT_COUNT = 10;
+	// The settings key of hotkey slot 0..9 (Config::HOTKEY_0 .. HOTKEY_9); nothing outside that range.
+	[[nodiscard]] static std::optional<Config::Key> SettingsKey(int slot) noexcept;
 
 private:
 	Hotkey hotkeys[10];

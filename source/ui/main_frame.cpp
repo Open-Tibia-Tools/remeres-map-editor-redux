@@ -240,7 +240,7 @@ void MainFrame::OnUpdateDataReceived(const std::string& data) {
 			wxString("There is a new update available (") << wxstr(verstr) << "). Do you want to go to the website and download it?",
 			wxYES | wxNO,
 			"I don't want any update notices",
-			Config::AUTOCHECK_FOR_UPDATES
+			static_cast<uint32_t>(Config::AUTOCHECK_FOR_UPDATES)
 		);
 		if (ret == wxID_YES) {
 			::wxLaunchDefaultBrowser(wxstr(url), wxBROWSER_NEW_WINDOW);

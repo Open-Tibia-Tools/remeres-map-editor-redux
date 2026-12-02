@@ -8,6 +8,10 @@
 #include "rendering/core/floor_visibility_mode.h"
 #include "rendering/core/sprite_light.h"
 
+namespace Config {
+	enum class Key : uint32_t;
+}
+
 class Settings;
 class BrushManager;
 
@@ -34,7 +38,7 @@ struct DrawingOptions {
 	[[nodiscard]] bool isVisualDirty() const noexcept { return visual_dirty_; }
 	void clearVisualDirty() noexcept { visual_dirty_ = false; }
 
-	void MarkSettingDirty(uint32_t key) noexcept;
+	void MarkSettingDirty(Config::Key key) noexcept;
 
 	// Backward compatibility
 	void MarkDirty() noexcept {

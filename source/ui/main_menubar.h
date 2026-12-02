@@ -27,7 +27,8 @@
 namespace MenuBar {
 	struct Action;
 
-    enum ActionID {
+    // Scoped (#1161): no implicit conversion to an integer. `using enum` keeps the short `MenuBar::NAME` spelling.
+    enum class ActionID : int {
         NEW,
         OPEN,
         SAVE,
@@ -190,6 +191,19 @@ namespace MenuBar {
         UI_TILE_ANIMATION_ON_HOVER,
         UI_TILE_ANIMATION_OFF,
     };
+    using enum ActionID;
+
+    // The action's offset from MAIN_FRAME_MENU (its wx menu id is MAIN_FRAME_MENU + this).
+    [[nodiscard]] constexpr int Offset(ActionID id) noexcept {
+        return static_cast<int>(id);
+    }
+
+    // FLOOR_0 .. FLOOR_15 for a floor number 0..15 (callers pass a valid floor).
+    [[nodiscard]] constexpr ActionID FloorAction(int floor) noexcept {
+        return static_cast<ActionID>(static_cast<int>(FLOOR_0) + floor);
+    }
+    // FloorAction relies on the floor actions being consecutive.
+    static_assert(Offset(FLOOR_15) == Offset(FLOOR_0) + 15);
 }
 
 class MainFrame;
@@ -373,13 +387,13 @@ public:
 namespace MenuBar {
 	struct Action {
 		Action() :
-			id(0), kind(wxITEM_NORMAL) { }
-		Action(std::string_view s, int id, wxItemKind kind, wxCommandEventFunction handler) :
+			id(NEW), kind(wxITEM_NORMAL) { }
+		Action(std::string_view s, ActionID id, wxItemKind kind, wxCommandEventFunction handler) :
 			id(id), setting(0), name(s), kind(kind), handler(handler) { }
-		Action(std::string_view s, std::string_view iconPath, int id, wxItemKind kind, wxCommandEventFunction handler) :
+		Action(std::string_view s, std::string_view iconPath, ActionID id, wxItemKind kind, wxCommandEventFunction handler) :
 			id(id), setting(0), name(s), icon(iconPath), kind(kind), handler(handler) { }
 
-		int id;
+		ActionID id;
 		int setting;
 		std::string name;
 		std::string icon;

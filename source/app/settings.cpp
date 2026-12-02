@@ -44,7 +44,7 @@ toml::table& Settings::getTable() {
 Settings g_settings;
 
 Settings::Settings() :
-	store(Config::LAST) {
+	store(Config::Index(Config::LAST)) {
 	setDefaults();
 }
 
@@ -52,34 +52,34 @@ Settings::~Settings() {
 	////
 }
 
-bool Settings::getBoolean(uint32_t key) const {
-	if (key > Config::LAST) {
+bool Settings::getBoolean(Config::Key key) const {
+	if (key >= Config::LAST) {
 		return false;
 	}
 
-	const DynamicValue& dv = store[key];
+	const DynamicValue& dv = store[Config::Index(key)];
 	if (auto val = std::get_if<int>(&dv.val)) {
 		return *val != 0;
 	}
 	return false;
 }
 
-int Settings::getInteger(uint32_t key) const {
-	if (key > Config::LAST) {
+int Settings::getInteger(Config::Key key) const {
+	if (key >= Config::LAST) {
 		return 0;
 	}
-	const DynamicValue& dv = store[key];
+	const DynamicValue& dv = store[Config::Index(key)];
 	if (auto val = std::get_if<int>(&dv.val)) {
 		return *val;
 	}
 	return 0;
 }
 
-uint32_t Settings::getUnsignedInteger(uint32_t key) const {
-	if (key > Config::LAST) {
+uint32_t Settings::getUnsignedInteger(Config::Key key) const {
+	if (key >= Config::LAST) {
 		return 0;
 	}
-	const DynamicValue& dv = store[key];
+	const DynamicValue& dv = store[Config::Index(key)];
 	if (auto val = std::get_if<uint32_t>(&dv.val)) {
 		return *val;
 	}
@@ -89,33 +89,33 @@ uint32_t Settings::getUnsignedInteger(uint32_t key) const {
 	return 0;
 }
 
-float Settings::getFloat(uint32_t key) const {
-	if (key > Config::LAST) {
+float Settings::getFloat(Config::Key key) const {
+	if (key >= Config::LAST) {
 		return 0.0;
 	}
-	const DynamicValue& dv = store[key];
+	const DynamicValue& dv = store[Config::Index(key)];
 	if (auto val = std::get_if<float>(&dv.val)) {
 		return *val;
 	}
 	return 0.0;
 }
 
-std::string Settings::getString(uint32_t key) const {
-	if (key > Config::LAST) {
+std::string Settings::getString(Config::Key key) const {
+	if (key >= Config::LAST) {
 		return "";
 	}
-	const DynamicValue& dv = store[key];
+	const DynamicValue& dv = store[Config::Index(key)];
 	if (auto val = std::get_if<std::string>(&dv.val)) {
 		return *val;
 	}
 	return "";
 }
 
-void Settings::setInteger(uint32_t key, int newval) {
-	if (key > Config::LAST) {
+void Settings::setInteger(Config::Key key, int newval) {
+	if (key >= Config::LAST) {
 		return;
 	}
-	DynamicValue& dv = store[key];
+	DynamicValue& dv = store[Config::Index(key)];
 	if (std::holds_alternative<int>(dv.val) || std::holds_alternative<std::monostate>(dv.val)) {
 		const auto old_val = std::get_if<int>(&dv.val);
 		if (!old_val || *old_val != newval) {
@@ -125,11 +125,11 @@ void Settings::setInteger(uint32_t key, int newval) {
 	}
 }
 
-void Settings::setUnsignedInteger(uint32_t key, uint32_t newval) {
-	if (key > Config::LAST) {
+void Settings::setUnsignedInteger(Config::Key key, uint32_t newval) {
+	if (key >= Config::LAST) {
 		return;
 	}
-	DynamicValue& dv = store[key];
+	DynamicValue& dv = store[Config::Index(key)];
 	if (std::holds_alternative<uint32_t>(dv.val) || std::holds_alternative<std::monostate>(dv.val)) {
 		const auto old_val = std::get_if<uint32_t>(&dv.val);
 		if (!old_val || *old_val != newval) {
@@ -139,11 +139,11 @@ void Settings::setUnsignedInteger(uint32_t key, uint32_t newval) {
 	}
 }
 
-void Settings::setFloat(uint32_t key, float newval) {
-	if (key > Config::LAST) {
+void Settings::setFloat(Config::Key key, float newval) {
+	if (key >= Config::LAST) {
 		return;
 	}
-	DynamicValue& dv = store[key];
+	DynamicValue& dv = store[Config::Index(key)];
 	if (std::holds_alternative<float>(dv.val) || std::holds_alternative<std::monostate>(dv.val)) {
 		const auto old_val = std::get_if<float>(&dv.val);
 		if (!old_val || *old_val != newval) {
@@ -153,11 +153,11 @@ void Settings::setFloat(uint32_t key, float newval) {
 	}
 }
 
-void Settings::setString(uint32_t key, std::string newval) {
-	if (key > Config::LAST) {
+void Settings::setString(Config::Key key, std::string newval) {
+	if (key >= Config::LAST) {
 		return;
 	}
-	DynamicValue& dv = store[key];
+	DynamicValue& dv = store[Config::Index(key)];
 	if (std::holds_alternative<std::string>(dv.val) || std::holds_alternative<std::monostate>(dv.val)) {
 		const auto old_val = std::get_if<std::string>(&dv.val);
 		if (!old_val || *old_val != newval) {
@@ -179,7 +179,7 @@ void Settings::removeObserver(ObserverId id) {
 	});
 }
 
-void Settings::notifyObservers(uint32_t key) {
+void Settings::notifyObservers(Config::Key key) {
 	const auto observers_copy = observers_;
 	for (const auto& entry : observers_copy) {
 		if (entry.callback) {

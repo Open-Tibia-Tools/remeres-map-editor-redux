@@ -158,7 +158,7 @@ void PaletteMenuHandler::RebuildPaletteMenu() {
 	catalog_menu_ids.clear();
 
 	const bool loaded = g_version.IsVersionLoaded();
-	wxMenuItem* showItem = palette_menu->Append(MAIN_FRAME_MENU + MenuBar::SHOW_PALETTE, "Show Palettes", "Displays the primary palette window.");
+	wxMenuItem* showItem = palette_menu->Append(MAIN_FRAME_MENU + MenuBar::Offset(MenuBar::SHOW_PALETTE), "Show Palettes", "Displays the primary palette window.");
 	SetMenuIcon(showItem, ICON_PALETTE);
 	showItem->Enable(loaded);
 

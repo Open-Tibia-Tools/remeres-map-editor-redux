@@ -135,7 +135,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		}
 
 		wxMenuItem* tmp = parent->Append(
-			MAIN_FRAME_MENU + act.id, // ID
+			MAIN_FRAME_MENU + MenuBar::Offset(act.id), // ID
 			wxstr(name), // Title of button
 			wxstr(help), // Help text
 			act.kind // Kind of item
@@ -143,7 +143,7 @@ wxObject* MenuBarLoader::LoadItem(pugi::xml_node node, wxMenu* parent, MainMenuB
 		if (!act.icon.empty()) {
 			tmp->SetBitmap(IMAGE_MANAGER.GetBitmapBundle(act.icon));
 		}
-		items[MenuBar::ActionID(act.id)].push_back(tmp);
+		items[act.id].push_back(tmp);
 		return tmp;
 	} else if (nodeName == "separator") {
 		// We must have a parent when loading items

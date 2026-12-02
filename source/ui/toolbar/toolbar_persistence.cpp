@@ -16,7 +16,7 @@ void ToolbarPersistence::LoadPerspective(wxAuiManager* manager, MainToolBar* mai
 		return;
 	}
 
-	auto loadToolbar = [&](ToolBarID id, uint32_t showKey, uint32_t layoutKey) {
+	auto loadToolbar = [&](ToolBarID id, Config::Key showKey, Config::Key layoutKey) {
 		wxAuiPaneInfo& pane = mainToolbar->GetPane(id);
 		if (!pane.IsOk()) {
 			return;
@@ -46,7 +46,7 @@ void ToolbarPersistence::SavePerspective(wxAuiManager* manager, MainToolBar* mai
 		return;
 	}
 
-	auto saveToolbar = [&](ToolBarID id, uint32_t showKey, uint32_t layoutKey) {
+	auto saveToolbar = [&](ToolBarID id, Config::Key showKey, Config::Key layoutKey) {
 		wxAuiPaneInfo& pane = mainToolbar->GetPane(id);
 		if (!pane.IsOk()) {
 			return;

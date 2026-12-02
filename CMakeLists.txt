@@ -283,7 +283,7 @@ endfunction()
 rme_add_full_editor_test(test_universal_rotator tests/test_universal_rotator.cpp)
 
 # --- Unit tests for the magic wand plan and item-level selection (real tiles, items and brushes) ---
-rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp)
+rme_add_full_editor_test(test_magic_wand_plan tests/test_magic_wand_plan.cpp tests/test_settings_menu_keys.cpp)
 target_link_libraries(test_magic_wand_plan PRIVATE Catch2::Catch2WithMain)
 
 enable_testing()
