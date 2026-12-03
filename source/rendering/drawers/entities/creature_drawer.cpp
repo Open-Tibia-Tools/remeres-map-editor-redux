@@ -202,7 +202,9 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 		if (walking) {
 			resolvedFrame = WalkAnimation::Frame(spr->frames, options.walkProgress, walking_spr != nullptr);
 		} else {
-			const auto standing = rme::rendering::animation::ResolveStandingCreatureSprite(*spr, animate_creatures && !options.preview_local_player, creature_elapsed_ms);
+			const auto standing = rme::rendering::animation::ResolveStandingCreatureSprite(
+				*spr, animate_creatures && !options.preview_local_player, creature_elapsed_ms
+			);
 			spr = standing.sprite;
 			resolvedFrame = standing.frame;
 		}
@@ -225,7 +227,9 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 				if (walking) {
 					mount_frame = WalkAnimation::Frame(mountSpr->frames, options.walkProgress, walking_mount != nullptr);
 				} else {
-					const auto standing_mount = rme::rendering::animation::ResolveStandingCreatureSprite(*mountSpr, animate_creatures, creature_elapsed_ms);
+					const auto standing_mount = rme::rendering::animation::ResolveStandingCreatureSprite(
+						*mountSpr, animate_creatures, creature_elapsed_ms
+					);
 					mountSpr = standing_mount.sprite;
 					mount_frame = standing_mount.frame;
 				}

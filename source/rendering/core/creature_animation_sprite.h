@@ -29,7 +29,9 @@ namespace rme::rendering::animation {
 	[[nodiscard]] CreatureAnimationTarget SelectCreatureAnimationSprite(const GameSprite& idle_sprite) noexcept;
 
 	/// The rule inputs of a resolved target at `elapsed_ms`.
-	[[nodiscard]] CreatureAnimationSpec BuildCreatureSpec(const GameSprite& target_sprite, bool using_walking_group, int64_t elapsed_ms) noexcept;
+	[[nodiscard]] CreatureAnimationSpec BuildCreatureSpec(
+		const GameSprite& target_sprite, bool using_walking_group, int64_t elapsed_ms
+	) noexcept;
 
 	/// The frame of a resolved target at `elapsed_ms`.
 	[[nodiscard]] int CreatureFrame(const GameSprite& target_sprite, bool using_walking_group, int64_t elapsed_ms) noexcept;

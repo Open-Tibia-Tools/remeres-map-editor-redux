@@ -16,9 +16,13 @@ Don't:
 
 ## 3. Minimal Usage
 ```cpp
-const bool animate = animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
-const auto standing = animation::ResolveStandingCreatureSprite(*idle, animate, ctx.creature_elapsed_ms);
-// draw standing.sprite at standing.frame (Idle frame 0 when not animating)
+const RenderFrameContext floor_ctx = ctx.withView(floor_view);
+const bool animate = animation::AnimateCreaturesAtZoom(
+	floor_ctx.options.show_creature_animation, floor_ctx.view.zoom);
+const auto standing = animation::ResolveStandingCreatureSprite(
+	*idle, animate, floor_ctx.creature_elapsed_ms);
+blitOutfitLayer(sprite_batch, sprite_drawer, *standing.sprite,
+	base_x, base_y, dir, pattern_y, pattern_z, outfit, standing.frame, color, depth);
 ```
 
 ## 4. Invariants & Pitfalls
