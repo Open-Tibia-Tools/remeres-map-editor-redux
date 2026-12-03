@@ -111,7 +111,7 @@ public:
     {
         return frames > 1 && animation_data.has_value();
     }
-    [[nodiscard]] uint16_t getFrameStepMs() const noexcept
+    [[nodiscard]] uint32_t getFrameStepMs() const noexcept
     {
         return animation_data ? animation_data->shortest_step_ms : 0;
     }

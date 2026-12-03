@@ -8,10 +8,13 @@
 #include <initializer_list>
 #include <optional>
 
+#include "rendering/core/creature_animation_sprite.h"
+
 class GameSprite;
 
 // Animated items and creatures in UI views (palettes, item grids, lists,
-// properties), apart from the map's own animation clock. Show > UI Tile
+// properties). Creatures share their rules and clock with the map and the
+// In-Game Preview (rendering/core/creature_animation.h). Show > UI Tile
 // Animation picks the mode: every cell, only the cell under the pointer
 // (NanoVGCanvas::HoverAnimation) or none.
 namespace rme::ui::animation {
@@ -46,17 +49,10 @@ namespace rme::ui::animation {
 		return value == static_cast<int>(Filtering::Smooth) ? Filtering::Smooth : Filtering::Nearest;
 	}
 
-	// The soonest a view repaints for the next frame; keeps very short steps from spinning.
-	inline constexpr int kMinRepaintDelayMs = 16;
-
-	/// Milliseconds until the next frame boundary of an animation with this step.
-	[[nodiscard]] constexpr int NextFrameDelayMs(int64_t elapsed_ms, int step_ms) noexcept {
-		if (step_ms <= 0) {
-			return 0;
-		}
-		const int64_t into_step = ((elapsed_ms % step_ms) + step_ms) % step_ms;
-		return std::max(kMinRepaintDelayMs, static_cast<int>(step_ms - into_step));
-	}
+	// Frame pacing and creature rules live in rendering/core/creature_animation.h,
+	// shared with the map and the In-Game Preview.
+	using rme::rendering::animation::kMinRepaintDelayMs;
+	using rme::rendering::animation::NextFrameDelayMs;
 
 	/// A texture cache key for one frame. Frame 0 keeps the key, so still images
 	/// share their entry with the frozen frame; other frames take bits 48 to 61,
@@ -114,88 +110,18 @@ namespace rme::ui::animation {
 		return (1ULL << 63) | (hash & 0x0000'FFFF'FFFF'FFFFULL);
 	}
 
-	// OTClient creature step ceilings (creature.cpp): <=2 walk phases pause up to
-	// 205 ms between steps; >2 walk phases (e.g. 8-frame FrameGroupMoving) cap at 80 ms.
-	inline constexpr int kCreatureWalkStepSlowMs = 205;
-	inline constexpr int kCreatureWalkStepMultiMs = 80;
+	using rme::rendering::animation::CreatureAnimationDelayMs;
+	using rme::rendering::animation::CreatureAnimationFrame;
+	using rme::rendering::animation::CreatureAnimationSpec;
+	using rme::rendering::animation::CreatureAnimationStepMs;
+	using rme::rendering::animation::CreatureWalkStepMs;
+	using rme::rendering::animation::kCreatureWalkStepMultiMs;
+	using rme::rendering::animation::kCreatureWalkStepSlowMs;
+	using CreatureUiTarget = rme::rendering::animation::CreatureAnimationTarget;
 
-	struct CreatureAnimationSpec {
-		int frames = 1;
-		bool using_walking_group = false;
-		bool animate_always = false;
-		bool has_explicit_durations = false;
-		int idle_frame = 0;
-		int idle_step_ms = 0;
-	};
-
-	/// Default OTClient walk step duration in ms for a walking phase count.
-	[[nodiscard]] constexpr int CreatureWalkStepMs(int walk_phases) noexcept {
-		if (walk_phases <= 1) {
-			return 0;
-		}
-		return walk_phases > 2 ? kCreatureWalkStepMultiMs : kCreatureWalkStepSlowMs;
-	}
-
-	/// Millisecond step duration for a creature sprite in UI views; 0 when static.
-	[[nodiscard]] constexpr int CreatureAnimationStepMs(const CreatureAnimationSpec& spec) noexcept {
-		if (spec.frames <= 1) {
-			return 0;
-		}
-		if (spec.using_walking_group) {
-			return CreatureWalkStepMs(spec.frames);
-		}
-		if (spec.has_explicit_durations) {
-			return std::max(0, spec.idle_step_ms);
-		}
-		if (spec.animate_always) {
-			return std::max(1, (1000 + spec.frames / 2) / spec.frames);
-		}
-		const int walk_phases = spec.frames > 2 ? spec.frames - 1 : 2;
-		return CreatureWalkStepMs(walk_phases);
-	}
-
-	/// Resolves the UI animation frame of a creature matching OTClient walking/idle/animateAlways rules.
-	[[nodiscard]] constexpr int CreatureAnimationFrame(const CreatureAnimationSpec& spec, int64_t elapsed_ms) noexcept {
-		if (spec.frames <= 1) {
-			return 0;
-		}
-		const int64_t clamped_ms = std::max<int64_t>(0, elapsed_ms);
-		if (spec.using_walking_group) {
-			const int step_ms = CreatureWalkStepMs(spec.frames);
-			return static_cast<int>((clamped_ms / step_ms) % spec.frames);
-		}
-		if (spec.has_explicit_durations) {
-			return std::clamp(spec.idle_frame, 0, spec.frames - 1);
-		}
-		if (spec.animate_always) {
-			const int step_ms = std::max(1, (1000 + spec.frames / 2) / spec.frames);
-			return static_cast<int>((clamped_ms / step_ms) % spec.frames);
-		}
-		const int walk_phases = spec.frames > 2 ? spec.frames - 1 : 2;
-		const int step_ms = CreatureWalkStepMs(walk_phases);
-		const int64_t tick = clamped_ms / step_ms;
-		if (spec.frames > 2) {
-			return 1 + static_cast<int>(tick % walk_phases);
-		}
-		return static_cast<int>(tick % 2);
-	}
-
-	/// Milliseconds until the creature's next UI animation frame; 0 when static.
-	[[nodiscard]] constexpr int CreatureAnimationDelayMs(const CreatureAnimationSpec& spec, int64_t elapsed_ms) noexcept {
-		const int step_ms = CreatureAnimationStepMs(spec);
-		if (step_ms <= 0) {
-			return 0;
-		}
-		return NextFrameDelayMs(std::max<int64_t>(0, elapsed_ms), step_ms);
-	}
-
-	struct CreatureUiTarget {
-		const GameSprite* sprite = nullptr;
-		bool using_walking_group = false;
-	};
-
-	/// Milliseconds since the first call, shared by every UI view so their animations stay in step.
-	[[nodiscard]] int64_t ElapsedMs();
+	/// Milliseconds since the first call, shared by every UI view, the map's creatures
+	/// and the In-Game Preview so their animations stay in step.
+	using rme::rendering::animation::ElapsedMs;
 
 	/// The mode set in Show > UI Tile Animation.
 	[[nodiscard]] Mode CurrentMode();
@@ -213,9 +139,9 @@ namespace rme::ui::animation {
 	/// Milliseconds until this sprite shows its next frame; 0 when it will not change.
 	[[nodiscard]] int RepaintDelayMs(const GameSprite& sprite);
 
-	/// Selects the group driving a creature outfit's UI animation: multi-frame Idle
+	/// Selects the group driving a creature outfit's animation: multi-frame Idle
 	/// stays on Idle, whereas 1-frame Idle falls back to walking_group if animated.
-	[[nodiscard]] CreatureUiTarget SelectCreatureAnimationSprite(const GameSprite& idle_sprite) noexcept;
+	using rme::rendering::animation::SelectCreatureAnimationSprite;
 
 	/// Resolves the current UI frame for a resolved creature sprite target.
 	[[nodiscard]] int CreatureFrame(const GameSprite& target_sprite, bool using_walking_group);

@@ -178,7 +178,8 @@
 	</menu>
 	<menu name="Show">
 		<!-- item/zone filters -->
-		<item name="Show Animation" hotkey="L" action="SHOW_PREVIEW" help="Show item animations."/>
+		<item name="Show Tile Animation" hotkey="L" action="SHOW_PREVIEW" help="Animate ground and items on the map (water, fire, torches)."/>
+		<item name="Show Creature Animation" hotkey="" action="SHOW_CREATURE_ANIMATION" help="Animate creatures on the map and in the In-Game Preview."/>
 		<menu name="UI Tile Animation">
 			<item name="Always" action="UI_TILE_ANIMATION_ALWAYS" help="Animate every item and creature in palettes, item lists, properties and other windows."/>
 			<item name="On Hover" action="UI_TILE_ANIMATION_ON_HOVER" help="Animate only the item or creature under the mouse pointer in palettes, item lists and other windows."/>

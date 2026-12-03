@@ -11,9 +11,12 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/sprite_animation.h"
 #include "rendering/core/walk_animation.h"
+#include "rendering/core/creature_animation_sprite.h"
+#include "rendering/core/drawing_options.h"
 #include "rendering/core/light_buffer.h"
 #include "rendering/core/render_view.h"
 #include "rendering/core/render_frame_context.h"
+#include "rendering/utilities/pattern_calculator.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <spdlog/spdlog.h>
 
@@ -81,6 +84,48 @@ namespace {
 		const int displacement_y = displacement_sprite ? displacement_sprite->getDrawOffset().second : 0;
 		light_buffer.AddScreenLight(screen_x - displacement_x + TILE_SIZE / 2, screen_y - displacement_y + TILE_SIZE / 2, view, light);
 	}
+
+	void blitOutfitLayer(
+		SpriteBatch& sprite_batch,
+		SpriteDrawer* sprite_drawer,
+		GameSprite& sprite,
+		int base_x,
+		int base_y,
+		Direction dir,
+		int pattern_y,
+		int pattern_z,
+		const Outfit& outfit,
+		int frame,
+		const DrawColor& color,
+		float depth,
+		const GameSprite::SpriteLayoutMetrics* precomputed_metrics = nullptr
+	) {
+		if (sprite.width == 1 && sprite.height == 1) {
+			if (const AtlasRegion* region = sprite.getAtlasRegion(0, 0, static_cast<int>(dir), pattern_y, pattern_z, outfit, frame)) {
+				sprite_drawer->glBlitAtlasQuad(sprite_batch, base_x, base_y, region, color, 0.0f, 0u, depth);
+			}
+			return;
+		}
+
+		const GameSprite::SpriteLayoutMetrics& metrics = precomputed_metrics
+			? *precomputed_metrics
+			: sprite.getOutfitLayoutMetrics(static_cast<int>(dir), pattern_y, pattern_z, frame);
+
+		int x_offset = 0;
+		for (int cx = 0; cx < metrics.num_columns; ++cx) {
+			int y_offset = 0;
+			for (int cy = 0; cy < metrics.num_rows; ++cy) {
+				if (const AtlasRegion* region
+					= sprite.getAtlasRegion(cx, cy, static_cast<int>(dir), pattern_y, pattern_z, outfit, frame)) {
+					sprite_drawer->glBlitAtlasQuad(
+						sprite_batch, base_x - x_offset, base_y - y_offset, region, color, 0.0f, 0u, depth
+					);
+				}
+				y_offset += metrics.row_heights[cy];
+			}
+			x_offset += metrics.column_widths[cx];
+		}
+	}
 }
 
 void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprite_drawer, int screenx, int screeny, const Creature* c, const CreatureDrawOptions& options) {
@@ -100,6 +145,10 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 	GraphicManager& gfx = options.ctx->gfx;
 	const ItemDefinitionStore& item_defs = options.ctx->item_definitions;
 
+	const bool animate_creatures
+		= rme::rendering::animation::AnimateCreaturesAtZoom(options.ctx->options.show_creature_animation, options.ctx->view.zoom);
+	const int64_t creature_elapsed_ms = options.ctx->creature_elapsed_ms;
+
 	if (outfit.lookItem != 0) {
 		const auto definition = item_defs.get(outfit.lookItem);
 		if (definition) {
@@ -107,9 +156,21 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 			if (spr && options.light_buffer && options.view && spr->hasLight()) {
 				registerCreatureSpriteLight(*options.light_buffer, *options.view, *spr, screenx, screeny, spr->getLight(), false);
 			}
-			sprite_drawer->BlitSprite(sprite_batch, screenx, screeny, spr, options.color, options.ctx);
+			SpritePatterns patterns;
+			if (spr && spr->isAnimated() && animate_creatures && !options.preview_local_player) {
+				patterns.frame = spr->getAnimationFrame(creature_elapsed_ms);
+			}
+			sprite_drawer->BlitSprite(sprite_batch, screenx, screeny, spr, options.color, options.ctx, options.depth, &patterns);
 			if (spr && options.light_buffer && options.view && options.preview_local_player) {
-				registerCreatureCenterLight(*options.light_buffer, *options.view, screenx, screeny, spr, spr->hasLight() ? spr->getLight() : SpriteLight {}, options.preview_local_player);
+				registerCreatureCenterLight(
+					*options.light_buffer,
+					*options.view,
+					screenx,
+					screeny,
+					spr,
+					spr->hasLight() ? spr->getLight() : SpriteLight {},
+					options.preview_local_player
+				);
 			}
 		}
 	} else {
@@ -134,17 +195,22 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 			spr = walking_spr;
 		}
 
-		if (options.light_buffer && options.view && spr->hasLight()) {
-			registerCreatureSpriteLight(*options.light_buffer, *options.view, *spr, screenx, screeny, spr->getLight(), false);
-		}
-
-		// Resolve animation frame for creature
-		const long elapsed_time = options.ctx ? options.ctx->elapsed_time : 0;
+		// A standing outfit animates by the shared creature rules (Idle, AnimateAlways,
+		// walking_group fallback) while Show Creature Animation is on. The In-Game Preview's
+		// standing local player keeps its body still, as before; its mount still animates.
 		int resolvedFrame = 0;
 		if (walking) {
 			resolvedFrame = WalkAnimation::Frame(spr->frames, options.walkProgress, walking_spr != nullptr);
-		} else if (spr->isAnimated() && !options.preview_local_player) {
-			resolvedFrame = spr->getAnimationFrame(elapsed_time);
+		} else {
+			const auto standing = rme::rendering::animation::ResolveStandingCreatureSprite(
+				*spr, animate_creatures && !options.preview_local_player, creature_elapsed_ms
+			);
+			spr = standing.sprite;
+			resolvedFrame = standing.frame;
+		}
+
+		if (options.light_buffer && options.view && spr->hasLight()) {
+			registerCreatureSpriteLight(*options.light_buffer, *options.view, *spr, screenx, screeny, spr->getLight(), false);
 		}
 
 		// mount and addon drawing thanks to otc code
@@ -157,6 +223,16 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 				if (walking_mount) {
 					mountSpr = walking_mount;
 				}
+				int mount_frame = 0;
+				if (walking) {
+					mount_frame = WalkAnimation::Frame(mountSpr->frames, options.walkProgress, walking_mount != nullptr);
+				} else {
+					const auto standing_mount = rme::rendering::animation::ResolveStandingCreatureSprite(
+						*mountSpr, animate_creatures, creature_elapsed_ms
+					);
+					mountSpr = standing_mount.sprite;
+					mount_frame = standing_mount.frame;
+				}
 				// Generate mount colors and metrics once so rendering and light placement stay aligned.
 				Outfit mountOutfit;
 				mountOutfit.lookType = drawOutfit->lookMount;
@@ -166,16 +242,8 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 				mountOutfit.lookLegs = drawOutfit->lookMountLegs;
 				mountOutfit.lookFeet = drawOutfit->lookMountFeet;
 				const auto mount_draw_offset = mountSpr->getDrawOffset();
-				const bool is_simple_mount = (mountSpr->width == 1 && mountSpr->height == 1);
 				GameSprite::SpriteLayoutMetrics mount_metrics {};
 				bool has_mount_metrics = false;
-
-				int mount_frame = 0;
-				if (walking) {
-					mount_frame = WalkAnimation::Frame(mountSpr->frames, options.walkProgress, walking_mount != nullptr);
-				} else if (mountSpr->isAnimated()) {
-					mount_frame = mountSpr->getAnimationFrame(elapsed_time);
-				}
 
 				if (options.light_buffer && options.view && mountSpr->hasLight()) {
 					mount_metrics = mountSpr->getOutfitLayoutMetrics(static_cast<int>(dir), 0, 0, mount_frame);
@@ -185,40 +253,21 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 
 				const int mount_base_x = screenx - mount_draw_offset.first;
 				const int mount_base_y = screeny - mount_draw_offset.second;
-				if (is_simple_mount) {
-					const AtlasRegion* region = mountSpr->getAtlasRegion(0, 0, static_cast<int>(dir), 0, 0, mountOutfit, mount_frame);
-					if (region) {
-						sprite_drawer->glBlitAtlasQuad(
-							sprite_batch,
-							mount_base_x,
-							mount_base_y,
-							region,
-							options.color
-						);
-					}
-				} else {
-					if (!has_mount_metrics) {
-						mount_metrics = mountSpr->getOutfitLayoutMetrics(static_cast<int>(dir), 0, 0, mount_frame);
-					}
-					int mount_x_offset = 0;
-					for (int cx = 0; cx < mount_metrics.num_columns; ++cx) {
-						int mount_y_offset = 0;
-						for (int cy = 0; cy < mount_metrics.num_rows; ++cy) {
-							const AtlasRegion* region = mountSpr->getAtlasRegion(cx, cy, static_cast<int>(dir), 0, 0, mountOutfit, mount_frame);
-							if (region) {
-								sprite_drawer->glBlitAtlasQuad(
-									sprite_batch,
-									mount_base_x - mount_x_offset,
-									mount_base_y - mount_y_offset,
-									region,
-									options.color
-								);
-							}
-							mount_y_offset += mount_metrics.row_heights[cy];
-						}
-						mount_x_offset += mount_metrics.column_widths[cx];
-					}
-				}
+				blitOutfitLayer(
+					sprite_batch,
+					sprite_drawer,
+					*mountSpr,
+					mount_base_x,
+					mount_base_y,
+					dir,
+					0,
+					0,
+					mountOutfit,
+					mount_frame,
+					options.color,
+					options.depth,
+					has_mount_metrics ? &mount_metrics : nullptr
+				);
 
 				pattern_z = (spr->pattern_z > 1) ? 1 : 0;
 			}
@@ -229,55 +278,28 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 		const int base_x = screenx - sprite_draw_offset.first;
 		const int base_y = screeny - sprite_draw_offset.second;
 		for (int pattern_y = 0; pattern_y < spr->pattern_y; pattern_y++) {
-
-				// continue if we dont have this addon
-				if (pattern_y > 0) {
-					if ((pattern_y - 1 >= 31) || !(drawOutfit->lookAddon & (1 << (pattern_y - 1)))) {
-						continue;
-					}
-				}
-
-				if (spr->width == 1 && spr->height == 1) {
-					const AtlasRegion* region = spr->getAtlasRegion(0, 0, static_cast<int>(dir), pattern_y, pattern_z, *drawOutfit, resolvedFrame);
-					if (region) {
-						sprite_drawer->glBlitAtlasQuad(
-							sprite_batch,
-							base_x,
-							base_y,
-							region,
-							options.color,
-							0.0f,
-							0u,
-							options.depth
-						);
-					}
+			// continue if we dont have this addon
+			if (pattern_y > 0) {
+				if ((pattern_y - 1 >= 31) || !(drawOutfit->lookAddon & (1 << (pattern_y - 1)))) {
 					continue;
 				}
-
-				const auto sprite_metrics = spr->getOutfitLayoutMetrics(static_cast<int>(dir), pattern_y, pattern_z, resolvedFrame);
-
-				int sprite_x_offset = 0;
-				for (int cx = 0; cx < sprite_metrics.num_columns; ++cx) {
-					int sprite_y_offset = 0;
-					for (int cy = 0; cy < sprite_metrics.num_rows; ++cy) {
-						const AtlasRegion* region = spr->getAtlasRegion(cx, cy, static_cast<int>(dir), pattern_y, pattern_z, *drawOutfit, resolvedFrame);
-						if (region) {
-							sprite_drawer->glBlitAtlasQuad(
-								sprite_batch,
-								base_x - sprite_x_offset,
-								base_y - sprite_y_offset,
-								region,
-								options.color,
-								0.0f,
-								0u,
-								options.depth
-							);
-						}
-						sprite_y_offset += sprite_metrics.row_heights[cy];
-					}
-					sprite_x_offset += sprite_metrics.column_widths[cx];
-				}
 			}
+
+			blitOutfitLayer(
+				sprite_batch,
+				sprite_drawer,
+				*spr,
+				base_x,
+				base_y,
+				dir,
+				pattern_y,
+				pattern_z,
+				*drawOutfit,
+				resolvedFrame,
+				options.color,
+				options.depth
+			);
+		}
 
 		if (options.light_buffer && options.view && options.preview_local_player) {
 			registerCreatureCenterLight(*options.light_buffer, *options.view, screenx, screeny, mountSpr ? mountSpr : spr, spr->hasLight() ? spr->getLight() : SpriteLight {}, options.preview_local_player);

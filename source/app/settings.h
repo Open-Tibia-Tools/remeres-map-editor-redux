@@ -58,7 +58,7 @@ namespace Config {
         SHOW_ITEMS,
         SHOW_BLOCKING,
         SHOW_TOOLTIPS,
-        SHOW_PREVIEW,
+        SHOW_PREVIEW, // Show > Show Tile Animation (key kept from the former combined Show Animation)
         SHOW_WALL_HOOKS,
         SHOW_AS_MINIMAP,
         SHOW_ONLY_TILEFLAGS,
@@ -308,6 +308,7 @@ namespace Config {
         MAP_TOOLTIP_TILE_SIZE,
         UI_TILE_ANIMATION_MODE,
         UI_SPRITE_FILTERING,
+        SHOW_CREATURE_ANIMATION,
 
         LAST,
     };

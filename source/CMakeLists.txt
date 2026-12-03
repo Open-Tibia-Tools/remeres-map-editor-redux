@@ -206,6 +206,8 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/palette/panels/brush_panel.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/sprite_animation.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/walk_animation.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/core/creature_animation.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/core/creature_animation_sprite.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/atlas_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/chunk_cache_manager.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/chunk_tile_mask.h
@@ -721,6 +723,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/palette/panels/brush_palette_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/panels/brush_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/sprite_animation.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/core/creature_animation_sprite.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/atlas_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/chunk_cache_manager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/rendering/core/coordinate_mapper.cpp
