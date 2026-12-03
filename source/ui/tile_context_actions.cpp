@@ -56,11 +56,9 @@ namespace {
 	) {
 		BulkSpawnValueDialog dialog(g_gui.root, options);
 		if (dialog.ShowModal() != wxID_OK) {
-			dialog.Destroy();
 			return;
 		}
 		const int chosen_value = dialog.GetValue();
-		dialog.Destroy();
 
 		const std::size_t updated = apply_fn(chosen_value);
 		if (updated > 0) {
