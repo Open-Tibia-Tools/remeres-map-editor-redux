@@ -60,6 +60,8 @@ struct CachedChunk {
 	// False when the chunk was baked at a zoom where items are not drawn, so the
 	// item range is missing and the chunk must be re-baked if items come back.
 	bool baked_with_items = true;
+	// False when animated ground/items were baked at frame 0 (Show Tile Animation off).
+	bool baked_with_tile_animation = false;
 	// False when the last bake had to skip sprites that were not uploaded yet. Such a chunk
 	// is re-baked so the sprites appear as soon as the sprite preloader has loaded them.
 	bool is_complete = true;
@@ -115,6 +117,7 @@ struct CachedChunk {
 		is_dirty(other.is_dirty),
 		is_empty(other.is_empty),
 		baked_with_items(other.baked_with_items),
+		baked_with_tile_animation(other.baked_with_tile_animation),
 		is_complete(other.is_complete),
 		rebake_attempts(other.rebake_attempts),
 		rebake_at_ms(other.rebake_at_ms),
@@ -154,6 +157,7 @@ struct CachedChunk {
 			is_dirty = other.is_dirty;
 			is_empty = other.is_empty;
 			baked_with_items = other.baked_with_items;
+			baked_with_tile_animation = other.baked_with_tile_animation;
 			is_complete = other.is_complete;
 			rebake_attempts = other.rebake_attempts;
 			rebake_at_ms = other.rebake_at_ms;

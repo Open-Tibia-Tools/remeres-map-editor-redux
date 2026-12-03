@@ -305,12 +305,10 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_as_minimap = new_show_as_minimap;
 	show_only_colors = new_show_only_colors;
 	show_only_modified = new_show_only_modified;
-	if (new_show_tile_animation != show_tile_animation) {
-		if (new_show_tile_animation) {
-			g_graphics.resumeAnimation();
-		} else {
-			g_graphics.pauseAnimation();
-		}
+	if (new_show_tile_animation) {
+		g_graphics.resumeAnimation();
+	} else {
+		g_graphics.pauseAnimation();
 	}
 	show_tile_animation = new_show_tile_animation;
 	show_creature_animation = new_show_creature_animation;

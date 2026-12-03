@@ -343,6 +343,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	uint16_t creature_step_ms = 0;
 	bool has_animated_creatures = false;
 	const bool creatures_drawn_dynamic = rme::rendering::animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
+	const std::optional<int64_t> tile_elapsed = ctx.options.show_tile_animation ? std::optional<int64_t>(ctx.elapsed_time) : std::nullopt;
 	bake_buffer_.clear();
 	scratch_sync_slots_.clear();
 	chunk.dynamic_tile_mask.clear();
@@ -361,6 +362,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 		chunk.is_dirty = false;
 		chunk.instance_count = 0;
 		chunk.baked_with_items = bake_items;
+		chunk.baked_with_tile_animation = ctx.options.show_tile_animation;
 		chunk.is_complete = true;
 		chunk.rebake_attempts = 0;
 		chunk.force_load = false;
@@ -660,7 +662,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 				} else if (git && !git.isMetaItem()) {
 					GameSprite* gspr = ctx.gfx.getGameSprite(git.clientId());
 					if (gspr) {
-						const SpritePatterns g_pat = PatternCalculator::Calculate(gspr, git, tile->ground.get(), tile, Position(x, y, z), ctx.elapsed_time);
+						const SpritePatterns g_pat = PatternCalculator::Calculate(gspr, git, tile->ground.get(), tile, Position(x, y, z), tile_elapsed);
 						if (!gspr->isSimpleAndLoaded()) {
 							rme::collectTileSprites(gspr, g_pat.x, g_pat.y, g_pat.z, g_pat.frame);
 						}
@@ -724,7 +726,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 					continue;
 				}
 
-				const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), ctx.elapsed_time);
+				const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), tile_elapsed);
 				if (!ispr->isSimpleAndLoaded()) {
 					rme::collectTileSprites(ispr, i_pat.x, i_pat.y, i_pat.z, i_pat.frame);
 				}
@@ -837,7 +839,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 					const int item_x = x * 32 - elev - draw_offset_x;
 					const int item_y = y * 32 - elev - draw_offset_y;
 
-					const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), ctx.elapsed_time);
+					const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), tile_elapsed);
 					if (!ispr->isSimpleAndLoaded()) {
 						rme::collectTileSprites(ispr, i_pat.x, i_pat.y, i_pat.z, i_pat.frame);
 					}
@@ -932,6 +934,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	uploadChunk(chunk, *upload_buffer);
 	chunk.is_dirty = false;
 	chunk.baked_with_items = bake_items;
+	chunk.baked_with_tile_animation = ctx.options.show_tile_animation;
 	chunk.creature_animation_step_ms = creature_step_ms;
 	chunk.has_animated_creatures = has_animated_creatures;
 	chunk.creatures_drawn_dynamic = creatures_drawn_dynamic;
@@ -1140,8 +1143,12 @@ void ChunkCacheManager::renderFloorTerrain(
 			const auto patch_start = std::chrono::steady_clock::now();
 			if (!refreshAnimatedFrames(chunk, ctx.elapsed_time)) {
 				chunk.is_dirty = true;
+			} else {
+				chunk.baked_with_tile_animation = true;
 			}
 			frame_bake_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - patch_start).count();
+		} else if (!chunk.is_dirty && !chunk.animated_runs.empty() && !ctx.options.show_tile_animation && chunk.baked_with_tile_animation) {
+			chunk.is_dirty = true;
 		}
 
 		// On-screen test drives both the bake budget and the draw cull below.
