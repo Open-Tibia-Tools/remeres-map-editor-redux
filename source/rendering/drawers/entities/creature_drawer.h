@@ -15,8 +15,10 @@ class SpriteDrawer;
 class SpriteBatch;
 
 #include <optional>
+#include <utility>
 #include "map/position.h"
 
+class GraphicManager;
 struct LightBuffer;
 struct RenderView;
 struct RenderFrameContext;
@@ -42,6 +44,8 @@ public:
 
 	void BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprite_drawer, int screenx, int screeny, const Creature* c, const CreatureDrawOptions& options = {});
 	void BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprite_drawer, int screenx, int screeny, const Outfit& outfit, Direction dir, const CreatureDrawOptions& options = {});
+
+	[[nodiscard]] static std::pair<int, int> ResolveSpriteDisplacement(const Outfit& outfit, GraphicManager& gfx);
 };
 
 #endif

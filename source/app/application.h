@@ -48,6 +48,7 @@ public:
 	virtual void MacOpenFiles(const wxArrayString& fileNames);
 	virtual int OnExit();
 	virtual int OnRun() override;
+	virtual int FilterEvent(wxEvent& event) override;
 	void Unload();
 
 private:

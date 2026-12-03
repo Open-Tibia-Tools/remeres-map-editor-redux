@@ -436,3 +436,14 @@ rme_add_full_editor_test(test_ground_border_roundtrip tests/test_ground_border_r
 target_link_libraries(test_ground_border_roundtrip PRIVATE Catch2::Catch2WithMain)
 target_compile_definitions(test_ground_border_roundtrip PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME test_ground_border_roundtrip COMMAND test_ground_border_roundtrip)
+
+# --- Unit tests for OTClient-faithful creature name, health bar, and spawn timer layout ---
+rme_add_catch2_test(test_creature_label_layout tests/test_creature_label_layout.cpp)
+
+# --- Full-editor tests for bulk spawn radius and monster spawn timer operations (including undo/redo) ---
+rme_add_full_editor_test(test_bulk_spawn_operations tests/test_bulk_spawn_operations.cpp)
+target_link_libraries(test_bulk_spawn_operations PRIVATE Catch2::Catch2WithMain)
+add_test(NAME test_bulk_spawn_operations COMMAND test_bulk_spawn_operations)
+
+# --- Unit tests for system-wide standard font decision logic ---
+rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)

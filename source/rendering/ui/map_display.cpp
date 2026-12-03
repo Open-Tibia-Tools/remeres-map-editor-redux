@@ -270,7 +270,7 @@ void MapCanvas::DrawOverlays(NVGcontext* vg, const DrawingOptions& options) {
 
 	TextRenderer::BeginFrame(vg, GetSize().x, GetSize().y, GetContentScaleFactor());
 
-	if (options.show_creatures) {
+	if (options.show_creatures && (options.show_creature_names || options.show_creature_timers)) {
 		drawer->DrawCreatureNames(vg);
 	}
 	if (options.show_tooltips || options.show_houses || options.show_waypoints || options.show_towns || options.show_zones) {

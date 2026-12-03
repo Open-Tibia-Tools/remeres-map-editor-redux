@@ -193,6 +193,8 @@
 		<item name="Show Missing Ground" hotkey="" action="SHOW_MISSING_GROUND" help="Highlight hidden or structural missing-ground tiles."/>
 		<separator/>
 		<item name="Show creatures" hotkey="F" action="SHOW_CREATURES" help="Show creatures on the map."/>
+		<item name="Show Creature Names" action="SHOW_CREATURE_NAMES" help="Show creature names and health bars on the map."/>
+		<item name="Show Spawn Timers" action="SHOW_CREATURE_TIMERS" help="Show monster spawn timers on the map."/>
 		<item name="Show spawns" hotkey="S" action="SHOW_SPAWNS" help="Show spawns on the map."/>
 		<item name="Show special" hotkey="E" action="SHOW_SPECIAL" help="Show special tiles on the map, like PZ."/>
 		<item name="Show houses" hotkey="Ctrl+H" action="SHOW_HOUSES" help="Show houses on the map."/>

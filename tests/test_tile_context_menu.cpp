@@ -250,3 +250,37 @@ TEST_CASE("context menu row is the clicked row or the selected row from the keyb
 	REQUIRE_FALSE(row->is_ground);
 	REQUIRE(row->item_index == 0);
 }
+
+
+TEST_CASE("bulk spawn size and monster timer entries obey selection state on single and multi-tile selections", "[tile_context_menu]") {
+	Facts empty_facts;
+	empty_facts.selected_tile_count = 0;
+	empty_facts.has_selected_spawn = true;
+	empty_facts.has_selected_monster = true;
+	REQUIRE_FALSE(Has(Build(empty_facts), Command::ChangeSpawnSize));
+	REQUIRE_FALSE(Has(Build(empty_facts), Command::ChangeSpawnTimer));
+
+	Facts multi_spawn_only;
+	multi_spawn_only.selected_tile_count = 12;
+	multi_spawn_only.has_selected_spawn = true;
+	multi_spawn_only.has_selected_monster = false;
+	const auto spawn_entries = Build(multi_spawn_only);
+	REQUIRE(Has(spawn_entries, Command::ChangeSpawnSize));
+	REQUIRE_FALSE(Has(spawn_entries, Command::ChangeSpawnTimer));
+
+	Facts multi_both;
+	multi_both.selected_tile_count = 12;
+	multi_both.has_selected_spawn = true;
+	multi_both.has_selected_monster = true;
+	const auto both_entries = Build(multi_both);
+	REQUIRE(Has(both_entries, Command::ChangeSpawnSize));
+	REQUIRE(Has(both_entries, Command::ChangeSpawnTimer));
+
+	Facts single_monster_only;
+	single_monster_only.selected_tile_count = 1;
+	single_monster_only.has_selected_spawn = false;
+	single_monster_only.has_selected_monster = true;
+	const auto monster_entries = Build(single_monster_only);
+	REQUIRE_FALSE(Has(monster_entries, Command::ChangeSpawnSize));
+	REQUIRE(Has(monster_entries, Command::ChangeSpawnTimer));
+}

@@ -332,6 +332,7 @@ namespace rme::ui::dialogs {
             wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER
         )
     {
+        SetFont(Theme::GetFont());
         SetBackgroundColour(Theme::Get(Theme::Role::Surface));
         SetForegroundColour(Theme::Get(Theme::Role::Text));
         SetMinSize(FromDIP(wxSize(820, 560)));

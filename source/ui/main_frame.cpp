@@ -6,6 +6,7 @@
 
 #include "app/main.h"
 #include "ui/main_frame.h"
+#include "ui/theme.h"
 #include "ui/managers/status_manager.h"
 #include "ingame_preview/ingame_preview_manager.h"
 
@@ -42,6 +43,7 @@
 
 MainFrame::MainFrame(const wxString& title, const wxPoint& pos, const wxSize& size) :
 	wxFrame((wxFrame*)nullptr, -1, title, pos, size, wxDEFAULT_FRAME_STYLE) {
+	SetFont(Theme::GetFont());
 	// Receive idle events
 	SetExtraStyle(wxWS_EX_PROCESS_IDLE);
 
@@ -88,6 +90,7 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& pos, const wxSize& si
 
 	// Le sizer
 	g_gui.aui_manager = new wxAuiManager(this);
+	Theme::ApplyAuiArtFonts(g_gui.aui_manager);
 	g_gui.tabbook = new MapTabbook(this, wxID_ANY);
 
 	tool_bar = std::make_unique<MainToolBar>(this, g_gui.aui_manager);

@@ -394,8 +394,9 @@ void TileRenderer::RenderDynamicEntities(SpriteBatch& sprite_batch, const TileLo
 					.depth = creature_depth
 				});
 			}
-			if (creature_name_drawer) {
-				creature_name_drawer->addLabel(position, tile->creature->getName(), tile->creature.get());
+			if (creature_name_drawer && (options.show_creature_names || options.show_creature_timers)) {
+				const auto [dx, dy] = CreatureDrawer::ResolveSpriteDisplacement(tile->creature->getLookType(), ctx.gfx);
+				creature_name_drawer->addLabel(position, tile->creature->getName(), tile->creature.get(), dx, dy);
 			}
 		}
 

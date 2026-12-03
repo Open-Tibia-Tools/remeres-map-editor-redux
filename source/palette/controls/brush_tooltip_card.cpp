@@ -5,6 +5,7 @@
 #include "app/main.h"
 #include "app/preferences/preferences_model.h"
 #include "app/settings.h"
+#include "ui/theme.h"
 #include "palette/controls/brush_decay_check.h"
 #include "palette/controls/brush_tooltip_card.h"
 
@@ -781,7 +782,7 @@ namespace PaletteTooltip {
 
 	wxSize BrushTooltipCardRenderer::MeasurePrePaint(wxWindow* reference, float dpi_scale) const {
 		wxInfoDC dc(reference);
-		wxFont base_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+		wxFont base_font = Theme::GetFont(9, false);
 		const TextMeasureFn measure = [&](std::string_view text, float font_size) -> float {
 			if (text.empty()) {
 				return 0.0f;

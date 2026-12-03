@@ -368,6 +368,8 @@ bool Settings::IO(IOMode mode)
 	Bool(HIGHLIGHT_ITEMS, false);
 	Bool(HIGHLIGHT_LOCKED_DOORS, true);
 	Bool(SHOW_CREATURES, true);
+	Bool(SHOW_CREATURE_NAMES, true);
+	Bool(SHOW_CREATURE_TIMERS, true);
 	Bool(SHOW_HOUSES, true);
 	Bool(SHOW_ZONES, true);
 	Bool(SHOW_BLOCKING, false);

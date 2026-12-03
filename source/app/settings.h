@@ -309,6 +309,8 @@ namespace Config {
         UI_TILE_ANIMATION_MODE,
         UI_SPRITE_FILTERING,
         SHOW_CREATURE_ANIMATION,
+        SHOW_CREATURE_NAMES,
+        SHOW_CREATURE_TIMERS,
 
         LAST,
     };

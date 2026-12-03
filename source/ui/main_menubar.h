@@ -131,6 +131,8 @@ namespace MenuBar {
         SHOW_GRID,
         SHOW_EXTRA,
         SHOW_CREATURES,
+        SHOW_CREATURE_NAMES,
+        SHOW_CREATURE_TIMERS,
         SHOW_SPAWNS,
         SHOW_SPECIAL,
         SHOW_AS_MINIMAP,

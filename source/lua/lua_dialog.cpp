@@ -106,6 +106,7 @@ class CustomButton : public wxControl {
 public:
 	CustomButton(wxWindow* parent, wxWindowID id, const wxString& label, const wxPoint& pos = wxDefaultPosition, const wxSize& size = wxDefaultSize, long style = 0) :
 		wxControl(parent, id, pos, size, style | wxBORDER_NONE), m_label(label) {
+		SetFont(Theme::GetFont());
 		SetBackgroundStyle(wxBG_STYLE_PAINT);
 		Bind(wxEVT_PAINT, &CustomButton::OnPaint, this);
 		Bind(wxEVT_ENTER_WINDOW, &CustomButton::OnEnter, this);

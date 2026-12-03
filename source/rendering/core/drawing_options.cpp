@@ -34,6 +34,8 @@ void DrawingOptions::SetDefault() {
 	show_all_floors = true;
 	floor_visibility_mode = FloorVisibilityMode::ClientVisible;
 	show_creatures = true;
+	show_creature_names = true;
+	show_creature_timers = true;
 	show_spawns = true;
 	show_houses = true;
 	show_zones = true;
@@ -111,6 +113,8 @@ void DrawingOptions::SetIngame() {
 	show_all_floors = true;
 	floor_visibility_mode = FloorVisibilityMode::ClientVisible;
 	show_creatures = true;
+	show_creature_names = true;
+	show_creature_timers = false;
 	show_spawns = false;
 	show_houses = false;
 	show_zones = false;
@@ -193,6 +197,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_all_floors = settings.getBoolean(Config::SHOW_ALL_FLOORS);
 	const FloorVisibilityMode new_floor_visibility_mode = SanitizeFloorVisibilityMode(settings.getInteger(Config::FLOOR_VISIBILITY_MODE));
 	const bool new_show_creatures = settings.getBoolean(Config::SHOW_CREATURES);
+	const bool new_show_creature_names = settings.getBoolean(Config::SHOW_CREATURE_NAMES);
+	const bool new_show_creature_timers = settings.getBoolean(Config::SHOW_CREATURE_TIMERS);
 	const bool new_show_spawns = settings.getBoolean(Config::SHOW_SPAWNS);
 	const bool new_show_houses = settings.getBoolean(Config::SHOW_HOUSES);
 	const bool new_show_zones = settings.getBoolean(Config::SHOW_ZONES);
@@ -291,6 +297,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_all_floors = new_show_all_floors;
 	floor_visibility_mode = new_floor_visibility_mode;
 	show_creatures = new_show_creatures;
+	show_creature_names = new_show_creature_names;
+	show_creature_timers = new_show_creature_timers;
 	show_spawns = new_show_spawns;
 	show_houses = new_show_houses;
 	show_zones = new_show_zones;

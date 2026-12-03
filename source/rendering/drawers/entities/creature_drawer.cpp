@@ -306,3 +306,28 @@ void CreatureDrawer::BlitCreature(SpriteBatch& sprite_batch, SpriteDrawer* sprit
 		}
 	}
 }
+
+std::pair<int, int> CreatureDrawer::ResolveSpriteDisplacement(const Outfit& outfit, GraphicManager& gfx) {
+	if (outfit.lookItem != 0) {
+		return { 0, 0 };
+	}
+
+	if (outfit.lookMount != 0) {
+		if (const GameSprite* mount_spr = gfx.getCreatureSprite(outfit.lookMount)) {
+			return { static_cast<int>(mount_spr->drawoffset_x), static_cast<int>(mount_spr->drawoffset_y) };
+		}
+	}
+
+	int look_type = outfit.lookType;
+	if (look_type == 0) {
+		look_type = DEFAULT_UNKNOWN_CREATURE_OUTFIT.lookType;
+	}
+	const GameSprite* spr = gfx.getCreatureSprite(look_type);
+	if (!spr && look_type != DEFAULT_UNKNOWN_CREATURE_OUTFIT.lookType) {
+		spr = gfx.getCreatureSprite(DEFAULT_UNKNOWN_CREATURE_OUTFIT.lookType);
+	}
+	if (!spr) {
+		return { 0, 0 };
+	}
+	return { static_cast<int>(spr->drawoffset_x), static_cast<int>(spr->drawoffset_y) };
+}

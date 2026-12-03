@@ -70,6 +70,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/copy_operations.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/draw_operations.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/selection_operations.h
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/bulk_spawn_operations.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/map_version_changer.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/unreachable_cleaner.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/spawn_validator.h
@@ -271,6 +272,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/cursors/drag_shadow_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/cursors/live_cursor_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_label_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_name_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/item_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/sprite_drawer.h
@@ -347,9 +349,11 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_config/client_config_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/preferences/preferences_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/theme_contrast.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/theme_font.h
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_presentation.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/bulk_spawn_value_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/floor_below_offset_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.h
@@ -612,6 +616,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/copy_operations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/draw_operations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/selection_operations.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/editor/operations/bulk_spawn_operations.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/magic_wand.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/magic_wand_plan.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/map_version_changer.cpp
@@ -826,6 +831,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/nanovg_tooltip_popup.cpp
 
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/client_mismatch_dialog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/bulk_spawn_value_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/floor_below_offset_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/goto_position_dialog.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/remove_unreachable_dialog.cpp

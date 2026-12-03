@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "app/main.h"
+#include "ui/theme.h"
 #include "ui/toolbar/toolbar_layout.h"
 
 void ToolbarLayout::Configure(wxAuiManager* manager, ToolbarRegistry* registry) {
@@ -10,20 +11,19 @@ void ToolbarLayout::Configure(wxAuiManager* manager, ToolbarRegistry* registry) 
 		return;
 	}
 
+	const auto addToolbarPane = [manager](auto* tb, const wxString& pane_name, int position) {
+		if (!tb) {
+			return;
+		}
+		wxAuiToolBar* toolbar = tb->GetToolbar();
+		Theme::ApplyAuiArtFonts(toolbar);
+		manager->AddPane(toolbar, wxAuiPaneInfo().Name(pane_name).ToolbarPane().Top().Row(0).Position(position).Floatable(false));
+	};
+
 	// Add panes at top dock row 0 with 0-indexed positions and grippers
-	if (auto tb = registry->GetStandardToolbar()) {
-		manager->AddPane(tb->GetToolbar(), wxAuiPaneInfo().Name(StandardToolBar::PANE_NAME).ToolbarPane().Top().Row(0).Position(0).Floatable(false));
-	}
-	if (auto tb = registry->GetSizeToolbar()) {
-		manager->AddPane(tb->GetToolbar(), wxAuiPaneInfo().Name(SizeToolBar::PANE_NAME).ToolbarPane().Top().Row(0).Position(1).Floatable(false));
-	}
-	if (auto tb = registry->GetBrushToolbar()) {
-		manager->AddPane(tb->GetToolbar(), wxAuiPaneInfo().Name(BrushToolBar::PANE_NAME).ToolbarPane().Top().Row(0).Position(2).Floatable(false));
-	}
-	if (auto tb = registry->GetLightToolbar()) {
-		manager->AddPane(tb->GetToolbar(), wxAuiPaneInfo().Name(LightToolBar::PANE_NAME).ToolbarPane().Top().Row(0).Position(3).Floatable(false));
-	}
-	if (auto tb = registry->GetPositionToolbar()) {
-		manager->AddPane(tb->GetToolbar(), wxAuiPaneInfo().Name(PositionToolBar::PANE_NAME).ToolbarPane().Top().Row(0).Position(4).Floatable(false));
-	}
+	addToolbarPane(registry->GetStandardToolbar(), StandardToolBar::PANE_NAME, 0);
+	addToolbarPane(registry->GetSizeToolbar(), SizeToolBar::PANE_NAME, 1);
+	addToolbarPane(registry->GetBrushToolbar(), BrushToolBar::PANE_NAME, 2);
+	addToolbarPane(registry->GetLightToolbar(), LightToolBar::PANE_NAME, 3);
+	addToolbarPane(registry->GetPositionToolbar(), PositionToolBar::PANE_NAME, 4);
 }

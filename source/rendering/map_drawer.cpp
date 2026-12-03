@@ -399,14 +399,17 @@ void MapDrawer::DrawLassoOverlay(NVGcontext* vg, std::span<const LassoScreenPoin
 }
 
 void MapDrawer::DrawCreatureNames(NVGcontext* vg) {
-	if (options.show_creatures && !creature_name_drawer.empty() && view.zoom <= 10.0f) {
-		creature_name_drawer.draw(vg, view);
+	if (options.show_creatures && (options.show_creature_names || options.show_creature_timers) && !creature_name_drawer.empty() && view.zoom <= 10.0f) {
+		creature_name_drawer.draw(vg, view, CreatureLabelDrawOptions {
+			.show_names = options.show_creature_names,
+			.show_timers = options.show_creature_timers
+		});
 	}
 }
 
 bool MapDrawer::hasOverlays() {
 	const bool can_read_labels = view.zoom <= 10.0f;
-	if (options.show_creatures && !creature_name_drawer.empty() && can_read_labels) {
+	if (options.show_creatures && (options.show_creature_names || options.show_creature_timers) && !creature_name_drawer.empty() && can_read_labels) {
 		return true;
 	}
 	if (!tooltip_drawer.empty() && can_read_labels) {
