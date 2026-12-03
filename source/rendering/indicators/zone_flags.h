@@ -52,6 +52,29 @@ inline constexpr uint32_t ZONE_FLAG_HOUSE_GROUND    = 1u << 24; // Bit 24: House
 inline constexpr uint32_t ZONE_FLAG_INDICATOR_SHIFT = 25u;
 inline constexpr uint32_t ZONE_FLAG_INDICATOR_MASK = 0x1Fu << ZONE_FLAG_INDICATOR_SHIFT;
 
+struct ZoneFlagsHalves {
+    float lo = 0.0f;
+    float hi = 0.0f;
+};
+
+/// Splits 32-bit zone_flags into two exact 16-bit integer floats (0..65535) to avoid
+/// GPU driver bugs with integer vertex attributes (glVertexArrayAttribIFormat).
+[[nodiscard]] constexpr ZoneFlagsHalves PackZoneFlagsHalves(uint32_t zone_flags) noexcept
+{
+    return {
+        static_cast<float>(zone_flags & 0xFFFFu),
+        static_cast<float>((zone_flags >> 16u) & 0xFFFFu),
+    };
+}
+
+/// Reconstructs 32-bit zone_flags from two 16-bit float halves using nearest-integer rounding.
+[[nodiscard]] constexpr uint32_t UnpackZoneFlagsHalves(float lo, float hi) noexcept
+{
+    const uint32_t lo_bits = static_cast<uint32_t>(lo + 0.5f) & 0xFFFFu;
+    const uint32_t hi_bits = static_cast<uint32_t>(hi + 0.5f) & 0xFFFFu;
+    return lo_bits | (hi_bits << 16u);
+}
+
 [[nodiscard]] constexpr uint32_t MakeIndicatorZoneFlag(uint8_t indicator_type) noexcept {
     return (static_cast<uint32_t>(indicator_type) & 0x1Fu) << ZONE_FLAG_INDICATOR_SHIFT;
 }

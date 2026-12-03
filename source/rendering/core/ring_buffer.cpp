@@ -5,6 +5,8 @@
 #include <cstring>
 #include <utility>
 
+RingBuffer::RingBuffer() = default;
+
 RingBuffer::~RingBuffer() {
 	cleanup();
 }
@@ -104,7 +106,8 @@ void RingBuffer::cleanup() {
 		buffer_.reset();
 	}
 
-	initialized_ = false;
+    current_section_ = 0;
+    initialized_ = false;
 }
 
 GLuint RingBuffer::getBufferId() const {
@@ -146,25 +149,15 @@ void RingBuffer::signalFinished() {
 		return;
 	}
 
-	// Insert fence for this section
-	fences_[current_section_].reset(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
+    GLsync sync = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) {
+        spdlog::warn("RingBuffer: glFenceSync failed on section {}, draining GPU with glFinish()", current_section_);
+        glFinish();
+    }
+    fences_[current_section_].reset(sync);
 
-	// Advance to next section
+    // Advance to next section
 	current_section_ = (current_section_ + 1) % BUFFER_COUNT;
-}
-
-void RingBuffer::advance() {
-	if (!initialized_) {
-		return;
-	}
-	current_section_ = (current_section_ + 1) % BUFFER_COUNT;
-}
-
-void RingBuffer::fence(size_t section_index) {
-	if (!initialized_ || section_index >= BUFFER_COUNT) {
-		return;
-	}
-	fences_[section_index].reset(glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0));
 }
 
 size_t RingBuffer::getCurrentSectionOffset() const {

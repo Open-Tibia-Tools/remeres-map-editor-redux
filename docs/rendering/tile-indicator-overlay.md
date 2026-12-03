@@ -27,6 +27,7 @@ sprite_batch.draw(draw_x, draw_y, 32.0f, 32.0f, *white_pixel, 1.0f, 1.0f, 1.0f, 
 
 ## 4. Invariants & Pitfalls
 - `SpriteBatch` indicator IDs occupy bits `25..29` (`0x1Fu`); bits `0..24` belong to zone/blocking/house flags, and `30..31` remain free.
+- `SpriteInstance` packs `uint32_t zone_flags` as two exact 16-bit integer `GL_FLOAT` attributes (`zone_flags_lo`, `zone_flags_hi` via `PackZoneFlagsHalves`) at `location = 7` (`vec2 aZoneFlags`) and reconstructs `vZoneFlags` in the vertex shader (`uint(aZoneFlags.x + 0.5) | (uint(aZoneFlags.y + 0.5) << 16u)`). Never use `glVertexArrayAttribIFormat` (`GL_UNSIGNED_INT`) or raw single-`float` bitcasts (denormal/24-bit precision loss).
 - `ChunkShader` extracts only 4 bits (`1..11`); overlay-only IDs (`>= 12`, including `MissingGround = 18`) must pass `0` for their visibility uniform in `chunk_shader.h`.
 - `uShowMissingGround` gates `TileIndicatorType::MissingGround` (`0` = hidden, `1` = visible) in `indicator_shader.h`.
 - Keep `evaluateTileIndicator` parameter lists in sync across both `chunk_shader.h` and `sprite_batch_shader.h`.
