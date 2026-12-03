@@ -444,3 +444,6 @@ rme_add_catch2_test(test_creature_label_layout tests/test_creature_label_layout.
 rme_add_full_editor_test(test_bulk_spawn_operations tests/test_bulk_spawn_operations.cpp)
 target_link_libraries(test_bulk_spawn_operations PRIVATE Catch2::Catch2WithMain)
 add_test(NAME test_bulk_spawn_operations COMMAND test_bulk_spawn_operations)
+
+# --- Unit tests for system-wide standard font decision logic ---
+rme_add_catch2_test(test_theme_font tests/test_theme_font.cpp)

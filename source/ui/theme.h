@@ -5,6 +5,9 @@
 #include <wx/settings.h>
 
 class Brush;
+class wxAuiManager;
+class wxAuiNotebook;
+class wxAuiToolBar;
 
 class Theme {
 public:
@@ -102,6 +105,11 @@ public:
 	}
 
 	static const wxString& StandardFontFace();
+	static bool ApplyStandardFont(wxWindow* window);
+	static bool ApplyStandardFontRecursive(wxWindow* window);
+	static void ApplyAuiArtFonts(wxAuiManager* manager);
+	static void ApplyAuiArtFonts(wxAuiNotebook* notebook);
+	static void ApplyAuiArtFonts(wxAuiToolBar* toolbar);
 
 	static wxFont GetFont(int pointSize = 9, bool bold = false) {
 		wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);

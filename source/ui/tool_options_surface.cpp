@@ -732,6 +732,7 @@ wxBitmap ToolOptionsSurface::CreateBrushBitmap(Brush* brush) const {
 	wxMemoryDC dc(bitmap);
 	dc.SetBackground(*wxLIGHT_GREY_BRUSH);
 	dc.Clear();
+	dc.SetFont(Theme::GetFont(10, true));
 	dc.DrawLabel(wxstr(brush->getName()).Left(1), wxRect(wxPoint(0, 0), bitmap.GetSize()), wxALIGN_CENTER);
 	dc.SelectObject(wxNullBitmap);
 	return bitmap;

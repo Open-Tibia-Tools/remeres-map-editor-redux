@@ -90,6 +90,7 @@ MainFrame::MainFrame(const wxString& title, const wxPoint& pos, const wxSize& si
 
 	// Le sizer
 	g_gui.aui_manager = new wxAuiManager(this);
+	Theme::ApplyAuiArtFonts(g_gui.aui_manager);
 	g_gui.tabbook = new MapTabbook(this, wxID_ANY);
 
 	tool_bar = std::make_unique<MainToolBar>(this, g_gui.aui_manager);

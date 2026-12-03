@@ -45,6 +45,7 @@ TilesetGridToolbar::TilesetGridToolbar(wxWindow* parent, Actions actions, unsign
 	const wxColour iconColor = Theme::Get(Theme::Role::Text);
 
 	m_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, toolbarStyle);
+	Theme::ApplyAuiArtFonts(m_toolbar);
 	m_toolbar->SetToolBitmapSize(iconSize);
 	m_toolbar->SetMargins(1, 1, 1, 1);
 	m_toolbar->SetToolBorderPadding(2);
