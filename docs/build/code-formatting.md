@@ -27,5 +27,5 @@ git clang-format
 ## 4. Invariants & Pitfalls
 
 - `clang-format` 21 rejects `Standard: c++23` as an unknown enum; always use `Standard: Latest` for C++23 parsing.
-- In LLVM's `.clang-format-ignore`, trailing `/` and `**` do not match across subdirectories—keep `DisableFormat: true` `.clang-format` files inside `ext/`, `source/ext/`, and `source/protobuf/`.
+- In `.clang-format-ignore`, trailing `/` does not ignore directories (and LLVM 19 lacked `**` support): keep `DisableFormat: true` `.clang-format` files inside `ext/`, `source/ext/`, and `source/protobuf/`.
 - `git clang-format --diff` exits with `1` when formatting diffs exist and `>1` on invocation errors.
