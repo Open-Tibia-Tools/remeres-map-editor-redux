@@ -18,9 +18,12 @@
 #ifndef RME_UI_DIALOGS_BULK_SPAWN_VALUE_DIALOG_H_
 #define RME_UI_DIALOGS_BULK_SPAWN_VALUE_DIALOG_H_
 
-#include "app/main.h"
+#include <wx/dialog.h>
+#include <wx/string.h>
 
+class wxCommandEvent;
 class wxSpinCtrl;
+class wxWindow;
 
 struct BulkSpawnValueDialogOptions {
 	wxString title;
