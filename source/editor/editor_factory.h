@@ -1,10 +1,10 @@
 #ifndef RME_EDITOR_FACTORY_H
 #define RME_EDITOR_FACTORY_H
+#include "app/client_version.h"
+#include "app/main.h"
+#include "editor/persistence/map_load_options.h"
 #include <memory>
 #include <string_view>
-#include "app/main.h"
-#include "app/client_version.h"
-#include "editor/persistence/map_load_options.h"
 
 class Editor;
 class CopyBuffer;

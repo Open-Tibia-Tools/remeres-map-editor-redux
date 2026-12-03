@@ -16,10 +16,14 @@ Don't:
 
 ## 3. Minimal Usage
 ```cpp
-const auto id = SelectNewMapClientId(saved, "8.60", latest ? latest->getName() : "");
+const ClientVersion* latest = ClientVersion::getLatestVersion();
+const std::string defaultId = latest ? latest->getID() : std::string {};
+const auto id = SelectNewMapClientId(saved, "8.60", defaultId);
 // id == "8.60" when that profile is saved, else the default, else nullopt
-const MapVersionID otbm = SelectNewestMapVersion<MapVersionID>(profile.getMapVersionsSupported())
-	.value_or(MAP_OTBM_UNKNOWN);
+if (ClientVersion* chosen = ClientVersion::getForNewMap("8.60")) {
+	const MapVersionID otbm = SelectNewestMapVersion<MapVersionID>(chosen->getMapVersionsSupported())
+		.value_or(MAP_OTBM_UNKNOWN);
+}
 ```
 
 ## 4. Invariants & Pitfalls

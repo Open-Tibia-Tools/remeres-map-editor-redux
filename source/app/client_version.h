@@ -501,7 +501,7 @@ private:
 	std::string sprites_file;
     std::string items_db_file;
 
-    std::vector<MapVersionID> map_versions_supported;
+	std::vector<MapVersionID> map_versions_supported;
 	std::vector<ClientData> data_versions;
 	std::vector<ClientVersion*> extension_versions;
 

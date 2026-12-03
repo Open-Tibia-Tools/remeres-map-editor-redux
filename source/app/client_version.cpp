@@ -325,19 +325,18 @@ bool ClientVersion::saveVersions()
 // Client version class
 
 ClientVersion::ClientVersion(OtbVersion otb, std::string versionName, wxString path) :
-    otb(otb),
-    version(0),
-    name(versionName),
-    visible(false),
-    is_transparent(false),
-    is_extended(false),
-    has_frame_durations(false),
-    has_frame_groups(false),
-    data_path(path)
-{
-    ////
-    // Default transparency check (can be updated later or in load)
-    data_versions.push_back(ClientData());
+	otb(otb),
+	version(0),
+	name(versionName),
+	visible(false),
+	is_transparent(false),
+	is_extended(false),
+	has_frame_durations(false),
+	has_frame_groups(false),
+	data_path(path) {
+	////
+	// Default transparency check (can be updated later or in load)
+	data_versions.push_back(ClientData());
 }
 
 void ClientVersion::setVersion(uint32_t v)
@@ -360,14 +359,13 @@ ClientVersion* ClientVersion::getBestMatch(OtbVersionID id)
     return FindBestMatchInList(client_versions, id, latest_version);
 }
 
-ClientVersion* ClientVersion::getForNewMap(std::string_view selected_id)
-{
-    const auto savedCandidates = ToCandidates(client_versions);
-    const std::string defaultId = latest_version ? latest_version->getName() : std::string {};
-    if (const auto id = rme::app::client_config::SelectNewMapClientId(savedCandidates, selected_id, defaultId)) {
-        return get(*id);
-    }
-    return nullptr;
+ClientVersion* ClientVersion::getForNewMap(std::string_view selected_id) {
+	const auto savedCandidates = ToCandidates(client_versions);
+	const std::string defaultId = latest_version ? latest_version->getID() : std::string{};
+	if (const auto id = rme::app::client_config::SelectNewMapClientId(savedCandidates, selected_id, defaultId)) {
+		return get(*id);
+	}
+	return nullptr;
 }
 
 ClientVersion* ClientVersion::getByItemsVersion(uint32_t major, uint32_t minor)
@@ -714,8 +712,8 @@ bool ClientVersion::hasConfiguredClientPath() const
 
 MapVersionID ClientVersion::getPrefferedMapVersionID() const
 {
-    // MAP_OTBM_UNKNOWN stays the getter's existing contract for profiles that list no OTBM version.
-    return rme::app::client_config::SelectNewestMapVersion<MapVersionID>(map_versions_supported).value_or(MAP_OTBM_UNKNOWN);
+	// MAP_OTBM_UNKNOWN stays the getter's existing contract for profiles that list no OTBM version.
+	return rme::app::client_config::SelectNewestMapVersion<MapVersionID>(map_versions_supported).value_or(MAP_OTBM_UNKNOWN);
 }
 
 OtbVersion ClientVersion::getOTBVersion() const
@@ -757,11 +755,11 @@ void ClientVersion::backup()
     backup_data.has_frame_durations = has_frame_durations;
     backup_data.has_frame_groups = has_frame_groups;
     backup_data.client_path = client_path;
-    backup_data.data_path = data_path;
-    backup_data.otb = otb;
-    backup_data.data_versions = data_versions;
-    backup_data.map_versions_supported = map_versions_supported;
-    is_dirty = false;
+	backup_data.data_path = data_path;
+	backup_data.otb = otb;
+	backup_data.data_versions = data_versions;
+	backup_data.map_versions_supported = map_versions_supported;
+	is_dirty = false;
 }
 
 void ClientVersion::restore()
@@ -779,11 +777,11 @@ void ClientVersion::restore()
     has_frame_durations = backup_data.has_frame_durations;
     has_frame_groups = backup_data.has_frame_groups;
     client_path = backup_data.client_path;
-    data_path = backup_data.data_path;
-    otb = backup_data.otb;
-    data_versions = backup_data.data_versions;
-    map_versions_supported = backup_data.map_versions_supported;
-    is_dirty = false;
+	data_path = backup_data.data_path;
+	otb = backup_data.otb;
+	data_versions = backup_data.data_versions;
+	map_versions_supported = backup_data.map_versions_supported;
+	is_dirty = false;
 }
 
 std::unique_ptr<ClientVersion> ClientVersion::clone() const
@@ -799,12 +797,12 @@ std::unique_ptr<ClientVersion> ClientVersion::clone() const
     new_cv->metadata_file = metadata_file;
     new_cv->sprites_file = sprites_file;
     new_cv->items_db_file = items_db_file;
-    new_cv->map_versions_supported = map_versions_supported;
-    new_cv->data_versions = data_versions;
-    new_cv->client_path = client_path;
-    new_cv->description = description;
-    new_cv->item_definition_mode = item_definition_mode;
-    return new_cv;
+	new_cv->map_versions_supported = map_versions_supported;
+	new_cv->data_versions = data_versions;
+	new_cv->client_path = client_path;
+	new_cv->description = description;
+	new_cv->item_definition_mode = item_definition_mode;
+	return new_cv;
 }
 
 bool ClientVersion::isValid() const
