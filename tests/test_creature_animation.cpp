@@ -53,6 +53,10 @@ TEST_CASE("creature frames follow OTClient pacing across client generations", "[
 	// An out-of-range idle frame is clamped instead of reading past the frame count.
 	constexpr CreatureAnimationSpec bad_idle { .frames = 2, .has_explicit_durations = true, .idle_frame = 9, .idle_step_ms = 100 };
 	STATIC_CHECK(CreatureAnimationFrame(bad_idle, 0) == 1);
+
+	// Wide explicit durations (>= 65536 ms) must stay non-zero so animated outfits are not baked static.
+	constexpr CreatureAnimationSpec wide_idle { .frames = 2, .has_explicit_durations = true, .idle_frame = 1, .idle_step_ms = 65536 };
+	STATIC_CHECK(CreatureAnimationStepMs(wide_idle) == 65536);
 }
 
 TEST_CASE("map creatures are drawn per frame only when they animate inside the LOD range", "[creature_animation]")

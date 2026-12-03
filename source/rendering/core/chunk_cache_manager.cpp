@@ -908,9 +908,12 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	uint16_t sprite_step_ms = 0;
 	for (const AnimatedSpriteFrame& entry : chunk.animated_sprites) {
 		if (entry.sprite && entry.sprite->isAnimated()) {
-			const int step = entry.sprite->getFrameStepMs();
-			if (step > 0 && (sprite_step_ms == 0 || static_cast<uint32_t>(step) < sprite_step_ms)) {
-				sprite_step_ms = static_cast<uint16_t>(step);
+			const uint32_t raw_step = entry.sprite->getFrameStepMs();
+			if (raw_step > 0) {
+				const uint16_t step = static_cast<uint16_t>(std::min<uint32_t>(raw_step, 65000u));
+				if (sprite_step_ms == 0 || step < sprite_step_ms) {
+					sprite_step_ms = step;
+				}
 			}
 		}
 	}

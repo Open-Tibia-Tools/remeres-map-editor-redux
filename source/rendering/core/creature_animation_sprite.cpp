@@ -5,7 +5,9 @@
 
 #include "rendering/core/game_sprite.h"
 
+#include <algorithm>
 #include <chrono>
+#include <limits>
 
 namespace rme::rendering::animation {
 
@@ -26,13 +28,14 @@ namespace rme::rendering::animation {
 	CreatureAnimationSpec BuildCreatureSpec(const GameSprite& target_sprite, bool using_walking_group, int64_t elapsed_ms) noexcept {
 		const bool has_explicit_durations = target_sprite.animation_data && !target_sprite.animation_data->durations.empty();
 		const bool read_idle_timing = has_explicit_durations && !using_walking_group;
+		constexpr auto max_step = static_cast<uint32_t>(std::numeric_limits<int>::max());
 		return CreatureAnimationSpec {
 			.frames = static_cast<int>(target_sprite.frames),
 			.using_walking_group = using_walking_group,
 			.animate_always = target_sprite.isAnimateAlways(),
 			.has_explicit_durations = has_explicit_durations,
 			.idle_frame = read_idle_timing && target_sprite.isAnimated() ? target_sprite.getAnimationFrame(elapsed_ms) : 0,
-			.idle_step_ms = read_idle_timing ? static_cast<int>(target_sprite.getFrameStepMs()) : 0,
+			.idle_step_ms = read_idle_timing ? static_cast<int>(std::min<uint32_t>(target_sprite.getFrameStepMs(), max_step)) : 0,
 		};
 	}
 
@@ -68,8 +71,11 @@ namespace rme::rendering::animation {
 		if (!item_sprite.isAnimated()) {
 			return 0;
 		}
-		const int step = static_cast<int>(item_sprite.getFrameStepMs());
-		return step > 0 ? step : rme::rendering::ITEM_FRAME_DURATION;
+		const uint32_t step = item_sprite.getFrameStepMs();
+		if (step == 0) {
+			return rme::rendering::ITEM_FRAME_DURATION;
+		}
+		return static_cast<int>(std::min<uint32_t>(step, static_cast<uint32_t>(std::numeric_limits<int>::max())));
 	}
 
 } // namespace rme::rendering::animation

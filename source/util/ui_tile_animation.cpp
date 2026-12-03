@@ -6,6 +6,9 @@
 #include "app/settings.h"
 #include "rendering/core/game_sprite.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace rme::ui::animation {
 
 	Mode CurrentMode() {
@@ -31,7 +34,10 @@ namespace rme::ui::animation {
 		if (!sprite.isAnimated()) {
 			return 0;
 		}
-		return NextFrameDelayMs(ElapsedMs(), sprite.getFrameStepMs());
+		const int step_ms = static_cast<int>(std::min<uint32_t>(
+			sprite.getFrameStepMs(), static_cast<uint32_t>(std::numeric_limits<int>::max())
+		));
+		return NextFrameDelayMs(ElapsedMs(), step_ms);
 	}
 
 	int CreatureFrame(const GameSprite& target_sprite, bool using_walking_group) {
