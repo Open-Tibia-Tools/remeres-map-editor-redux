@@ -3,7 +3,7 @@
 ## 1. Pattern & Key Files
 - `source/rendering/drawers/entities/creature_label_layout.h`: pure layout/palette Decide logic (`ComputeCreatureNameBarLayout`, `ComputeCreatureTimerLayout`, `ShouldDisplayCreatureTimer`, `FormatSpawnTimerInto`, `CreatureLabelPalette::kGreen` `#00BC00`, `31x4`/`29x2` bar metrics, 8-way `1px` outline offsets).
 - `source/rendering/drawers/entities/creature_drawer.h/.cpp`: `CreatureDrawer::ResolveSpriteDisplacement(const Outfit&, GraphicManager&)` resolves raw sprite `drawoffset_x`/`y` (lookItem=0, lookMount priority, unknown-outfit fallback) without the `64x64` atlas shift from `getDrawOffset()`.
-- `source/rendering/drawers/entities/creature_name_drawer.h/.cpp`: zero-alloc frame buffers (`VisibleName`/`VisibleTimer` with `std::array<char, 16>`) rendered in 4 NanoVG batches, controlled independently via `Config::SHOW_CREATURE_NAMES` and `Config::SHOW_CREATURE_TIMERS` (`DrawingOptions::show_creature_names`, `show_creature_timers`).
+- `source/rendering/drawers/entities/creature_name_drawer.h/.cpp`: zero-alloc frame buffers (`VisibleName`/`VisibleTimer` with `std::array<char, 16>`) and a fixed open-addressed `std::array` text-height cache rendered in 4 NanoVG batches, controlled independently via `Config::SHOW_CREATURE_NAMES` and `Config::SHOW_CREATURE_TIMERS` (`DrawingOptions::show_creature_names`, `show_creature_timers`).
 - `source/ui/theme.h/.cpp`, `source/ui/theme_font.h`, `source/app/application.cpp`, & `source/rendering/core/text_renderer.cpp`: system `"Verdana"` face applied globally (`Theme::StandardFontFace()`, `Theme::ApplyStandardFont*`, `Theme::ApplyAuiArtFonts`, `Application::FilterEvent` on `wxEVT_CREATE`/`wxEVT_SHOW`, plus NanoVG `"sans"`/`"creature"`/`"sans-bold"`).
 
 ## 2. When to Use It
