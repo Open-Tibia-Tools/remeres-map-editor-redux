@@ -117,7 +117,7 @@ public:
 		if (!face.empty()) {
 			font.SetFaceName(face);
 		}
-		font.SetPointSize(wxWindow::FromDIP(pointSize, nullptr));
+		font.SetPointSize(pointSize);
 		if (bold) {
 			font.MakeBold();
 		}
