@@ -23,6 +23,7 @@
 #include "ui/icons/sprite_icon_service.h"
 #include "ui/icons/editor_icon_registry.h"
 #include "ui/gui.h"
+#include "ui/theme.h"
 #include "map/map.h"
 #include "util/image_manager.h"
 #include "ui/map_tab.h"
@@ -701,7 +702,7 @@ wxBitmap ToolOptionsSurface::CreateBrushBitmap(Brush* brush) const {
 		dc.SetBrush(wxBrush(wxColour(col.Red() / 3, col.Green() / 3, col.Blue() / 3)));
 		dc.SetPen(wxPen(col, 1));
 		dc.DrawRectangle(1, 1, bw - 2, bh - 2);
-		dc.SetFont(wxFont(FromDIP(7), wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD));
+		dc.SetFont(Theme::GetFont(7, true));
 		dc.SetTextForeground(*wxWHITE);
 		const wxString txt = GetIndicatorText(indType);
 		const wxSize sz = dc.GetTextExtent(txt);

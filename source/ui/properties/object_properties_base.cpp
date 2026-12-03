@@ -4,6 +4,7 @@
 
 #include "app/main.h"
 #include "ui/properties/object_properties_base.h"
+#include "ui/theme.h"
 #include "item_definitions/core/item_definition_store.h"
 
 // ============================================================================
@@ -16,7 +17,7 @@ ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxStrin
 	edit_item(item),
 	edit_creature(nullptr),
 	edit_spawn(nullptr) {
-	////
+	SetFont(Theme::GetFont());
 }
 
 ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxString title, const Map* map, const Tile* tile, Creature* creature, wxPoint position /* = wxDefaultPosition */) :
@@ -26,7 +27,7 @@ ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxStrin
 	edit_item(nullptr),
 	edit_creature(creature),
 	edit_spawn(nullptr) {
-	////
+	SetFont(Theme::GetFont());
 }
 
 ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxString title, const Map* map, const Tile* tile, Spawn* spawn, wxPoint position /* = wxDefaultPosition */) :
@@ -36,12 +37,12 @@ ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxStrin
 	edit_item(nullptr),
 	edit_creature(nullptr),
 	edit_spawn(spawn) {
-	////
+	SetFont(Theme::GetFont());
 }
 
 ObjectPropertiesWindowBase::ObjectPropertiesWindowBase(wxWindow* parent, wxString title, wxPoint position /* = wxDefaultPosition */) :
 	wxDialog(parent, wxID_ANY, title, position, parent ? parent->FromDIP(wxSize(600, 400)) : wxSize(600, 400), wxCAPTION | wxCLOSE_BOX | wxRESIZE_BORDER) {
-	////
+	SetFont(Theme::GetFont());
 }
 
 Item* ObjectPropertiesWindowBase::getItemBeingEdited() {

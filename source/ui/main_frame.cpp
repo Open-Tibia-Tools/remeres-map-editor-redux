@@ -6,6 +6,7 @@
 
 #include "app/main.h"
 #include "ui/main_frame.h"
+#include "ui/theme.h"
 #include "ui/managers/status_manager.h"
 #include "ingame_preview/ingame_preview_manager.h"
 
@@ -42,6 +43,7 @@
 
 MainFrame::MainFrame(const wxString& title, const wxPoint& pos, const wxSize& size) :
 	wxFrame((wxFrame*)nullptr, -1, title, pos, size, wxDEFAULT_FRAME_STYLE) {
+	SetFont(Theme::GetFont());
 	// Receive idle events
 	SetExtraStyle(wxWS_EX_PROCESS_IDLE);
 

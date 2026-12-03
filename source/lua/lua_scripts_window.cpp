@@ -251,7 +251,7 @@ void LuaScriptsWindow::ApplyTheme() {
 	}
 	if (console_output) {
 		console_output->StyleClearAll();
-		console_output->StyleSetFont(wxSTC_STYLE_DEFAULT, wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE));
+		console_output->StyleSetFont(wxSTC_STYLE_DEFAULT, Theme::GetMonospaceFont(9, false));
 		console_output->StyleSetBackground(wxSTC_STYLE_DEFAULT, Theme::Get(Theme::Role::Background));
 		console_output->StyleSetForeground(wxSTC_STYLE_DEFAULT, Theme::Get(Theme::Role::Text));
 

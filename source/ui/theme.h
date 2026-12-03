@@ -101,8 +101,14 @@ public:
 		return wxWindow::FromDIP(units * 4, nullptr);
 	}
 
+	static const wxString& StandardFontFace();
+
 	static wxFont GetFont(int pointSize = 9, bool bold = false) {
 		wxFont font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+		const wxString& face = StandardFontFace();
+		if (!face.empty()) {
+			font.SetFaceName(face);
+		}
 		font.SetPointSize(wxWindow::FromDIP(pointSize, nullptr));
 		if (bold) {
 			font.MakeBold();

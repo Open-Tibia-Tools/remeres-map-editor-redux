@@ -7,6 +7,7 @@
 #include "brushes/border/optional_border_brush.h"
 #include "brushes/table/table_brush.h"
 #include "brushes/carpet/carpet_brush.h"
+#include <wx/fontenum.h>
 
 Theme::Type Theme::current_type = Theme::Type::System;
 
@@ -347,4 +348,14 @@ Theme::Role Theme::GetBrushCategoryRole(const Brush* brush) {
 		return Role::BrushCategoryCarpet;
 	}
 	return Role::BrushCategoryDefaultRaw;
+}
+
+const wxString& Theme::StandardFontFace() {
+	static const wxString resolved_face = []() -> wxString {
+		if (wxFontEnumerator::IsValidFacename("Verdana")) {
+			return "Verdana";
+		}
+		return wxEmptyString;
+	}();
+	return resolved_face;
 }
