@@ -1,0 +1,5 @@
+# Ignore build directories and vcpkg artifacts when invoking clang-format manually.
+# Vendored and generated C++ trees (ext/, source/ext/, source/protobuf/) are also
+# excluded via local .clang-format files with DisableFormat: true.
+build*/**
+vcpkg_installed/**

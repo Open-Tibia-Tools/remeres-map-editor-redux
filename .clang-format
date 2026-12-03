@@ -1,11 +1,11 @@
 ---
 Language: Cpp
-Standard: c++20
+Standard: Latest
 
-# Indentation
+# Indentation (matches .editorconfig: tabs, width 4)
 IndentWidth: 4
 TabWidth: 4
-UseTab: Never
+UseTab: ForContinuationAndIndentation
 ContinuationIndentWidth: 4
 IndentAccessModifiers: false
 AccessModifierOffset: -4
@@ -17,22 +17,25 @@ IndentRequiresClause: true
 RequiresClausePosition: OwnLine
 RequiresExpressionIndentation: OuterScope
 
-# Line breaking
+# Line breaking & EOL
 ColumnLimit: 140
-LineEnding: LF
-DeriveLineEnding: false
+LineEnding: DeriveLF
 InsertNewlineAtEOF: true
 MaxEmptyLinesToKeep: 1
-KeepEmptyLinesAtTheStartOfBlocks: true
+KeepEmptyLines:
+  AtEndOfFile: false
+  AtStartOfBlock: true
+  AtStartOfFile: true
+SeparateDefinitionBlocks: Leave
 
-# Braces
+# Braces (K&R across functions, types, and control statements)
 BreakBeforeBraces: Custom
 BraceWrapping:
   AfterCaseLabel: false
   AfterClass: false
   AfterControlStatement: Never
   AfterEnum: false
-  AfterFunction: true
+  AfterFunction: false
   AfterNamespace: false
   AfterStruct: false
   AfterUnion: false
@@ -48,15 +51,21 @@ BraceWrapping:
 
 # Short constructs
 AllowShortBlocksOnASingleLine: Empty
+AllowShortCaseExpressionOnASingleLine: true
 AllowShortCaseLabelsOnASingleLine: false
+AllowShortCompoundRequirementOnASingleLine: true
+AllowShortEnumsOnASingleLine: true
 AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLambdasOnASingleLine: All
 AllowShortLoopsOnASingleLine: false
+AllowShortNamespacesOnASingleLine: false
 
-# Template and concept handling
+# Templates, concepts, and attributes
 BreakTemplateDeclarations: Yes
 BreakBeforeConceptDeclarations: Always
+BreakAfterAttributes: Leave
+AllowBreakBeforeNoexceptSpecifier: Never
 
 # Initializers
 BreakConstructorInitializers: AfterColon
@@ -72,7 +81,7 @@ BreakInheritanceList: BeforeColon
 BreakBeforeBinaryOperators: All
 BreakBeforeTernaryOperators: true
 
-# Alignment
+# Alignment & AI-friendly diff stability
 AlignAfterOpenBracket: BlockIndent
 AlignArrayOfStructures: None
 AlignConsecutiveMacros: false
@@ -81,14 +90,19 @@ AlignConsecutiveBitFields: false
 AlignConsecutiveDeclarations: false
 AlignEscapedNewlines: Right
 AlignOperands: DontAlign
-AlignTrailingComments: false
+AlignTrailingComments:
+  Kind: Never
+  OverEmptyLines: 0
 PointerAlignment: Left
 ReferenceAlignment: Left
-QualifierAlignment: Left
+QualifierAlignment: Leave
 
-# Packing
-BinPackArguments: true
-BinPackParameters: true
+# Packing (one argument/parameter per line when exceeding ColumnLimit)
+BinPackArguments: false
+BinPackParameters: OnePerLine
+BinPackLongBracedList: true
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
 ExperimentalAutoDetectBinPacking: false
 
 # Strings
@@ -99,70 +113,81 @@ AlwaysBreakBeforeMultilineStrings: false
 CompactNamespaces: false
 FixNamespaceComments: true
 NamespaceIndentation: All
-ShortNamespaceLines: 0
+ShortNamespaceLines: 1
 
-# Includes
+# Includes (Preserve keeps PCH app/main.h and main header blocks separate)
 IncludeBlocks: Preserve
-SortIncludes: CaseSensitive
+SortIncludes:
+  Enabled: true
+  IgnoreCase: false
+SortUsingDeclarations: LexicographicNumeric
 IncludeCategories:
-  - Regex: '^"(app|brushes|editor|game|ingame_preview|io|live|map|net|palette|rendering|ui|util)/'
+  - Regex: '^"(app|brushes|editor|game|ingame_preview|io|item_definitions|live|lua|map|net|palette|rendering|ui|util)/'
     Priority: 1
     SortPriority: 0
-  - Regex: '^<wx/'
+  - Regex: '^<catch2/'
     Priority: 2
     SortPriority: 0
-  - Regex: '^<.*'
+  - Regex: '^<wx/'
     Priority: 3
     SortPriority: 0
-  - Regex: '.*'
+  - Regex: '^<(glad|glm|nanovg|spdlog|sol|nlohmann|toml\+\+|cpr|boost|webp|lua|lzma|zlib)'
     Priority: 4
+    SortPriority: 0
+  - Regex: '^<.*'
+    Priority: 5
+    SortPriority: 0
+  - Regex: '.*'
+    Priority: 6
     SortPriority: 0
 IncludeIsMainRegex: '(Test)?$'
 IncludeIsMainSourceRegex: ''
 
-# Spaces
+# Spaces & Modern C++ braced initialization
+Cpp11BracedListStyle: true
 SpaceAfterCStyleCast: false
 SpaceAfterLogicalNot: false
 SpaceAfterTemplateKeyword: true
 SpaceBeforeAssignmentOperators: true
 SpaceBeforeCaseColon: false
-SpaceBeforeCpp11BracedList: true
+SpaceBeforeCpp11BracedList: false
 SpaceBeforeCtorInitializerColon: true
 SpaceBeforeInheritanceColon: true
 SpaceBeforeParens: ControlStatements
 SpaceBeforeRangeBasedForLoopColon: true
 SpaceBeforeSquareBrackets: false
-SpaceInEmptyBlock: true
-SpacesInParens: Never
+SpaceInEmptyBlock: false
 SpacesBeforeTrailingComments: 1
 SpacesInAngles: Never
-SpacesInContainerLiterals: true
+SpacesInContainerLiterals: false
 SpacesInLineCommentPrefix:
   Minimum: 1
   Maximum: -1
+SpacesInParens: Never
 SpacesInSquareBrackets: false
-
-# C++20/23 specific
 SpaceAroundPointerQualifiers: Default
-InsertBraces: true
+
+# Non-intrusive formatting (never rewrite AST/control flow/comments)
+InsertBraces: false
 RemoveBracesLLVM: false
 RemoveParentheses: Leave
+RemoveSemicolon: false
+EnumTrailingComma: Leave
 
 # Lambdas
 LambdaBodyIndentation: Signature
 
 # Comments
-ReflowComments: true
+ReflowComments: Never
 CommentPragmas: '^ IWYU pragma:'
 
-# Macros
-ForEachMacros:
-  - foreach
-  - Q_FOREACH
-  - BOOST_FOREACH
+# Macros (wxWidgets)
+ForEachMacros: []
 StatementMacros:
-  - Q_UNUSED
-  - QT_REQUIRE_VERSION
+  - wxIMPLEMENT_APP_NO_MAIN
+  - wxDECLARE_EVENT
+  - wxDEFINE_EVENT
+  - wxUnusedVar
 MacroBlockBegin: ''
 MacroBlockEnd: ''
 

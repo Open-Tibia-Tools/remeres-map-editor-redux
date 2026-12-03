@@ -73,7 +73,7 @@
 - **Run Automated Tests (CTest):**
   - Run all tests: `ctest --test-dir build-ninja --output-on-failure`
   - Run a specific test: `ctest --test-dir build-ninja -R <test_name_regex> --output-on-failure`
-- **Format Modified Lines Only:** Run `git clang-format` to format strictly the lines modified in your diff.
+- **Format Modified Lines Only (`clang-format` 21+):** Run `git clang-format` to format strictly the lines modified in your diff (see `docs/build/code-formatting.md`). Style enforces C++23 (`Standard: Latest`), tabs (width 4, `NamespaceIndentation: All`), K&R braces, 140-column limit, LF line endings (`.gitattributes`), and one-argument-per-line wrapping (`BinPackArguments: false`). On Windows, install/upgrade via `python -m pip install --user --upgrade "clang-format>=21,<22"` to match `ubuntu-26.04` CI.
 - **Optional Diagnostic Scripts (`tools/`):** Standalone Python utilities in `tools/` are **optional helpers** (not required build steps—use them whenever they help your investigation):
   - **Client Data Inspection (`tools/tibia_data.py`):** Zero-dependency Python 3.9+ CLI tool to inspect, dump, and validate `Tibia.dat`, `Tibia.spr`, and `items.otb` (see `tools/README.md` for full JSON/CLI reference):
     - Info & signatures: `python tools/tibia_data.py info --dat <Tibia.dat> --spr <Tibia.spr> --otb <items.otb>`
