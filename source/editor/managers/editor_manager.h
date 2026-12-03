@@ -8,6 +8,8 @@
 #include "app/main.h"
 #include "editor/persistence/map_load_options.h"
 
+#include <string_view>
+
 class ClientVersion;
 class Map;
 class Editor;
@@ -40,7 +42,7 @@ public:
     bool ShouldSave(const Editor& editor) const;
     bool SaveMap(Editor& editor, MapTab* mapTab, FileName filename, bool showdialog);
     bool SaveCurrentMap(FileName filename, bool showdialog);
-	bool NewMap();
+	bool NewMap(std::string_view selectedClientId = {});
 	void OpenMap();
 	void SaveMap();
 	void SaveMapAs();

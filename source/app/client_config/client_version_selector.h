@@ -52,4 +52,26 @@ namespace rme::app::client_config {
         uint32_t mapClientId, std::string_view latestSavedId = {}
     );
 
+	/// Selects the client profile for a new empty map: the saved profile picked by the user (e.g. on the Welcome Screen)
+	/// wins, otherwise the default saved profile. Returns nullopt when neither names a saved profile.
+	[[nodiscard]] std::optional<std::string> SelectNewMapClientId(
+		std::span<const ClientVersionCandidate> saved,
+		std::string_view selectedClientId,
+		std::string_view defaultClientId
+	);
+
+	/// Picks the newest OTBM version (highest numeric `MapVersionID`) from a client profile's supported list;
+	/// nullopt when the profile lists none. Templated on the version type so the rule stays free of the
+	/// wxWidgets-dependent `MapVersionID` header.
+	template <typename MapVersion>
+	[[nodiscard]] constexpr std::optional<MapVersion> SelectNewestMapVersion(std::span<const MapVersion> supported) noexcept {
+		std::optional<MapVersion> newest;
+		for (const MapVersion version : supported) {
+			if (!newest || *newest < version) {
+				newest = version;
+			}
+		}
+		return newest;
+	}
+
 } // namespace rme::app::client_config

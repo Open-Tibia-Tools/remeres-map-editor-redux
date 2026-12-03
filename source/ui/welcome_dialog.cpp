@@ -379,6 +379,9 @@ void WelcomeDialog::OnClientConfig(wxCommandEvent& WXUNUSED(event))
 
 void WelcomeDialog::OnNewMap(wxCommandEvent& WXUNUSED(event)) {
 	auto* new_event = new wxCommandEvent(WELCOME_DIALOG_ACTION, wxID_NEW);
+	if (const ClientVersion* selected_client = GetSelectedClient()) {
+		new_event->SetString(wxstr(selected_client->getID()));
+	}
 	QueueEvent(new_event);
 }
 
