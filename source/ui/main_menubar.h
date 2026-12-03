@@ -191,6 +191,8 @@ namespace MenuBar {
         UI_TILE_ANIMATION_ALWAYS,
         UI_TILE_ANIMATION_ON_HOVER,
         UI_TILE_ANIMATION_OFF,
+
+        SHOW_CREATURE_ANIMATION,
     };
 }
 

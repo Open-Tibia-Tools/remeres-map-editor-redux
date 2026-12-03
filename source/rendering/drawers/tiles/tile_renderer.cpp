@@ -72,6 +72,7 @@ void TileRenderer::RenderStaticTerrain(SpriteBatch& sprite_batch, const TileLoca
 
 	const float ground_depth = rme::rendering::calculateTileDepth(position.x, position.y, rme::rendering::RenderSublayer::Ground);
 	const float border_depth = rme::rendering::calculateTileDepth(position.x, position.y, rme::rendering::RenderSublayer::Border);
+	const std::optional<int64_t> tile_elapsed = options.show_tile_animation ? std::optional<int64_t>(ctx.elapsed_time) : std::nullopt;
 
 	if (only_colors) {
 		if (as_minimap) {
@@ -86,7 +87,7 @@ void TileRenderer::RenderStaticTerrain(SpriteBatch& sprite_batch, const TileLoca
 			if (ground_sprite) {
 				SpritePatterns patterns;
 				if (!ground_sprite->is_simple) {
-					patterns = PatternCalculator::Calculate(ground_sprite, ground_it, tile->ground.get(), tile, position, ctx.elapsed_time);
+					patterns = PatternCalculator::Calculate(ground_sprite, ground_it, tile->ground.get(), tile, position, tile_elapsed);
 				}
 
 				// Inline preload check — skip function call when sprite is simple and loaded (95%+ case)
@@ -165,7 +166,7 @@ void TileRenderer::RenderStaticTerrain(SpriteBatch& sprite_batch, const TileLoca
 					continue;
 				}
 
-				SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, ctx.elapsed_time);
+				SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, tile_elapsed);
 				if (!sprite->isSimpleAndLoaded()) {
 					rme::collectTileSprites(sprite, patterns.x, patterns.y, patterns.z, patterns.frame);
 				}
@@ -201,6 +202,7 @@ void TileRenderer::RenderStaticItems(SpriteBatch& sprite_batch, const TileLocati
 
 	const bool is_house_tile = tile->isHouseTile();
 	const float item_house_id = (options.show_houses && options.extended_house_shader && is_house_tile) ? static_cast<float>(tile->getHouseID()) : 0.0f;
+	const std::optional<int64_t> tile_elapsed = options.show_tile_animation ? std::optional<int64_t>(ctx.elapsed_time) : std::nullopt;
 	constexpr uint8_t default_ir = 255, default_ig = 255, default_ib = 255;
 
 	BlitItemParams item_params(position, nullptr, options);
@@ -242,7 +244,7 @@ void TileRenderer::RenderStaticItems(SpriteBatch& sprite_batch, const TileLocati
 		}
 
 		if (sprite) {
-			SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, ctx.elapsed_time);
+			SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, tile_elapsed);
 
 			if (!sprite->isSimpleAndLoaded()) {
 				rme::collectTileSprites(sprite, patterns.x, patterns.y, patterns.z, patterns.frame);
@@ -297,6 +299,7 @@ void TileRenderer::RenderAnimatedItems(SpriteBatch& sprite_batch, const TileLoca
 
 	const bool is_house_tile = tile->isHouseTile();
 	const float item_house_id = (options.show_houses && options.extended_house_shader && is_house_tile) ? static_cast<float>(tile->getHouseID()) : 0.0f;
+	const std::optional<int64_t> tile_elapsed = options.show_tile_animation ? std::optional<int64_t>(ctx.elapsed_time) : std::nullopt;
 	constexpr uint8_t default_ir = 255, default_ig = 255, default_ib = 255;
 
 	BlitItemParams item_params(position, nullptr, options);
@@ -337,7 +340,7 @@ void TileRenderer::RenderAnimatedItems(SpriteBatch& sprite_batch, const TileLoca
 			continue; // Only animated items in this pass
 		}
 
-		SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, ctx.elapsed_time);
+		SpritePatterns patterns = PatternCalculator::Calculate(sprite, it, item.get(), tile, position, tile_elapsed);
 
 		if (!sprite->isSimpleAndLoaded()) {
 			rme::collectTileSprites(sprite, patterns.x, patterns.y, patterns.z, patterns.frame);
@@ -504,7 +507,15 @@ void TileRenderer::DrawTile(SpriteBatch& sprite_batch, const TileLocation* locat
 	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, /*render_creature_sprites=*/true, /*render_markers=*/true);
 }
 
-void TileRenderer::RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, int draw_x, int draw_y, const Tile* tile_above) const {
+void TileRenderer::RenderDynamicPasses(
+	SpriteBatch& sprite_batch,
+	const TileLocation* location,
+	const RenderFrameContext& ctx,
+	int draw_x,
+	int draw_y,
+	const Tile* tile_above,
+	bool render_creature_sprite
+) const {
 	if (!location) {
 		return;
 	}
@@ -518,7 +529,7 @@ void TileRenderer::RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLoca
 		return;
 	}
 
-	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, /*render_creature_sprites=*/false, /*render_markers=*/false);
+	RenderDynamicEntities(sprite_batch, location, ctx, draw_x, draw_y, render_creature_sprite, /*render_markers=*/false);
 }
 
 void TileRenderer::RenderLightStrength(SpriteBatch& sprite_batch, const Tile& tile, const RenderFrameContext& ctx, int draw_x, int draw_y) const {

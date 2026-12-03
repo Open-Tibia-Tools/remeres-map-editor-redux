@@ -147,7 +147,8 @@ void ItemDrawer::BlitItem(SpriteBatch& sprite_batch, SpriteDrawer* sprite_drawer
 	if (cached_patterns && spr == original_spr) {
 		patterns = *cached_patterns;
 	} else {
-		const std::optional<int64_t> elapsed_time = params.ctx ? std::optional<int64_t>(params.ctx->elapsed_time) : std::nullopt;
+		const std::optional<int64_t> elapsed_time
+			= (params.ctx && options.show_tile_animation) ? std::optional<int64_t>(params.ctx->elapsed_time) : std::nullopt;
 		patterns = PatternCalculator::Calculate(spr, it, item, tile, pos, elapsed_time);
 	}
 
@@ -274,7 +275,8 @@ void ItemDrawer::DrawRawBrush(SpriteBatch& sprite_batch, SpriteDrawer* sprite_dr
 
 	GameSprite* spr = resolveSprite(definition, ctx);
 	if (spr) {
-		const std::optional<int64_t> elapsed_time = std::optional<int64_t>(ctx->elapsed_time);
+		const std::optional<int64_t> elapsed_time
+			= ctx->options.show_tile_animation ? std::optional<int64_t>(ctx->elapsed_time) : std::nullopt;
 		const SpritePatterns patterns = PatternCalculator::Calculate(spr, definition, nullptr, tile, pos, elapsed_time);
 		sprite_drawer->BlitSprite(sprite_batch, screenx, screeny, spr, DrawColor(r, g, b, alpha), ctx, 0.0f, &patterns);
 	}

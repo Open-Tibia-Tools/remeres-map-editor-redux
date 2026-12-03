@@ -95,7 +95,10 @@ struct DrawingOptions {
 	bool show_as_minimap;
 	bool show_only_colors;
 	bool show_only_modified;
-	bool show_preview;
+	// Show > Show Tile Animation: ground/item frames in the chunk cache (Config::SHOW_PREVIEW).
+	bool show_tile_animation;
+	// Show > Show Creature Animation: outfits animate on the map and in the In-Game Preview.
+	bool show_creature_animation;
 	bool show_hooks;
 	bool hide_items_when_zoomed;
 	bool show_towns;

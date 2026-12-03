@@ -183,7 +183,7 @@ MapCanvas::~MapCanvas() {
 }
 
 bool MapCanvas::IsAnimationEnabled() const {
-	return g_settings.getBoolean(Config::SHOW_PREVIEW);
+	return g_settings.getBoolean(Config::SHOW_PREVIEW) || g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 }
 
 void MapCanvas::QueueNativeRefresh(bool immediate) {
@@ -758,13 +758,19 @@ void MapCanvas::OnMouseActionClick(wxMouseEvent& event) {
 		if (selection_controller) {
 			selection_controller->HandleWandClick(
 				Position(mouse_map_x, mouse_map_y, floor),
-				SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y },
+				SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y, .zoom = static_cast<float>(GetZoom()) },
 				event.ControlDown()
 			);
 		}
 	} else if (g_gui.IsSelectionMode()) {
 		if (selection_controller) {
-			selection_controller->HandleClick(Position(mouse_map_x, mouse_map_y, floor), SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y }, event.ShiftDown(), event.ControlDown(), event.AltDown());
+			selection_controller->HandleClick(
+				Position(mouse_map_x, mouse_map_y, floor),
+				SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y, .zoom = static_cast<float>(GetZoom()) },
+				event.ShiftDown(),
+				event.ControlDown(),
+				event.AltDown()
+			);
 		}
 	} else if (g_gui.GetCurrentBrush()) { // Drawing mode
 		if (drawing_controller) {
@@ -868,7 +874,13 @@ void MapCanvas::OnMousePropertiesClick(wxMouseEvent& event) {
 	last_click_map_y = mouse_map_y;
 	last_click_map_z = floor;
 
-	selection_controller->HandlePropertiesClick(Position(mouse_map_x, mouse_map_y, floor), SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y }, event.ShiftDown(), event.ControlDown(), event.AltDown());
+	selection_controller->HandlePropertiesClick(
+		Position(mouse_map_x, mouse_map_y, floor),
+		SelectionPixelOffset { .x = click.pixel_x, .y = click.pixel_y, .zoom = static_cast<float>(GetZoom()) },
+		event.ShiftDown(),
+		event.ControlDown(),
+		event.AltDown()
+	);
 	RequestLocalRefresh();
 }
 

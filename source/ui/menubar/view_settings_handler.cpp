@@ -90,6 +90,7 @@ void ViewSettingsHandler::LoadValues() {
 	menuBar->CheckItem(SHOW_PATHING, g_settings.getBoolean(Config::SHOW_BLOCKING));
 	menuBar->CheckItem(SHOW_TOOLTIPS, g_settings.getBoolean(Config::SHOW_TOOLTIPS));
 	menuBar->CheckItem(SHOW_PREVIEW, g_settings.getBoolean(Config::SHOW_PREVIEW));
+	menuBar->CheckItem(SHOW_CREATURE_ANIMATION, g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION));
 	using rme::ui::animation::Mode;
 	const Mode ui_animation = rme::ui::animation::CurrentMode();
 	menuBar->CheckItem(UI_TILE_ANIMATION_ALWAYS, ui_animation == Mode::Always);
@@ -172,6 +173,7 @@ void ViewSettingsHandler::OnChangeViewSettings(wxCommandEvent& event) {
 	g_settings.setInteger(Config::SHOW_BLOCKING, menuBar->IsItemChecked(SHOW_PATHING));
 	g_settings.setInteger(Config::SHOW_TOOLTIPS, menuBar->IsItemChecked(SHOW_TOOLTIPS));
 	g_settings.setInteger(Config::SHOW_PREVIEW, menuBar->IsItemChecked(SHOW_PREVIEW));
+	g_settings.setInteger(Config::SHOW_CREATURE_ANIMATION, menuBar->IsItemChecked(SHOW_CREATURE_ANIMATION));
 	g_settings.setInteger(Config::SHOW_WALL_HOOKS, menuBar->IsItemChecked(SHOW_WALL_HOOKS));
 	g_settings.setInteger(Config::SHOW_TOWNS, menuBar->IsItemChecked(SHOW_TOWNS));
 

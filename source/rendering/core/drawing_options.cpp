@@ -51,7 +51,8 @@ void DrawingOptions::SetDefault() {
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
-	show_preview = false;
+	show_tile_animation = false;
+	show_creature_animation = false;
 	show_hooks = false;
 	hide_items_when_zoomed = true;
 	extended_house_shader = true;
@@ -129,7 +130,8 @@ void DrawingOptions::SetIngame() {
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
-	show_preview = false;
+	show_tile_animation = false;
+	show_creature_animation = false;
 	show_hooks = false;
 	hide_items_when_zoomed = false;
 	extended_house_shader = false;
@@ -211,7 +213,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_as_minimap = settings.getBoolean(Config::SHOW_AS_MINIMAP);
 	const bool new_show_only_colors = settings.getBoolean(Config::SHOW_ONLY_TILEFLAGS);
 	const bool new_show_only_modified = settings.getBoolean(Config::SHOW_ONLY_MODIFIED_TILES);
-	const bool new_show_preview = settings.getBoolean(Config::SHOW_PREVIEW);
+	const bool new_show_tile_animation = settings.getBoolean(Config::SHOW_PREVIEW);
+	const bool new_show_creature_animation = settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 	const bool new_show_hooks = settings.getBoolean(Config::SHOW_WALL_HOOKS);
 	const bool new_hide_items_when_zoomed = settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
 	const bool new_show_towns = settings.getBoolean(Config::SHOW_TOWNS);
@@ -310,14 +313,13 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_as_minimap = new_show_as_minimap;
 	show_only_colors = new_show_only_colors;
 	show_only_modified = new_show_only_modified;
-	if (new_show_preview != show_preview) {
-		if (new_show_preview) {
-			g_graphics.resumeAnimation();
-		} else {
-			g_graphics.pauseAnimation();
-		}
+	if (new_show_tile_animation) {
+		g_graphics.resumeAnimation();
+	} else {
+		g_graphics.pauseAnimation();
 	}
-	show_preview = new_show_preview;
+	show_tile_animation = new_show_tile_animation;
+	show_creature_animation = new_show_creature_animation;
 	show_hooks = new_show_hooks;
 	hide_items_when_zoomed = new_hide_items_when_zoomed;
 	show_towns = new_show_towns;

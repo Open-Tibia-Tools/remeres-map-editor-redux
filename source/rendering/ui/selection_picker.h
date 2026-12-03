@@ -18,6 +18,9 @@ enum class SelectionMethod : uint8_t {
 struct SelectionPixelOffset {
 	int x = 0;
 	int y = 0;
+	// Zoom of the view that was clicked; creatures only animate below the LOD cutoff,
+	// so the pixel hit test needs it to test the frame that is drawn.
+	float zoom = 1.0f;
 };
 
 enum class SelectionHitKind : uint8_t {
