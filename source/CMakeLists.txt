@@ -165,6 +165,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/map/missing_ground_tile.h
     ${CMAKE_CURRENT_LIST_DIR}/map/map.h
     ${CMAKE_CURRENT_LIST_DIR}/map/map_storage_format.h
+    ${CMAKE_CURRENT_LIST_DIR}/map/map_version_id.h
     ${CMAKE_CURRENT_LIST_DIR}/map/map_allocator.h
     ${CMAKE_CURRENT_LIST_DIR}/map/operations/map_processor.h
     ${CMAKE_CURRENT_LIST_DIR}/map/map_region.h

@@ -23,7 +23,7 @@ layout (location = 3) in vec4 aUV;        // u_min, v_min, u_max, v_max
 layout (location = 4) in vec4 aTint;      // r, g, b, a
 layout (location = 5) in float aLayer;    // texture array layer
 layout (location = 6) in float aHouseId;
-layout (location = 7) in uint aZoneFlags;
+layout (location = 7) in vec2 aZoneFlags;
 layout (location = 8) in float aDepth;
 
 out vec2 vWorldPos;
@@ -49,7 +49,9 @@ void main() {
     vUVBounds = aUV;
     Tint = aTint;
     vHouseId = aHouseId;
-    vZoneFlags = aZoneFlags;
+    uint flagsLo = uint(aZoneFlags.x + 0.5);
+    uint flagsHi = uint(aZoneFlags.y + 0.5);
+    vZoneFlags = flagsLo | (flagsHi << 16u);
 }
 )";
 

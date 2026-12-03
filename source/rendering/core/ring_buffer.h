@@ -23,11 +23,11 @@ class RingBuffer {
 public:
 	static constexpr size_t BUFFER_COUNT = 3;
 
-	RingBuffer() = default;
-	~RingBuffer();
+    RingBuffer();
+    ~RingBuffer();
 
-	// Non-copyable
-	RingBuffer(const RingBuffer&) = delete;
+    // Non-copyable
+    RingBuffer(const RingBuffer&) = delete;
 	RingBuffer& operator=(const RingBuffer&) = delete;
 
 	// Movable
@@ -69,19 +69,14 @@ public:
 
 	size_t getCapacity() const {
 		return max_elements_;
-	}
-	size_t getCurrentSectionIndex() const {
-		return current_section_;
-	}
-	void advance();
-	void fence(size_t section_index);
+    }
 
-	/**
-	 * Get the OpenGL buffer ID.
-	 */
-	GLuint getBufferId() const;
+    /**
+     * Get the OpenGL buffer ID.
+     */
+    GLuint getBufferId() const;
 
-	/**
+    /**
 	 * Get byte offset to current section for vertex attribute setup.
 	 */
 	size_t getCurrentSectionOffset() const;

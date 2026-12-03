@@ -1,14 +1,14 @@
 #include "rendering/core/sprite_batch.h"
 #include "rendering/core/shared_geometry.h"
+#include "rendering/core/sprite_batch_sync.h"
+#include "rendering/indicators/zone_flags.h"
 #include "rendering/shaders/sprite_batch_shader.h"
-#include <iostream>
 #include <cstring>
-#include <utility>
 #include <spdlog/spdlog.h>
+#include <utility>
 
 SpriteBatch::SpriteBatch() {
-	pending_sprites_.reserve(MAX_SPRITES_PER_BATCH);
-	used_sections_.reserve(RingBuffer::BUFFER_COUNT);
+    pending_sprites_.reserve(MAX_SPRITES_PER_BATCH);
 }
 
 SpriteBatch::~SpriteBatch() {
@@ -84,13 +84,13 @@ bool SpriteBatch::initialize() {
 	glVertexArrayAttribFormat(vao_->GetID(), 6, 1, GL_FLOAT, GL_FALSE, offsetof(SpriteInstance, house_id));
 	glVertexArrayAttribBinding(vao_->GetID(), 6, 1);
 
-	// Loc 7: zone_flags (uint32_t) - instance
-	glEnableVertexArrayAttrib(vao_->GetID(), 7);
-	glVertexArrayAttribIFormat(vao_->GetID(), 7, 1, GL_UNSIGNED_INT, offsetof(SpriteInstance, zone_flags));
-	glVertexArrayAttribBinding(vao_->GetID(), 7, 1);
+    // Loc 7: zone_flags packed as 2x16-bit exact floats (vec2) to avoid glVertexArrayAttribIFormat driver bugs
+    glEnableVertexArrayAttrib(vao_->GetID(), 7);
+    glVertexArrayAttribFormat(vao_->GetID(), 7, 2, GL_FLOAT, GL_FALSE, offsetof(SpriteInstance, zone_flags_lo));
+    glVertexArrayAttribBinding(vao_->GetID(), 7, 1);
 
-	// Loc 8: depth (float) - instance
-	glEnableVertexArrayAttrib(vao_->GetID(), 8);
+    // Loc 8: depth (float) - instance
+    glEnableVertexArrayAttrib(vao_->GetID(), 8);
 	glVertexArrayAttribFormat(vao_->GetID(), 8, 1, GL_FLOAT, GL_FALSE, offsetof(SpriteInstance, depth));
 	glVertexArrayAttribBinding(vao_->GetID(), 8, 1);
 
@@ -204,8 +204,10 @@ void SpriteBatch::draw(float x, float y, float w, float h, const AtlasRegion& re
 	inst.a = a;
 	inst.atlas_layer = static_cast<float>(region.atlas_index);
 	inst.house_id = house_id;
-	inst.zone_flags = zone_flags;
-	inst.depth = depth;
+    const auto [zone_lo, zone_hi] = rme::rendering::PackZoneFlagsHalves(zone_flags);
+    inst.zone_flags_lo = zone_lo;
+    inst.zone_flags_hi = zone_hi;
+    inst.depth = depth;
 }
 
 void SpriteBatch::drawRect(float x, float y, float w, float h, const glm::vec4& color, const AtlasManager& atlas_manager, float depth) {
@@ -253,115 +255,51 @@ void SpriteBatch::flush(const AtlasManager& atlas_manager) {
 
 	glBindVertexArray(vao_->GetID());
 
-	glBindBuffer(GL_ARRAY_BUFFER, ring_buffer_.getBufferId());
+    const size_t total = pending_sprites_.size();
+    size_t processed = 0;
+    const size_t max_batch = ring_buffer_.getCapacity();
 
-	if (use_mdi_) {
-		// MDI Path: Aggregate all batches into one draw call
-		// If we fill the entire ring buffer (3 sections), we must flush intermediate draws
-		// to avoid overwriting the beginning of the buffer before it is executed.
+    while (processed < total) {
+        const auto chunk = rme::rendering::NextSpriteBatchChunk(processed, total, max_batch);
+        if (chunk.size == 0) {
+            break;
+        }
+        const size_t batch_size = chunk.size;
+        void* ptr = ring_buffer_.waitAndMap(batch_size);
+        if (!ptr) {
+            spdlog::error("SpriteBatch: RingBuffer mapping failed. Aborting batch.");
+            break;
+        }
 
-		mdi_renderer_.clear();
+        std::memcpy(ptr, pending_sprites_.data() + processed, batch_size * sizeof(SpriteInstance));
+        ring_buffer_.finishWrite();
 
-		// DSA handles attribute binding, so we don't need to touch glVertexAttribPointer here.
-		// baseInstance in the Indirect command handles the offset into the buffer.
+        // Bind the active RingBuffer section offset directly on binding 1 so both MDI
+        // and fallback instanced draws always run with baseInstance = 0.
+        const size_t offset = ring_buffer_.getCurrentSectionOffset();
+        glVertexArrayVertexBuffer(vao_->GetID(), 1, ring_buffer_.getBufferId(), offset, sizeof(SpriteInstance));
 
-		size_t total = pending_sprites_.size();
-		size_t processed = 0;
-		size_t max_batch = ring_buffer_.getCapacity();
-		used_sections_.clear();
+        bool drew_mdi = false;
+        if (use_mdi_) {
+            mdi_renderer_.clear();
+            mdi_renderer_.addDrawCommand(6, static_cast<GLuint>(batch_size), 0, 0, 0);
+            if (mdi_renderer_.upload()) {
+                mdi_renderer_.execute();
+                drew_mdi = true;
+            }
+        }
+        if (!drew_mdi) {
+            glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0, static_cast<GLsizei>(batch_size));
+        }
 
-		while (processed < total) {
-			// CHECK FOR OVERFLOW: If we have used all sections, we MUST flush now!
-			if (used_sections_.size() >= RingBuffer::BUFFER_COUNT) {
-				mdi_renderer_.upload();
-				mdi_renderer_.execute();
-				draw_call_count_++;
+        ring_buffer_.signalFinished();
 
-				for (size_t section_idx : used_sections_) {
-					ring_buffer_.fence(section_idx);
-				}
+        processed = chunk.next_processed;
+        draw_call_count_++;
+        sprite_count_ += static_cast<int>(batch_size);
+    }
 
-				mdi_renderer_.clear();
-				used_sections_.clear();
-			}
-
-			size_t batch_size = std::min(total - processed, max_batch);
-
-			// Wait for current section to be free
-			// (If we just flushed above, the fence was placed, and waitAndMap will block correctly if GPU is slow)
-			void* ptr = ring_buffer_.waitAndMap(batch_size);
-			if (!ptr) {
-				spdlog::error("SpriteBatch: RingBuffer mapping failed (MDI path). Aborting batch.");
-				break;
-			}
-
-			// Copy instance data
-			memcpy(ptr, pending_sprites_.data() + processed, batch_size * sizeof(SpriteInstance));
-			ring_buffer_.finishWrite();
-
-			// Calculate base instance for MDI
-			size_t offset = ring_buffer_.getCurrentSectionOffset();
-			GLuint baseInstance = static_cast<GLuint>(offset / sizeof(SpriteInstance));
-
-			// Add command
-			mdi_renderer_.addDrawCommand(6, static_cast<GLuint>(batch_size), 0, 0, baseInstance);
-
-			// Track used section and advance
-			used_sections_.push_back(ring_buffer_.getCurrentSectionIndex());
-			ring_buffer_.advance();
-
-			processed += batch_size;
-			sprite_count_ += static_cast<int>(batch_size);
-		}
-
-		// Flush remaining commands
-		if (!used_sections_.empty()) {
-			mdi_renderer_.upload();
-			mdi_renderer_.execute();
-			draw_call_count_++;
-
-			for (size_t section_idx : used_sections_) {
-				ring_buffer_.fence(section_idx);
-			}
-		}
-
-		used_sections_.clear();
-
-	} else {
-		// Fallback Path: Standard Instanced Rendering Looping
-		size_t total = pending_sprites_.size();
-		size_t processed = 0;
-		size_t max_batch = ring_buffer_.getMaxElements();
-
-		while (processed < total) {
-			size_t batch_size = std::min(total - processed, max_batch);
-			void* ptr = ring_buffer_.waitAndMap(batch_size);
-			if (!ptr) {
-				spdlog::error("SpriteBatch: RingBuffer mapping failed (Fallback path). Aborting batch.");
-				break;
-			}
-
-			memcpy(ptr, pending_sprites_.data() + processed, batch_size * sizeof(SpriteInstance));
-			ring_buffer_.finishWrite();
-
-			size_t offset = ring_buffer_.getCurrentSectionOffset();
-
-			// Fallback: update VAO binding offset (DSA)
-			// Binding point 1 is used for instance data (Attributes 2, 3, 4, 5)
-			glVertexArrayVertexBuffer(vao_->GetID(), 1, ring_buffer_.getBufferId(), offset, sizeof(SpriteInstance));
-
-			glDrawElementsInstanced(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0, static_cast<GLsizei>(batch_size));
-
-			// Standard signal: Fence current and advance
-			ring_buffer_.signalFinished();
-
-			processed += batch_size;
-			draw_call_count_++;
-			sprite_count_ += static_cast<int>(batch_size);
-		}
-	}
-
-	pending_sprites_.clear();
+    pending_sprites_.clear();
 }
 
 void SpriteBatch::end(const AtlasManager& atlas_manager) {

@@ -366,6 +366,9 @@ rme_add_catch2_test(test_creature_placement tests/test_creature_placement.cpp)
 # --- Unit test for the missing ground overlay rule ---
 rme_add_catch2_test(test_missing_ground tests/test_missing_ground.cpp)
 
+# --- Unit tests for SpriteBatch chunking and MDI command-ring state ---
+rme_add_catch2_test(test_sprite_batch_sync tests/test_sprite_batch_sync.cpp)
+
 # --- Full-map tests for Search -> Find Missing Grounds ---
 rme_add_full_editor_test(test_search_missing_ground tests/test_search_missing_ground.cpp)
 target_link_libraries(test_search_missing_ground PRIVATE Catch2::Catch2WithMain)

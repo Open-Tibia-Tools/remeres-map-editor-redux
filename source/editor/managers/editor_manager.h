@@ -62,6 +62,7 @@ public:
 
 private:
     int CountRealOpenMaps() const;
+    std::optional<MapVersionID> ForceLoadReferenceOtbm() const;
     bool SwitchClientVersionForLoad(ClientVersion& target);
 };
 
