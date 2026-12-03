@@ -11,7 +11,7 @@
 - **Do** run `git clang-format` (using `clang-format` 21+ to match `ubuntu-26.04` CI) after edits so only modified lines are formatted.
 - **Do** keep `#include "app/main.h"` (PCH) and a file's primary header in their own blank-line-separated include block (`IncludeBlocks: Preserve`).
 - **Don't** run unguarded `clang-format -i` across `ext/`, `source/ext/`, or `source/protobuf/`.
-- **Don't** commit CRLF endings in C++ files; on an existing Windows clone with `core.autocrlf=true`, refresh a clean tree once with `git checkout -- .` after pulling updated `.gitattributes`.
+- **Don't** commit CRLF endings in C++ files; on an existing Windows clone with `core.autocrlf=true`, refresh a clean tree once with `git rm --cached -r . && git reset --hard` and verify with `git ls-files --eol`.
 
 ## 3. Minimal Usage
 
@@ -19,9 +19,10 @@
 # Windows: match ubuntu-26.04 CI clang-format major version (21)
 python -m pip install --user --upgrade "clang-format>=21,<22"
 
-# Format only modified lines in working tree / staged diff
-git clang-format --diff
-git clang-format
+# Preview diff, then format staged changes (or pass -f for unstaged edits) and restage
+git add -u
+git clang-format --staged --diff
+git clang-format --staged
 ```
 
 ## 4. Invariants & Pitfalls
