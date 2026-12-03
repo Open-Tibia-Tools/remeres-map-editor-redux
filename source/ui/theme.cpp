@@ -417,9 +417,12 @@ void Theme::ApplyAuiArtFonts(wxAuiNotebook* notebook) {
 		return;
 	}
 	ApplyStandardFont(notebook);
+	const wxFont normal = GetFont(9, false);
+	const wxFont bold = GetFont(9, true);
+	notebook->SetNormalFont(normal);
+	notebook->SetSelectedFont(bold);
+	notebook->SetMeasuringFont(bold);
 	if (wxAuiTabArt* art = notebook->GetArtProvider()) {
-		const wxFont normal = GetFont(9, false);
-		const wxFont bold = GetFont(9, true);
 		art->SetNormalFont(normal);
 		art->SetSelectedFont(bold);
 		art->SetMeasuringFont(bold);
