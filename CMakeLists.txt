@@ -433,3 +433,6 @@ rme_add_full_editor_test(test_ground_border_roundtrip tests/test_ground_border_r
 target_link_libraries(test_ground_border_roundtrip PRIVATE Catch2::Catch2WithMain)
 target_compile_definitions(test_ground_border_roundtrip PRIVATE RME_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME test_ground_border_roundtrip COMMAND test_ground_border_roundtrip)
+
+# --- Unit tests for OTClient-faithful creature name, health bar, and spawn timer layout ---
+rme_add_catch2_test(test_creature_label_layout tests/test_creature_label_layout.cpp)

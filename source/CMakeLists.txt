@@ -269,6 +269,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/cursors/drag_shadow_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/cursors/live_cursor_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_drawer.h
+    ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_label_layout.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/creature_name_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/item_drawer.h
     ${CMAKE_CURRENT_LIST_DIR}/rendering/drawers/entities/sprite_drawer.h
