@@ -100,3 +100,68 @@ TEST_CASE("DecideMapLoadAction checks OTB compatibility rather than client ID al
 	REQUIRE(mismatch.resolution == MapLoadResolution::PromptMismatch);
 	REQUIRE(mismatch.requires_switch);
 }
+
+TEST_CASE("ResolveForcedLoadVersion converts the OTBM format to the reference map", "[map_load_decision]") {
+    const auto upgrade = ResolveForcedLoadVersion(MAP_OTBM_3, MAP_OTBM_5, 70, 3);
+    REQUIRE(upgrade.otbm == MAP_OTBM_5);
+    REQUIRE(upgrade.protocol == 70);
+    REQUIRE(upgrade.items_major == 3);
+
+    const auto downgrade = ResolveForcedLoadVersion(MAP_OTBM_5, MAP_OTBM_3, 62, 3);
+    REQUIRE(downgrade.otbm == MAP_OTBM_3);
+    REQUIRE(downgrade.protocol == 62);
+    REQUIRE(downgrade.items_major == 3);
+}
+
+TEST_CASE("ResolveForcedLoadVersion keeps the file OTBM format without a reference map", "[map_load_decision]") {
+    const auto aligned = ResolveForcedLoadVersion(MAP_OTBM_3, std::nullopt, 70, 3);
+    REQUIRE(aligned.otbm == MAP_OTBM_3);
+    REQUIRE(aligned.protocol == 70);
+    REQUIRE(aligned.items_major == 3);
+}
+
+TEST_CASE("SelectForceLoadReferenceOtbm prefers the current real map", "[map_load_decision]") {
+    const OpenMapCandidate maps[] = {
+        { .is_current = false, .is_real = true, .otbm = MAP_OTBM_3 },
+        { .is_current = true, .is_real = true, .otbm = MAP_OTBM_5 },
+    };
+    REQUIRE(SelectForceLoadReferenceOtbm(maps) == MAP_OTBM_5);
+}
+
+TEST_CASE("SelectForceLoadReferenceOtbm falls back to the first real map when the current one is a placeholder", "[map_load_decision]") {
+    const OpenMapCandidate maps[] = {
+        { .is_current = true, .is_real = false, .otbm = MAP_OTBM_4 },
+        { .is_current = false, .is_real = true, .otbm = MAP_OTBM_5 },
+        { .is_current = false, .is_real = true, .otbm = MAP_OTBM_3 },
+    };
+    REQUIRE(SelectForceLoadReferenceOtbm(maps) == MAP_OTBM_5);
+}
+
+TEST_CASE("SelectForceLoadReferenceOtbm returns nothing without a real map", "[map_load_decision]") {
+    const OpenMapCandidate placeholders[] = {
+        { .is_current = true, .is_real = false, .otbm = MAP_OTBM_5 },
+    };
+    REQUIRE_FALSE(SelectForceLoadReferenceOtbm(placeholders).has_value());
+    REQUIRE_FALSE(SelectForceLoadReferenceOtbm({}).has_value());
+}
+
+TEST_CASE("OtbmConversionDropsZones flags only leaving OTBM 5 with zones", "[map_load_decision]") {
+    REQUIRE(OtbmConversionDropsZones(MAP_OTBM_5, MAP_OTBM_3, true));
+    REQUIRE(OtbmConversionDropsZones(MAP_OTBM_5, MAP_OTBM_4, true));
+    REQUIRE_FALSE(OtbmConversionDropsZones(MAP_OTBM_5, MAP_OTBM_3, false));
+    REQUIRE_FALSE(OtbmConversionDropsZones(MAP_OTBM_5, MAP_OTBM_5, true));
+    REQUIRE_FALSE(OtbmConversionDropsZones(MAP_OTBM_3, MAP_OTBM_5, true));
+}
+
+TEST_CASE("SelectForceLoadReferenceOtbm skips maps without a known OTBM format", "[map_load_decision]") {
+    const OpenMapCandidate current_unknown[] = {
+        { .is_current = true, .is_real = true, .otbm = MAP_OTBM_UNKNOWN },
+        { .is_current = false, .is_real = true, .otbm = MAP_OTBM_5 },
+    };
+    REQUIRE(SelectForceLoadReferenceOtbm(current_unknown) == MAP_OTBM_5);
+
+    const OpenMapCandidate only_unknown[] = {
+        { .is_current = true, .is_real = true, .otbm = MAP_OTBM_UNKNOWN },
+    };
+    REQUIRE_FALSE(SelectForceLoadReferenceOtbm(only_unknown).has_value());
+}

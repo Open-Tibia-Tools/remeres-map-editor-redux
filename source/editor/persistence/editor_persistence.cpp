@@ -52,7 +52,42 @@ void EditorPersistence::loadMap(Editor& editor, const FileName& fn, const MapLoa
 		load_message = wxstr(std::format("Loading {} ({:.1f} MB)", nstr(fn.GetFullName()), static_cast<double>(file_bytes) / (1024.0 * 1024.0)));
 	}
 	ScopedLoadingBar loadingBar(load_message);
-	editor.map.open(std::string(fn.GetFullPath().utf8_str()));
+    if (!editor.map.open(std::string(fn.GetFullPath().utf8_str()))) {
+        return;
+    }
+
+    if (load_options.force_client_mismatch) {
+        alignForceLoadedMapVersion(editor.map, load_options.reference_otbm, loaded_protocol, loaded_major);
+    }
+}
+
+void EditorPersistence::alignForceLoadedMapVersion(
+    Map& map, std::optional<MapVersionID> reference_otbm, int active_protocol, uint32_t active_items_major
+) {
+    const MapVersion file_version = map.getVersion();
+    const ForcedLoadVersion resolved = ResolveForcedLoadVersion(file_version.otbm, reference_otbm, active_protocol, active_items_major);
+
+    MapVersion target = file_version;
+    target.otbm = resolved.otbm;
+    target.client = resolved.protocol;
+    target.items_major = resolved.items_major;
+    if (!map.convert(target, false) || target.otbm == file_version.otbm) {
+        return;
+    }
+
+    const auto otbm_label = [](MapVersionID otbm) {
+        return std::format("OTBM {}", static_cast<int>(otbm) + 1);
+    };
+    map.warnings.push_back(std::format(
+        "Force Load converted this map from {} to {} to match the open map. The file is unchanged until you save.",
+        otbm_label(file_version.otbm), otbm_label(target.otbm)
+    ));
+    if (OtbmConversionDropsZones(file_version.otbm, target.otbm, !map.zones.empty())) {
+        map.warnings.push_back(std::format(
+            "{} does not support zones. Saving this map will permanently remove its zone definitions and tile zone assignments.",
+            otbm_label(target.otbm)
+        ));
+    }
 }
 
 bool EditorPersistence::saveMap(Editor& editor, FileName filename, bool showdialog) {

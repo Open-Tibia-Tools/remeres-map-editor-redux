@@ -68,7 +68,7 @@ bool MapVersionChanger::changeMapVersion(wxWindow* parent, Editor& editor, MapVe
     Map& map = editor.map;
 	MapVersion old_ver = map.getVersion();
 
-	if (old_ver.otbm == MAP_OTBM_5 && new_ver.otbm < MAP_OTBM_5 && !map.zones.empty()) {
+	if (OtbmConversionDropsZones(old_ver.otbm, new_ver.otbm, !map.zones.empty())) {
 		int ret = DialogUtil::PopupDialog(
 			parent,
 			"Warning: Zone Data Loss",
