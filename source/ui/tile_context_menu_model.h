@@ -26,6 +26,8 @@ namespace TileContextMenu {
 		Delete,
 		AdvancedReplace,
 		AddToCollection,
+		ChangeSpawnSize,
+		ChangeSpawnTimer,
 		CopyServerId,
 		CopyClientId,
 		CopyName,
@@ -57,6 +59,8 @@ namespace TileContextMenu {
 		// Number of selected tiles.
 		std::size_t selected_tile_count = 0;
 		bool can_paste = false;
+		bool has_selected_spawn = false;
+		bool has_selected_monster = false;
 
 		// The fields below describe the selected tile; they are read only when exactly one tile is selected.
 		bool has_ground = false;
@@ -179,6 +183,12 @@ namespace TileContextMenu {
 
 		entries.push_back({ Command::AdvancedReplace });
 		entries.push_back({ Command::AddToCollection });
+		if (facts.has_selected_spawn) {
+			entries.push_back({ Command::ChangeSpawnSize });
+		}
+		if (facts.has_selected_monster) {
+			entries.push_back({ Command::ChangeSpawnTimer });
+		}
 
 		if (facts.selected_tile_count != 1) {
 			return entries;

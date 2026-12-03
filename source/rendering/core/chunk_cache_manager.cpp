@@ -29,6 +29,7 @@
 #include "rendering/indicators/technical_item_registry.h"
 #include "rendering/core/render_depth.h"
 #include "rendering/core/item_render_rules.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include <spdlog/spdlog.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
@@ -337,13 +338,17 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	// Set when the bake had to skip a sprite that is not uploaded yet (only possible while
 	// allow_upload is false). Such a chunk is marked incomplete and retried later.
 	bool skipped = false;
-	// Creatures animate independently of sprite frame runs, so the chunk records the frame
-	// step of the creature animation it baked (0 when it holds none).
+	// Animated creatures are left out of the VBO and drawn per frame by the dynamic pass, so
+	// the chunk records the shortest step among them (0 when it holds none) for repaint pacing.
 	uint16_t creature_step_ms = 0;
+	bool has_animated_creatures = false;
+	const bool creatures_drawn_dynamic = rme::rendering::animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
+	const std::optional<int64_t> tile_elapsed = ctx.options.show_tile_animation ? std::optional<int64_t>(ctx.elapsed_time) : std::nullopt;
 	bake_buffer_.clear();
 	scratch_sync_slots_.clear();
 	chunk.dynamic_tile_mask.clear();
 	chunk.light_tile_mask.clear();
+	chunk.animated_creature_mask.clear();
 	chunk.animated_sprites.clear();
 	chunk.animated_runs.clear();
 
@@ -357,6 +362,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 		chunk.is_dirty = false;
 		chunk.instance_count = 0;
 		chunk.baked_with_items = bake_items;
+		chunk.baked_with_tile_animation = ctx.options.show_tile_animation;
 		chunk.is_complete = true;
 		chunk.rebake_attempts = 0;
 		chunk.force_load = false;
@@ -364,6 +370,9 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 		chunk.animated_runs.clear();
 		chunk.animated_step_ms = 0;
 		chunk.animated_shadow.clear();
+		chunk.creature_animation_step_ms = 0;
+		chunk.has_animated_creatures = false;
+		chunk.creatures_drawn_dynamic = creatures_drawn_dynamic;
 		return;
 	}
 
@@ -455,7 +464,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 		});
 	};
 
-	auto pushCreatureInstances = [&](const Creature* creature, int screenx, int screeny, float depth = 0.0f) {
+	auto pushCreatureInstances = [&](const Creature* creature, int tx, int ty, int screenx, int screeny, float depth = 0.0f) {
 		if (!creature) {
 			return;
 		}
@@ -475,6 +484,19 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 			if (definition) {
 				GameSprite* ispr = ctx.gfx.getGameSprite(definition.clientId());
 				if (ispr) {
+					const int item_step_ms = std::min(rme::rendering::animation::ItemCreatureAnimationStepMs(*ispr), 65000);
+					if (item_step_ms > 0) {
+						has_animated_creatures = true;
+						if (rme::rendering::animation::DrawCreatureDynamically(
+								ctx.options.show_creature_animation, ctx.view.zoom, item_step_ms
+							)) {
+							chunk.animated_creature_mask.mark(tx, ty);
+							creature_step_ms = static_cast<uint16_t>(
+								rme::rendering::animation::ShortestStepMs(creature_step_ms, item_step_ms)
+							);
+							return;
+						}
+					}
 					const auto [draw_offset_x, draw_offset_y] = ispr->getDrawOffset();
 					const int item_x = screenx - draw_offset_x;
 					const int item_y = screeny - draw_offset_y;
@@ -498,13 +520,18 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 			return;
 		}
 
-		// The creature's sprite animation determines how often this chunk can change.
-		if (spr->isAnimated()) {
-			int step = spr->getFrameStepMs();
-			if (step <= 0) {
-				step = rme::rendering::ITEM_FRAME_DURATION;
+		// An outfit that animates by the shared creature rules is drawn per frame by the dynamic
+		// pass (Show Creature Animation, inside the LOD range) instead of being baked here, so
+		// its animation never re-bakes the chunk. Still outfits stay baked.
+		GameSprite* const step_mount = drawOutfit->lookMount != 0 ? ctx.gfx.getCreatureSprite(drawOutfit->lookMount) : nullptr;
+		const int outfit_step_ms = std::min(rme::rendering::animation::OutfitAnimationStepMs(*spr, step_mount), 65000);
+		if (outfit_step_ms > 0) {
+			has_animated_creatures = true;
+			if (rme::rendering::animation::DrawCreatureDynamically(ctx.options.show_creature_animation, ctx.view.zoom, outfit_step_ms)) {
+				chunk.animated_creature_mask.mark(tx, ty);
+				creature_step_ms = static_cast<uint16_t>(rme::rendering::animation::ShortestStepMs(creature_step_ms, outfit_step_ms));
+				return;
 			}
-			creature_step_ms = static_cast<uint16_t>(std::min(step, 65000));
 		}
 
 		int pattern_z = 0;
@@ -635,7 +662,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 				} else if (git && !git.isMetaItem()) {
 					GameSprite* gspr = ctx.gfx.getGameSprite(git.clientId());
 					if (gspr) {
-						const SpritePatterns g_pat = PatternCalculator::Calculate(gspr, git, tile->ground.get(), tile, Position(x, y, z), ctx.elapsed_time);
+						const SpritePatterns g_pat = PatternCalculator::Calculate(gspr, git, tile->ground.get(), tile, Position(x, y, z), tile_elapsed);
 						if (!gspr->isSimpleAndLoaded()) {
 							rme::collectTileSprites(gspr, g_pat.x, g_pat.y, g_pat.z, g_pat.frame);
 						}
@@ -699,7 +726,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 					continue;
 				}
 
-				const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), ctx.elapsed_time);
+				const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), tile_elapsed);
 				if (!ispr->isSimpleAndLoaded()) {
 					rme::collectTileSprites(ispr, i_pat.x, i_pat.y, i_pat.z, i_pat.frame);
 				}
@@ -812,7 +839,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 					const int item_x = x * 32 - elev - draw_offset_x;
 					const int item_y = y * 32 - elev - draw_offset_y;
 
-					const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), ctx.elapsed_time);
+					const SpritePatterns i_pat = PatternCalculator::Calculate(ispr, it, item.get(), tile, Position(x, y, z), tile_elapsed);
 					if (!ispr->isSimpleAndLoaded()) {
 						rme::collectTileSprites(ispr, i_pat.x, i_pat.y, i_pat.z, i_pat.frame);
 					}
@@ -869,7 +896,7 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 			// 4. Creature on tile (Painter's Algorithm: NW-to-SE order ensures occlusion by adjacent South/East walls and structures)
 			if (tile->creature && ctx.options.show_creatures && !only_colors) {
 				const float creature_depth = rme::rendering::calculateTileDepth(x, y, rme::rendering::RenderSublayer::DynamicEntity);
-				pushCreatureInstances(tile->creature.get(), x * 32, y * 32, creature_depth);
+				pushCreatureInstances(tile->creature.get(), tx, ty, x * 32, y * 32, creature_depth);
 			}
 		}
 	}
@@ -883,9 +910,12 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	uint16_t sprite_step_ms = 0;
 	for (const AnimatedSpriteFrame& entry : chunk.animated_sprites) {
 		if (entry.sprite && entry.sprite->isAnimated()) {
-			const int step = entry.sprite->getFrameStepMs();
-			if (step > 0 && (sprite_step_ms == 0 || static_cast<uint32_t>(step) < sprite_step_ms)) {
-				sprite_step_ms = static_cast<uint16_t>(step);
+			const uint32_t raw_step = entry.sprite->getFrameStepMs();
+			if (raw_step > 0) {
+				const uint16_t step = static_cast<uint16_t>(std::min<uint32_t>(raw_step, 65000u));
+				if (sprite_step_ms == 0 || step < sprite_step_ms) {
+					sprite_step_ms = step;
+				}
 			}
 		}
 	}
@@ -904,7 +934,10 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 	uploadChunk(chunk, *upload_buffer);
 	chunk.is_dirty = false;
 	chunk.baked_with_items = bake_items;
+	chunk.baked_with_tile_animation = ctx.options.show_tile_animation;
 	chunk.creature_animation_step_ms = creature_step_ms;
+	chunk.has_animated_creatures = has_animated_creatures;
+	chunk.creatures_drawn_dynamic = creatures_drawn_dynamic;
 	if (skipped && !allow_upload) {
 		chunk.is_complete = false;
 		chunk.rebake_attempts = std::min(chunk.rebake_attempts + 1, MAX_INCOMPLETE_REBAKES);
@@ -1105,13 +1138,17 @@ void ChunkCacheManager::renderFloorTerrain(
 
 		// An incomplete chunk must not be animated-patched: the patch path assumes a complete
 		// layout, so a missing sprite would fail it and force a full re-bake every frame.
-		if (!chunk.is_dirty && chunk.is_complete && !chunk.animated_runs.empty() && ctx.options.show_preview && ctx.view.zoom < 10.0) {
+		if (!chunk.is_dirty && chunk.is_complete && !chunk.animated_runs.empty() && ctx.options.show_tile_animation && ctx.view.zoom < 10.0) {
 			rme::prof::Scope patch_scope(rme::prof::Phase::AnimPatch);
 			const auto patch_start = std::chrono::steady_clock::now();
 			if (!refreshAnimatedFrames(chunk, ctx.elapsed_time)) {
 				chunk.is_dirty = true;
+			} else {
+				chunk.baked_with_tile_animation = true;
 			}
 			frame_bake_ms_ += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - patch_start).count();
+		} else if (!chunk.is_dirty && !chunk.animated_runs.empty() && !ctx.options.show_tile_animation && chunk.baked_with_tile_animation) {
+			chunk.is_dirty = true;
 		}
 
 		// On-screen test drives both the bake budget and the draw cull below.
@@ -1123,6 +1160,13 @@ void ChunkCacheManager::renderFloorTerrain(
 		// that were baked without them.
 		const bool want_items = !(ctx.view.zoom > 10.0f && ctx.options.hide_items_when_zoomed);
 		if (want_items && !chunk.baked_with_items) {
+			chunk.is_dirty = true;
+		}
+
+		// Animated creatures move between the VBO and the per-frame pass when Show Creature
+		// Animation or the LOD range changes; only chunks that hold them re-bake.
+		const bool want_dynamic_creatures = rme::rendering::animation::AnimateCreaturesAtZoom(ctx.options.show_creature_animation, ctx.view.zoom);
+		if (chunk.has_animated_creatures && chunk.creatures_drawn_dynamic != want_dynamic_creatures) {
 			chunk.is_dirty = true;
 		}
 
@@ -1192,7 +1236,7 @@ void ChunkCacheManager::renderFloorTerrain(
 					visible_animation_step_ms_ = step;
 				}
 			}
-			if (chunk.animated_step_ms > 0) {
+			if (ctx.options.show_tile_animation && chunk.animated_step_ms > 0) {
 				const uint32_t step = chunk.animated_step_ms;
 				if (visible_animation_step_ms_ == 0 || step < visible_animation_step_ms_) {
 					visible_animation_step_ms_ = step;
@@ -1474,7 +1518,7 @@ void ChunkCacheManager::renderDynamicOverlays(
 					const TileLocation* loc_above = chunkTileLocation(floors_above, tx, ty);
 					const Tile* tile_above = loc_above ? loc_above->get() : nullptr;
 					ASSERT(tile_above == ((map_z == GROUND_LAYER + 1) ? map.getTile(x, y, GROUND_LAYER) : nullptr));
-					tile_renderer.RenderDynamicPasses(sprite_batch, loc, ctx, draw_x, draw_y, tile_above);
+					tile_renderer.RenderDynamicPasses(sprite_batch, loc, ctx, draw_x, draw_y, tile_above, chunk.animated_creature_mask.test(tx, ty));
 				}
 			});
 		}

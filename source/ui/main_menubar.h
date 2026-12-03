@@ -131,6 +131,8 @@ namespace MenuBar {
         SHOW_GRID,
         SHOW_EXTRA,
         SHOW_CREATURES,
+        SHOW_CREATURE_NAMES,
+        SHOW_CREATURE_TIMERS,
         SHOW_SPAWNS,
         SHOW_SPECIAL,
         SHOW_AS_MINIMAP,
@@ -189,6 +191,8 @@ namespace MenuBar {
         UI_TILE_ANIMATION_ALWAYS,
         UI_TILE_ANIMATION_ON_HOVER,
         UI_TILE_ANIMATION_OFF,
+
+        SHOW_CREATURE_ANIMATION,
     };
 }
 

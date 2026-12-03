@@ -18,6 +18,7 @@
 #include "app/settings.h"
 #include "rendering/core/text_renderer.h"
 #include "rendering/core/render_frame_context.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include "item_definitions/core/item_definition_store.h"
 #include <glad/glad.h>
 #include <nanovg.h>
@@ -82,6 +83,8 @@ namespace IngamePreview {
 
 		DrawingOptions options;
 		options.SetIngame();
+		options.show_tile_animation = g_settings.getBoolean(Config::SHOW_PREVIEW);
+		options.show_creature_animation = g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 		options.show_lights = lighting_enabled;
 		options.show_shade = g_settings.getBoolean(Config::SHOW_SHADE);
 		options.server_light = SpriteLight {
@@ -120,8 +123,9 @@ namespace IngamePreview {
 			.item_definitions = g_item_definitions,
 			.options = options,
 			.view = view,
-			.elapsed_time = g_gui.gfx.getElapsedTime(),
-			.current_house_id = 0
+			.elapsed_time = options.show_tile_animation ? g_gui.gfx.getElapsedTime() : 0,
+			.current_house_id = 0,
+			.creature_elapsed_ms = rme::rendering::animation::ElapsedMs()
 		};
 
 		sprite_batch->begin(view.projectionMatrix, *atlas);
@@ -193,7 +197,8 @@ namespace IngamePreview {
 
 				if (creature_name_drawer && z == camera_pos.z) {
 					if (const Tile* tile = location->get(); tile && tile->creature) {
-						creature_name_drawer->addLabel(location->getPosition(), tile->creature->getName(), tile->creature.get());
+						const auto [dx, dy] = CreatureDrawer::ResolveSpriteDisplacement(tile->creature->getLookType(), g_gui.gfx);
+						creature_name_drawer->addLabel(location->getPosition(), tile->creature->getName(), tile->creature.get(), dx, dy);
 					}
 				}
 			});
@@ -226,45 +231,32 @@ namespace IngamePreview {
 		if (creature_name_drawer && vg) {
 			TextRenderer::BeginFrame(vg, viewport_width, viewport_height, 1.0f); // Ingame preview doesn't use scale factor yet
 
-			// 1. Draw creatures on map
-			creature_name_drawer->draw(vg, view);
+			// 1. Draw creatures on map (names + health bars, no spawn timers in ingame preview)
+			creature_name_drawer->draw(vg, view, CreatureLabelDrawOptions {
+				.show_names = true,
+				.show_timers = false
+			});
 
 			// 2. Draw our own label at precise center
-			if (vg) {
-				nvgSave(vg);
-				float fontSize = 11.0f;
-				nvgFontSize(vg, fontSize);
-				nvgFontFace(vg, "sans");
-				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_BOTTOM);
+			if (vg && !preview_name.empty()) {
+				const float inv_zoom = 1.0f / zoom;
+				const float screenCenterX = static_cast<float>(viewport_width) / 2.0f;
+				const float screenCenterY = static_cast<float>(viewport_height) / 2.0f;
+				const int elevation_offset = GetTileElevationOffset(map.getTile(camera_pos));
+				const auto [dx, dy] = CreatureDrawer::ResolveSpriteDisplacement(preview_outfit, g_gui.gfx);
 
-				// Total elevation offset was calculated above.
-				// For the label to stay synced, we should probably fetch it again or store it.
-				// Since we are at the center of the screen, we can just use screen-relative coords.
-				float screenCenterX = static_cast<float>(viewport_width) / 2.0f;
-				float screenCenterY = static_cast<float>(viewport_height) / 2.0f;
-
-				// Fetch elevation again to be precise
-				int elevation_offset = GetTileElevationOffset(map.getTile(camera_pos));
-
-				float labelY = screenCenterY - (16.0f + static_cast<float>(elevation_offset)) / zoom - 2.0f;
-
-				std::string name = preview_name;
-				float textBounds[4];
-				nvgTextBounds(vg, 0, 0, name.c_str(), nullptr, textBounds);
-				float textWidth = textBounds[2] - textBounds[0];
-				float textHeight = textBounds[3] - textBounds[1];
-
-				float paddingX = 4.0f;
-				float paddingY = 2.0f;
-
-				nvgBeginPath(vg);
-				nvgRoundedRect(vg, screenCenterX - textWidth / 2.0f - paddingX, labelY - textHeight - paddingY * 2.0f, textWidth + paddingX * 2.0f, textHeight + paddingY * 2.0f, 3.0f);
-				nvgFillColor(vg, nvgRGBA(0, 0, 0, 160));
-				nvgFill(vg);
-
-				nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
-				nvgText(vg, screenCenterX, labelY - paddingY, name.c_str(), nullptr);
-				nvgRestore(vg);
+				const float tile_screen_x = screenCenterX - 16.0f * inv_zoom;
+				const float tile_screen_y = screenCenterY - 16.0f * inv_zoom;
+				CreatureNameDrawer::DrawTibiaNameAndBar(
+					vg,
+					tile_screen_x,
+					tile_screen_y,
+					inv_zoom,
+					preview_name,
+					dx,
+					dy,
+					static_cast<float>(elevation_offset)
+				);
 			}
 			TextRenderer::EndFrame(vg);
 		}

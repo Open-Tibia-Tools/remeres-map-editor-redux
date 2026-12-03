@@ -70,6 +70,7 @@ WelcomeDialog::WelcomeDialog(
     wxDialog(nullptr, wxID_ANY, title_text, wxDefaultPosition, size, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
     m_recent_callbacks(std::move(recent_callbacks))
 {
+	SetFont(Theme::GetFont());
 	SetBackgroundColour(Theme::Get(Theme::Role::PanelBackground));
 	SetForegroundColour(Theme::Get(Theme::Role::Text));
 	SetMinSize(FromDIP(wxSize(1180, 720)));

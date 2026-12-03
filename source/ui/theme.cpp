@@ -1,4 +1,5 @@
 #include "ui/theme.h"
+#include "ui/theme_font.h"
 #include "brushes/brush.h"
 #include "brushes/ground/ground_brush.h"
 #include "brushes/wall/wall_brush.h"
@@ -7,6 +8,8 @@
 #include "brushes/border/optional_border_brush.h"
 #include "brushes/table/table_brush.h"
 #include "brushes/carpet/carpet_brush.h"
+#include <wx/aui/aui.h>
+#include <wx/fontenum.h>
 
 Theme::Type Theme::current_type = Theme::Type::System;
 
@@ -347,4 +350,91 @@ Theme::Role Theme::GetBrushCategoryRole(const Brush* brush) {
 		return Role::BrushCategoryCarpet;
 	}
 	return Role::BrushCategoryDefaultRaw;
+}
+
+const wxString& Theme::StandardFontFace() {
+	static const wxString resolved_face = []() -> wxString {
+		if (wxFontEnumerator::IsValidFacename("Verdana")) {
+			return "Verdana";
+		}
+		return wxEmptyString;
+	}();
+	return resolved_face;
+}
+
+bool Theme::ApplyStandardFont(wxWindow* window) {
+	if (!window) {
+		return false;
+	}
+	const wxString& face = StandardFontFace();
+	if (face.empty()) {
+		return false;
+	}
+	wxFont font = window->GetFont();
+	const wxScopedCharBuffer current_utf8 = font.IsOk() ? font.GetFaceName().utf8_str() : wxScopedCharBuffer();
+	const wxScopedCharBuffer standard_utf8 = face.utf8_str();
+	const std::string_view current_face = current_utf8.data() ? std::string_view(current_utf8.data()) : std::string_view();
+	const std::string_view standard_face = standard_utf8.data() ? std::string_view(standard_utf8.data()) : std::string_view();
+
+	switch (DecideStandardFontAction(font.IsOk(), font.IsOk() && font.GetFamily() == wxFONTFAMILY_TELETYPE, current_face, standard_face)) {
+		case StandardFontAction::KeepExisting:
+			return false;
+		case StandardFontAction::UseDefaultThemeFont:
+			window->SetFont(GetFont());
+			return true;
+		case StandardFontAction::ReplaceFacePreservingStyle:
+			font.SetFaceName(face);
+			window->SetFont(font);
+			return true;
+	}
+	return false;
+}
+
+bool Theme::ApplyStandardFontRecursive(wxWindow* window) {
+	if (!window) {
+		return false;
+	}
+	bool changed = ApplyStandardFont(window);
+	for (wxWindow* child : window->GetChildren()) {
+		if (ApplyStandardFontRecursive(child)) {
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+void Theme::ApplyAuiArtFonts(wxAuiManager* manager) {
+	if (!manager || StandardFontFace().empty()) {
+		return;
+	}
+	if (wxAuiDockArt* art = manager->GetArtProvider()) {
+		art->SetFont(wxAUI_DOCKART_CAPTION_FONT, GetFont(8, true));
+	}
+}
+
+void Theme::ApplyAuiArtFonts(wxAuiNotebook* notebook) {
+	if (!notebook || StandardFontFace().empty()) {
+		return;
+	}
+	ApplyStandardFont(notebook);
+	const wxFont normal = GetFont(9, false);
+	const wxFont bold = GetFont(9, true);
+	notebook->SetNormalFont(normal);
+	notebook->SetSelectedFont(bold);
+	notebook->SetMeasuringFont(bold);
+	if (wxAuiTabArt* art = notebook->GetArtProvider()) {
+		art->SetNormalFont(normal);
+		art->SetSelectedFont(bold);
+		art->SetMeasuringFont(bold);
+	}
+}
+
+void Theme::ApplyAuiArtFonts(wxAuiToolBar* toolbar) {
+	if (!toolbar || StandardFontFace().empty()) {
+		return;
+	}
+	ApplyStandardFont(toolbar);
+	if (wxAuiToolBarArt* art = toolbar->GetArtProvider()) {
+		art->SetFont(GetFont(8, false));
+	}
 }

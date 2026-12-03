@@ -29,6 +29,7 @@
 #include "app/main.h"
 #include "app/settings.h"
 #include "item_definitions/core/item_definition_types.h"
+#include "map/map_version_id.h"
 
 using ClientVersionID = std::string;
 using OtbVersionID = int;
@@ -109,23 +110,6 @@ enum ProtocolVersions : OtbVersionID {
 
 #define CLIENT_VERSION_NONE ""
 #define OTB_VERSION_NONE 0
-
-// OTBM versions
-enum MapVersionID {
-	MAP_OTBM_UNKNOWN = -1,
-	MAP_OTBM_1 = 0,
-	MAP_OTBM_2 = 1,
-	MAP_OTBM_3 = 2,
-	MAP_OTBM_4 = 3,
-	MAP_OTBM_5 = 4,
-};
-
-inline MapVersionID normalizeOtbmVersion(uint32_t raw_version) noexcept {
-	if (raw_version == 4 || raw_version == 5) {
-		return MAP_OTBM_5;
-	}
-	return static_cast<MapVersionID>(raw_version);
-}
 
 // The composed version of a otbm file (otbm version, client version)
 struct MapVersion {

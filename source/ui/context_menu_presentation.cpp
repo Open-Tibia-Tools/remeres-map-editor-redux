@@ -21,6 +21,10 @@ std::optional<ContextMenu::EntryPresentation> ContextMenu::PresentMenuEntry(int 
 			return EntryPresentation { menu_id, "Replace tiles...", "Open Advanced Replace Tool for selected items", ICON_WAND_MAGIC };
 		case MAP_POPUP_MENU_ADD_TO_COLLECTION:
 			return EntryPresentation { menu_id, "Add to tileset...", "Add selected items and brushes to a tileset", ICON_LAYER_GROUP };
+		case MAP_POPUP_MENU_CHANGE_SPAWN_SIZE:
+			return EntryPresentation { menu_id, "Change spawn size...", "Change radius of all selected spawns", ICON_FIRE };
+		case MAP_POPUP_MENU_CHANGE_SPAWN_TIMER:
+			return EntryPresentation { menu_id, "Change spawn timer...", "Change respawn timer of all selected monsters", ICON_CLOCK };
 		case MAP_POPUP_MENU_COPY_SERVER_ID:
 			return EntryPresentation { menu_id, "Copy Item Server Id", "Copy the server id of this item", ICON_SERVER };
 		case MAP_POPUP_MENU_COPY_CLIENT_ID:

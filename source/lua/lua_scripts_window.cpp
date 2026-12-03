@@ -94,6 +94,7 @@ void LuaScriptsWindow::BuildUI() {
 	auto* mainSizer = new wxBoxSizer(wxVERTICAL);
 
 	action_toolbar = new wxAuiToolBar(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, toolbarStyle);
+	Theme::ApplyAuiArtFonts(action_toolbar);
 	action_toolbar->SetToolBitmapSize(iconSize);
 
 	const auto addTool = [this, iconSize](int id, std::string_view iconPath, const wxString& shortHelp, const wxString& longHelp) {
@@ -139,6 +140,7 @@ void LuaScriptsWindow::BuildUI() {
 	outputHeaderSizer->Add(selection_summary, wxSizerFlags(1).CenterVertical().Border(wxRIGHT, padding));
 
 	output_toolbar = new wxAuiToolBar(outputSizer->GetStaticBox(), wxID_ANY, wxDefaultPosition, wxDefaultSize, toolbarStyle);
+	Theme::ApplyAuiArtFonts(output_toolbar);
 	output_toolbar->SetToolBitmapSize(iconSize);
 	output_toolbar->AddTool(
 		SCRIPT_MANAGER_COPY_OUTPUT,
@@ -251,7 +253,7 @@ void LuaScriptsWindow::ApplyTheme() {
 	}
 	if (console_output) {
 		console_output->StyleClearAll();
-		console_output->StyleSetFont(wxSTC_STYLE_DEFAULT, wxFontInfo(9).Family(wxFONTFAMILY_TELETYPE));
+		console_output->StyleSetFont(wxSTC_STYLE_DEFAULT, Theme::GetMonospaceFont(9, false));
 		console_output->StyleSetBackground(wxSTC_STYLE_DEFAULT, Theme::Get(Theme::Role::Background));
 		console_output->StyleSetForeground(wxSTC_STYLE_DEFAULT, Theme::Get(Theme::Role::Text));
 

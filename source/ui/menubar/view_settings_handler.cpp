@@ -78,6 +78,8 @@ void ViewSettingsHandler::LoadValues() {
 	menuBar->CheckItem(HIGHLIGHT_ITEMS, g_settings.getBoolean(Config::HIGHLIGHT_ITEMS));
 	menuBar->CheckItem(HIGHLIGHT_LOCKED_DOORS, g_settings.getBoolean(Config::HIGHLIGHT_LOCKED_DOORS));
 	menuBar->CheckItem(SHOW_CREATURES, g_settings.getBoolean(Config::SHOW_CREATURES));
+	menuBar->CheckItem(SHOW_CREATURE_NAMES, g_settings.getBoolean(Config::SHOW_CREATURE_NAMES));
+	menuBar->CheckItem(SHOW_CREATURE_TIMERS, g_settings.getBoolean(Config::SHOW_CREATURE_TIMERS));
 	menuBar->CheckItem(SHOW_SPAWNS, g_settings.getBoolean(Config::SHOW_SPAWNS));
 	menuBar->CheckItem(SHOW_SPECIAL, g_settings.getBoolean(Config::SHOW_SPECIAL_TILES));
 	menuBar->CheckItem(SHOW_AS_MINIMAP, g_settings.getBoolean(Config::SHOW_AS_MINIMAP));
@@ -88,6 +90,7 @@ void ViewSettingsHandler::LoadValues() {
 	menuBar->CheckItem(SHOW_PATHING, g_settings.getBoolean(Config::SHOW_BLOCKING));
 	menuBar->CheckItem(SHOW_TOOLTIPS, g_settings.getBoolean(Config::SHOW_TOOLTIPS));
 	menuBar->CheckItem(SHOW_PREVIEW, g_settings.getBoolean(Config::SHOW_PREVIEW));
+	menuBar->CheckItem(SHOW_CREATURE_ANIMATION, g_settings.getBoolean(Config::SHOW_CREATURE_ANIMATION));
 	using rme::ui::animation::Mode;
 	const Mode ui_animation = rme::ui::animation::CurrentMode();
 	menuBar->CheckItem(UI_TILE_ANIMATION_ALWAYS, ui_animation == Mode::Always);
@@ -161,6 +164,8 @@ void ViewSettingsHandler::OnChangeViewSettings(wxCommandEvent& event) {
 	g_settings.setInteger(Config::SHOW_ONLY_TILEFLAGS, menuBar->IsItemChecked(SHOW_ONLY_COLORS));
 	g_settings.setInteger(Config::SHOW_ONLY_MODIFIED_TILES, menuBar->IsItemChecked(SHOW_ONLY_MODIFIED));
 	g_settings.setInteger(Config::SHOW_CREATURES, menuBar->IsItemChecked(SHOW_CREATURES));
+	g_settings.setInteger(Config::SHOW_CREATURE_NAMES, menuBar->IsItemChecked(SHOW_CREATURE_NAMES));
+	g_settings.setInteger(Config::SHOW_CREATURE_TIMERS, menuBar->IsItemChecked(SHOW_CREATURE_TIMERS));
 	g_settings.setInteger(Config::SHOW_SPAWNS, menuBar->IsItemChecked(SHOW_SPAWNS));
 	g_settings.setInteger(Config::SHOW_HOUSES, menuBar->IsItemChecked(SHOW_HOUSES));
 	g_settings.setInteger(Config::HIGHLIGHT_ITEMS, menuBar->IsItemChecked(HIGHLIGHT_ITEMS));
@@ -168,6 +173,7 @@ void ViewSettingsHandler::OnChangeViewSettings(wxCommandEvent& event) {
 	g_settings.setInteger(Config::SHOW_BLOCKING, menuBar->IsItemChecked(SHOW_PATHING));
 	g_settings.setInteger(Config::SHOW_TOOLTIPS, menuBar->IsItemChecked(SHOW_TOOLTIPS));
 	g_settings.setInteger(Config::SHOW_PREVIEW, menuBar->IsItemChecked(SHOW_PREVIEW));
+	g_settings.setInteger(Config::SHOW_CREATURE_ANIMATION, menuBar->IsItemChecked(SHOW_CREATURE_ANIMATION));
 	g_settings.setInteger(Config::SHOW_WALL_HOOKS, menuBar->IsItemChecked(SHOW_WALL_HOOKS));
 	g_settings.setInteger(Config::SHOW_TOWNS, menuBar->IsItemChecked(SHOW_TOWNS));
 

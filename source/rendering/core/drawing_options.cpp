@@ -34,6 +34,8 @@ void DrawingOptions::SetDefault() {
 	show_all_floors = true;
 	floor_visibility_mode = FloorVisibilityMode::ClientVisible;
 	show_creatures = true;
+	show_creature_names = true;
+	show_creature_timers = true;
 	show_spawns = true;
 	show_houses = true;
 	show_zones = true;
@@ -49,7 +51,8 @@ void DrawingOptions::SetDefault() {
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
-	show_preview = false;
+	show_tile_animation = false;
+	show_creature_animation = false;
 	show_hooks = false;
 	hide_items_when_zoomed = true;
 	extended_house_shader = true;
@@ -110,6 +113,8 @@ void DrawingOptions::SetIngame() {
 	show_all_floors = true;
 	floor_visibility_mode = FloorVisibilityMode::ClientVisible;
 	show_creatures = true;
+	show_creature_names = true;
+	show_creature_timers = false;
 	show_spawns = false;
 	show_houses = false;
 	show_zones = false;
@@ -125,7 +130,8 @@ void DrawingOptions::SetIngame() {
 	show_as_minimap = false;
 	show_only_colors = false;
 	show_only_modified = false;
-	show_preview = false;
+	show_tile_animation = false;
+	show_creature_animation = false;
 	show_hooks = false;
 	hide_items_when_zoomed = false;
 	extended_house_shader = false;
@@ -191,6 +197,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_all_floors = settings.getBoolean(Config::SHOW_ALL_FLOORS);
 	const FloorVisibilityMode new_floor_visibility_mode = SanitizeFloorVisibilityMode(settings.getInteger(Config::FLOOR_VISIBILITY_MODE));
 	const bool new_show_creatures = settings.getBoolean(Config::SHOW_CREATURES);
+	const bool new_show_creature_names = settings.getBoolean(Config::SHOW_CREATURE_NAMES);
+	const bool new_show_creature_timers = settings.getBoolean(Config::SHOW_CREATURE_TIMERS);
 	const bool new_show_spawns = settings.getBoolean(Config::SHOW_SPAWNS);
 	const bool new_show_houses = settings.getBoolean(Config::SHOW_HOUSES);
 	const bool new_show_zones = settings.getBoolean(Config::SHOW_ZONES);
@@ -205,7 +213,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_as_minimap = settings.getBoolean(Config::SHOW_AS_MINIMAP);
 	const bool new_show_only_colors = settings.getBoolean(Config::SHOW_ONLY_TILEFLAGS);
 	const bool new_show_only_modified = settings.getBoolean(Config::SHOW_ONLY_MODIFIED_TILES);
-	const bool new_show_preview = settings.getBoolean(Config::SHOW_PREVIEW);
+	const bool new_show_tile_animation = settings.getBoolean(Config::SHOW_PREVIEW);
+	const bool new_show_creature_animation = settings.getBoolean(Config::SHOW_CREATURE_ANIMATION);
 	const bool new_show_hooks = settings.getBoolean(Config::SHOW_WALL_HOOKS);
 	const bool new_hide_items_when_zoomed = settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
 	const bool new_show_towns = settings.getBoolean(Config::SHOW_TOWNS);
@@ -288,6 +297,8 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_all_floors = new_show_all_floors;
 	floor_visibility_mode = new_floor_visibility_mode;
 	show_creatures = new_show_creatures;
+	show_creature_names = new_show_creature_names;
+	show_creature_timers = new_show_creature_timers;
 	show_spawns = new_show_spawns;
 	show_houses = new_show_houses;
 	show_zones = new_show_zones;
@@ -302,14 +313,13 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	show_as_minimap = new_show_as_minimap;
 	show_only_colors = new_show_only_colors;
 	show_only_modified = new_show_only_modified;
-	if (new_show_preview != show_preview) {
-		if (new_show_preview) {
-			g_graphics.resumeAnimation();
-		} else {
-			g_graphics.pauseAnimation();
-		}
+	if (new_show_tile_animation) {
+		g_graphics.resumeAnimation();
+	} else {
+		g_graphics.pauseAnimation();
 	}
-	show_preview = new_show_preview;
+	show_tile_animation = new_show_tile_animation;
+	show_creature_animation = new_show_creature_animation;
 	show_hooks = new_show_hooks;
 	hide_items_when_zoomed = new_hide_items_when_zoomed;
 	show_towns = new_show_towns;

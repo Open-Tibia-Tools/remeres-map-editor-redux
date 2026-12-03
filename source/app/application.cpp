@@ -434,6 +434,24 @@ int Application::OnRun() {
 	return ret;
 }
 
+int Application::FilterEvent(wxEvent& event) {
+	const wxEventType event_type = event.GetEventType();
+	if (event_type == wxEVT_CREATE) {
+		if (wxWindow* window = wxDynamicCast(event.GetEventObject(), wxWindow)) {
+			Theme::ApplyStandardFont(window);
+		}
+	} else if (event_type == wxEVT_SHOW) {
+		if (const auto* show_event = wxDynamicCast(&event, wxShowEvent); show_event && show_event->IsShown()) {
+			if (wxTopLevelWindow* top_level = wxDynamicCast(event.GetEventObject(), wxTopLevelWindow)) {
+				if (Theme::ApplyStandardFontRecursive(top_level)) {
+					top_level->Layout();
+				}
+			}
+		}
+	}
+	return wxApp::FilterEvent(event);
+}
+
 void Application::OnFatalException() {
 }
 

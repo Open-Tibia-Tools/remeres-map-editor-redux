@@ -426,3 +426,45 @@ TEST_CASE("missing ground indicator occupies a 5-bit zone_flags slot cleanly", "
     const auto rule_style = GetIndicatorBadgeStyle(TileIndicatorType::MissingGround);
     REQUIRE(std::string_view(rule_style.text) == "no ground");
 }
+
+TEST_CASE("PackZoneFlagsHalves round-trips all 32-bit zone and indicator flags losslessly via float", "[missing_ground]")
+{
+    using rme::rendering::MakeZoneBorderPassFlags;
+    using rme::rendering::PackZoneFlagsHalves;
+    using rme::rendering::UnpackZoneFlagsHalves;
+    using rme::rendering::ZONE_FLAG_CLUSTER_BADGE;
+    using rme::rendering::ZONE_FLAG_PZ;
+    using rme::rendering::ZONE_FLAG_SPAWN;
+    using rme::rendering::ZONE_FLAG_SPAWN_BORDER_E;
+    using rme::rendering::ZONE_FLAG_SPAWN_BORDER_N;
+    using rme::rendering::ZONE_FLAG_SPAWN_BORDER_S;
+    using rme::rendering::ZONE_FLAG_SPAWN_BORDER_W;
+
+    const std::array<uint32_t, 8> samples = {
+        0u,
+        0xFFFFFFFFu,
+        0x0000FFFFu,
+        0xFFFF0000u,
+        ZONE_FLAG_SPAWN | ZONE_FLAG_SPAWN_BORDER_N | ZONE_FLAG_SPAWN_BORDER_S | ZONE_FLAG_SPAWN_BORDER_W | ZONE_FLAG_SPAWN_BORDER_E,
+        MakeZoneBorderPassFlags(ZONE_FLAG_PZ, 1),
+        ZONE_FLAG_CLUSTER_BADGE | ZONE_FLAG_PZ,
+        ZONE_FLAG_BLOCKING | ZONE_FLAG_HOUSE_GROUND | MakeIndicatorZoneFlag(18),
+    };
+
+    for (const uint32_t flags : samples) {
+        const auto halves = PackZoneFlagsHalves(flags);
+        REQUIRE(halves.lo >= 0.0f);
+        REQUIRE(halves.lo <= 65535.0f);
+        REQUIRE(halves.hi >= 0.0f);
+        REQUIRE(halves.hi <= 65535.0f);
+        REQUIRE(UnpackZoneFlagsHalves(halves.lo, halves.hi) == flags);
+    }
+
+    for (uint8_t indicator_id = 0; indicator_id <= 31; ++indicator_id) {
+        const uint32_t packed = MakeIndicatorZoneFlag(indicator_id);
+        const auto halves = PackZoneFlagsHalves(packed);
+        const uint32_t unpacked = UnpackZoneFlagsHalves(halves.lo, halves.hi);
+        REQUIRE(unpacked == packed);
+        REQUIRE(GetIndicatorTypeFromZoneFlags(unpacked) == indicator_id);
+    }
+}

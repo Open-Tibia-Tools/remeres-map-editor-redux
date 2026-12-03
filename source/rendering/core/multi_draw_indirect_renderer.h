@@ -1,11 +1,11 @@
 #ifndef RME_RENDERING_CORE_MULTI_DRAW_INDIRECT_RENDERER_H_
 #define RME_RENDERING_CORE_MULTI_DRAW_INDIRECT_RENDERER_H_
 
-#include <glad/glad.h>
-#include "rendering/core/gl_resources.h"
-#include <vector>
+#include "rendering/core/ring_buffer.h"
+#include "rendering/core/sprite_batch_sync.h"
 #include <cstdint>
-#include <memory>
+#include <glad/glad.h>
+#include <vector>
 
 /**
  * GPU command buffer for glMultiDrawElementsIndirect (GL 4.3+).
@@ -64,12 +64,13 @@ public:
 	 */
 	void addDrawCommand(GLuint count, GLuint instanceCount, GLuint firstIndex = 0, GLuint baseVertex = 0, GLuint baseInstance = 0);
 
-	/**
-	 * Upload command buffer to GPU.
-	 */
-	void upload();
+    /**
+     * Upload command buffer to GPU.
+     * @return true if commands were uploaded and are ready to execute
+     */
+    [[nodiscard]] bool upload();
 
-	/**
+    /**
 	 * Execute all draw commands with single glMultiDrawElementsIndirect call.
 	 * VAO and shader must already be bound.
 	 */
@@ -98,10 +99,11 @@ public:
 
 private:
 	std::vector<DrawElementsIndirectCommand> commands_;
-	std::unique_ptr<GLBuffer> command_buffer_;
-	int max_commands_ = DEFAULT_MAX_COMMANDS;
-	bool available_ = false;
-	bool initialized_ = false;
+    RingBuffer command_ring_;
+    rme::rendering::IndirectCommandRingState<RingBuffer::BUFFER_COUNT> ring_state_;
+    int max_commands_ = DEFAULT_MAX_COMMANDS;
+    bool available_ = false;
+    bool initialized_ = false;
 };
 
 #endif

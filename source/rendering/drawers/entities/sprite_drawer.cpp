@@ -6,6 +6,8 @@
 #include <spdlog/spdlog.h>
 #include "rendering/core/sprite_batch.h"
 #include "rendering/core/atlas_manager.h"
+#include "rendering/core/drawing_options.h"
+#include "rendering/core/render_frame_context.h"
 
 #include <array>
 
@@ -39,8 +41,6 @@ void SpriteDrawer::glBlitAtlasQuad(SpriteBatch& sprite_batch, int sx, int sy, co
 		);
 	}
 }
-
-#include "rendering/core/render_frame_context.h"
 
 void SpriteDrawer::glBlitSquare(SpriteBatch& sprite_batch, int sx, int sy, DrawColor color, int size, const AtlasManager* atlas, float depth) {
 	if (!atlas) {
@@ -82,12 +82,16 @@ void SpriteDrawer::BlitSprite(SpriteBatch& sprite_batch, int screenx, int screen
 	screenx -= draw_offset.first;
 	screeny -= draw_offset.second;
 
-	const long elapsed_time = ctx ? ctx->elapsed_time : -1;
 	const int pattern_x = patterns ? patterns->x : 0;
 	const int pattern_y = patterns ? patterns->y : 0;
 	const int pattern_z = patterns ? patterns->z : 0;
 	const int subtype = (patterns && patterns->subtype.has_value()) ? *patterns->subtype : -1;
-	const int tme = (patterns && patterns->frame != 0) ? patterns->frame : (spr->isAnimated() ? spr->getAnimationFrame(elapsed_time) : 0);
+	int tme = 0;
+	if (patterns) {
+		tme = patterns->frame;
+	} else if (ctx && ctx->options.show_tile_animation && spr->isAnimated()) {
+		tme = spr->getAnimationFrame(ctx->elapsed_time);
+	}
 
 	// Fast path for single 1x1x1 sprites (waypoints, markers, simple items) — skip metric cache
 	if (spr->width == 1 && spr->height == 1 && spr->layers == 1) {

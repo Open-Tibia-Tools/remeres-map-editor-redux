@@ -1,8 +1,10 @@
 #include "ui/controls/modern_button.h"
+#include "ui/theme.h"
 
 ModernButton::ModernButton(wxWindow* parent, wxWindowID id, const wxString& label, const wxPoint& pos, const wxSize& size, long style) :
 	wxControl(parent, id, pos, size, style | wxBORDER_NONE),
 	m_animTimer(this) {
+	SetFont(Theme::GetFont());
 	SetLabel(label);
 	SetBackgroundStyle(wxBG_STYLE_PAINT);
 

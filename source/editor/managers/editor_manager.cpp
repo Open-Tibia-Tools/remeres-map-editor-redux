@@ -33,8 +33,18 @@
 #include <format>
 #include <set>
 #include <sstream>
+#include <vector>
 
 EditorManager g_editors;
+
+namespace {
+
+    // A map backed by a file or holding unsaved changes; an untouched new map is only a placeholder.
+    [[nodiscard]] bool IsRealOpenMap(const Map& map) {
+        return map.hasChanged() || map.hasFile();
+    }
+
+} // namespace
 
 EditorManager::EditorManager() {
 }
@@ -235,12 +245,34 @@ int EditorManager::CountRealOpenMaps() const
         const auto* tab = dynamic_cast<MapTab*>(g_gui.tabbook->GetTab(i));
         if (tab && tab->GetMap()) {
             const Map* map = tab->GetMap();
-            if (map->hasChanged() || map->hasFile()) {
+            if (IsRealOpenMap(*map)) {
                 real_maps.insert(map);
             }
         }
     }
     return static_cast<int>(real_maps.size());
+}
+
+std::optional<MapVersionID> EditorManager::ForceLoadReferenceOtbm() const
+{
+    if (!g_gui.tabbook) {
+        return std::nullopt;
+    }
+    const EditorTab* current_tab = g_gui.tabbook->GetCurrentTab();
+    std::vector<OpenMapCandidate> candidates;
+    for (int i = 0; i < g_gui.tabbook->GetTabCount(); ++i) {
+        const auto* tab = dynamic_cast<MapTab*>(g_gui.tabbook->GetTab(i));
+        if (!tab || !tab->GetMap()) {
+            continue;
+        }
+        const Map* map = tab->GetMap();
+        candidates.push_back(OpenMapCandidate {
+            .is_current = tab == current_tab,
+            .is_real = IsRealOpenMap(*map),
+            .otbm = map->getVersion().otbm,
+        });
+    }
+    return SelectForceLoadReferenceOtbm(candidates);
 }
 
 bool EditorManager::SwitchClientVersionForLoad(ClientVersion& target)
@@ -552,6 +584,7 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
                 } else {
                     load_options.selected_client_id = active_current->getID();
                     load_options.force_client_mismatch = true;
+                    load_options.reference_otbm = ForceLoadReferenceOtbm();
                 }
             } else if (choice == ClientMismatchChoice::SwitchVersion) {
                 if (!SwitchClientVersionForLoad(*target)) {
@@ -567,8 +600,8 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
             }
         }
 
-        if (MapTab* active_tab = GetCurrentMapTab(); active_tab && active_tab->IsUniqueReference() && active_tab->GetMap()
-            && !active_tab->GetMap()->hasChanged() && !active_tab->GetMap()->hasFile()) {
+        if (MapTab* active_tab = GetCurrentMapTab();
+            active_tab && active_tab->IsUniqueReference() && active_tab->GetMap() && !IsRealOpenMap(*active_tab->GetMap())) {
             placeholder_tab = active_tab;
         }
 
@@ -584,8 +617,7 @@ bool EditorManager::LoadMap(const FileName& fileName, const MapLoadOptions& init
 
     if (placeholder_tab && g_gui.tabbook) {
         for (int i = 0; i < g_gui.tabbook->GetTabCount(); ++i) {
-            if (g_gui.tabbook->GetTab(i) == placeholder_tab && placeholder_tab->GetMap() && !placeholder_tab->GetMap()->hasChanged()
-                && !placeholder_tab->GetMap()->hasFile()) {
+            if (g_gui.tabbook->GetTab(i) == placeholder_tab && placeholder_tab->GetMap() && !IsRealOpenMap(*placeholder_tab->GetMap())) {
                 g_gui.tabbook->DeleteTab(i);
                 break;
             }

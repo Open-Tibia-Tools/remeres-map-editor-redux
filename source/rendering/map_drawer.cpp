@@ -33,6 +33,7 @@
 #include "rendering/core/graphics.h"
 #include "rendering/core/render_frame_context.h"
 #include "rendering/drawers/overlays/map_overlay_collector.h"
+#include "rendering/core/creature_animation_sprite.h"
 #include "rendering/io/screen_capture.h"
 #include "rendering/core/gl_resources.h"
 #include "rendering/shaders/sprite_batch_shader.h"
@@ -172,7 +173,8 @@ void MapDrawer::Draw(const InteractionRenderState& interaction) {
 		options,
 		view,
 		g_graphics.getElapsedTime(),
-		static_cast<uint32_t>(options.current_house_id)
+		static_cast<uint32_t>(options.current_house_id),
+		rme::rendering::animation::ElapsedMs()
 	};
 
 	// Begin Batches
@@ -273,15 +275,7 @@ void MapDrawer::DrawMap(const RenderFrameContext& ctx, const InteractionRenderSt
 		floor_view.end_x = floor_bounds.end_x;
 		floor_view.end_y = floor_bounds.end_y;
 
-		RenderFrameContext floor_ctx {
-			ctx.atlas,
-			ctx.gfx,
-			ctx.item_definitions,
-			ctx.options,
-			floor_view,
-			ctx.elapsed_time,
-			ctx.current_house_id
-		};
+		const RenderFrameContext floor_ctx = ctx.withView(floor_view);
 
 		if (map_z == view.end_z && view.start_z != view.end_z) {
 			shade_drawer.draw(sprite_batch, floor_view, options, ctx.atlas);
@@ -405,14 +399,17 @@ void MapDrawer::DrawLassoOverlay(NVGcontext* vg, std::span<const LassoScreenPoin
 }
 
 void MapDrawer::DrawCreatureNames(NVGcontext* vg) {
-	if (options.show_creatures && !creature_name_drawer.empty() && view.zoom <= 10.0f) {
-		creature_name_drawer.draw(vg, view);
+	if (options.show_creatures && (options.show_creature_names || options.show_creature_timers) && !creature_name_drawer.empty() && view.zoom <= 10.0f) {
+		creature_name_drawer.draw(vg, view, CreatureLabelDrawOptions {
+			.show_names = options.show_creature_names,
+			.show_timers = options.show_creature_timers
+		});
 	}
 }
 
 bool MapDrawer::hasOverlays() {
 	const bool can_read_labels = view.zoom <= 10.0f;
-	if (options.show_creatures && !creature_name_drawer.empty() && can_read_labels) {
+	if (options.show_creatures && (options.show_creature_names || options.show_creature_timers) && !creature_name_drawer.empty() && can_read_labels) {
 		return true;
 	}
 	if (!tooltip_drawer.empty() && can_read_labels) {

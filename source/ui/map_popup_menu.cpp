@@ -17,7 +17,9 @@
 #include "ui/gui_ids.h"
 #include "ui/tile_context_menu_model.h"
 #include "brushes/brush.h"
+#include "game/creature.h"
 #include "game/item.h"
+#include "game/spawn.h"
 #include "map/map.h"
 #include "map/tile.h"
 #include "util/image_manager.h"
@@ -61,6 +63,21 @@ namespace {
 		TileContextMenu::Facts facts;
 		facts.selected_tile_count = editor.selection.size();
 		facts.can_paste = editor.copybuffer.canPaste();
+
+		for (const Tile* selected_tile : editor.selection.getTiles()) {
+			if (!selected_tile) {
+				continue;
+			}
+			if (selected_tile->spawn && selected_tile->spawn->isSelected()) {
+				facts.has_selected_spawn = true;
+			}
+			if (selected_tile->creature && selected_tile->creature->isSelected() && !selected_tile->creature->isNpc()) {
+				facts.has_selected_monster = true;
+			}
+			if (facts.has_selected_spawn && facts.has_selected_monster) {
+				break;
+			}
+		}
 
 		if (facts.selected_tile_count != 1) {
 			return facts;
@@ -109,6 +126,10 @@ namespace {
 				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_ADVANCED_REPLACE);
 			case Command::AddToCollection:
 				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_ADD_TO_COLLECTION);
+			case Command::ChangeSpawnSize:
+				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_CHANGE_SPAWN_SIZE);
+			case Command::ChangeSpawnTimer:
+				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_CHANGE_SPAWN_TIMER);
 			case Command::CopyServerId:
 				return ContextMenu::PresentMenuEntry(MAP_POPUP_MENU_COPY_SERVER_ID);
 			case Command::CopyClientId:

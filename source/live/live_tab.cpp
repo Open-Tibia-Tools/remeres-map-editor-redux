@@ -24,6 +24,7 @@
 #include "live/live_socket.h"
 #include "live/live_peer.h"
 #include "editor/hotkey_manager.h"
+#include "ui/theme.h"
 
 class myGrid : public wxGrid {
 public:
@@ -54,7 +55,7 @@ LiveLogTab::LiveLogTab(MapTabbook* aui, LiveSocket* server) :
 	wxPanel* left_pane = new wxPanel(splitter);
 	wxSizer* left_sizer = new wxBoxSizer(wxVERTICAL);
 
-	wxFont time_font(*wxSWISS_FONT);
+	wxFont time_font = Theme::GetFont(9, false);
 
 	log = new myGrid(left_pane, wxID_ANY, wxDefaultPosition, wxDefaultSize);
 	log->SetDefaultCellFont(time_font);

@@ -36,7 +36,16 @@ public:
 	void RenderStaticItems(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, TileElevationState& elevation) const;
 	void RenderAnimatedItems(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, TileElevationState& elevation) const;
 	void RenderDynamicEntities(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, int draw_x, int draw_y, bool render_creature_sprites = true, bool render_markers = true) const;
-	void RenderDynamicPasses(SpriteBatch& sprite_batch, const TileLocation* location, const RenderFrameContext& ctx, int draw_x, int draw_y, const Tile* tile_above = nullptr) const;
+	// render_creature_sprite: the chunk did not bake this tile's creature (it animates), so draw it here.
+	void RenderDynamicPasses(
+		SpriteBatch& sprite_batch,
+		const TileLocation* location,
+		const RenderFrameContext& ctx,
+		int draw_x,
+		int draw_y,
+		const Tile* tile_above = nullptr,
+		bool render_creature_sprite = false
+	) const;
 	// "Show Light Strength" indicators for the tile's ground and items. Baked
 	// chunks don't include them, so the chunk cache calls this per visible tile.
 	void RenderLightStrength(SpriteBatch& sprite_batch, const Tile& tile, const RenderFrameContext& ctx, int draw_x, int draw_y) const;

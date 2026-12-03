@@ -24,6 +24,7 @@
 #include "live/live_tab.h"
 #include "rendering/ui/map_display.h"
 #include "ui/managers/status_manager.h"
+#include "ui/theme.h"
 
 EditorTab::EditorTab() {
 	;
@@ -37,6 +38,7 @@ MapTabbook::MapTabbook(wxWindow* parent, wxWindowID id) :
 	wxPanel(parent, id, wxDefaultPosition, wxDefaultSize) {
 	wxSizer* wxz = new wxBoxSizer(wxHORIZONTAL);
 	notebook = new wxAuiNotebook(this, wxID_ANY, wxDefaultPosition, wxDefaultSize);
+	Theme::ApplyAuiArtFonts(notebook);
 	wxz->Add(notebook, wxSizerFlags(1).Expand());
 	SetSizerAndFit(wxz);
 

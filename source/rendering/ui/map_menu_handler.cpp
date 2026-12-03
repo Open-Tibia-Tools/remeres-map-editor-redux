@@ -15,7 +15,7 @@ MapMenuHandler::MapMenuHandler(MapCanvas* canvas, Editor& editor) :
 }
 
 void MapMenuHandler::BindEvents() {
-	canvas->Bind(wxEVT_MENU, &MapMenuHandler::OnMenuCommand, this, MAP_POPUP_MENU_CUT, MAP_POPUP_MENU_ADD_TO_COLLECTION);
+	canvas->Bind(wxEVT_MENU, &MapMenuHandler::OnMenuCommand, this, MAP_POPUP_MENU_CUT, MAP_POPUP_MENU_CHANGE_SPAWN_TIMER);
 	canvas->Bind(wxEVT_MENU, &MapMenuHandler::OnMenuCommand, this, MAP_POPUP_MENU_SCRIPT_FIRST, MAP_POPUP_MENU_SCRIPT_LAST);
 }
 

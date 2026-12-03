@@ -6,66 +6,109 @@
 #include <nanovg.h>
 #include <nanovg_gl.h>
 
-#include <iostream>
-#include <vector>
+#include <array>
 #include <fstream>
 #include <mutex>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 #include <spdlog/spdlog.h>
 
-// Static buffer to hold font data in memory
-// Must persist as long as any NanoVG context uses it (lifetime of app essentially)
-static std::vector<uint8_t> font_data;
-static std::once_flag font_load_flag;
+namespace {
+
+	// Buffers to hold font data in memory; NanoVG references them for the lifetime of the app.
+	std::vector<uint8_t> g_sans_font_data;
+	std::vector<uint8_t> g_bold_font_data;
+	std::once_flag g_sans_load_flag;
+	std::once_flag g_bold_load_flag;
+
+	void loadFirstAvailableFont(std::span<const std::string_view> paths, std::vector<uint8_t>& out_data, std::string_view label) {
+		for (const std::string_view path : paths) {
+			std::ifstream file(std::string(path), std::ios::binary | std::ios::ate);
+			if (!file.is_open()) {
+				continue;
+			}
+			const std::streamsize size = file.tellg();
+			if (size <= 0) {
+				continue;
+			}
+			file.seekg(0, std::ios::beg);
+			out_data.resize(static_cast<size_t>(size));
+			if (file.read(reinterpret_cast<char*>(out_data.data()), size)) {
+				return;
+			}
+			out_data.clear();
+		}
+		spdlog::error("TextRenderer: Failed to load any font for '{}'.", label);
+	}
+
+	[[nodiscard]] std::optional<int> ensureFontRegistered(NVGcontext* vg, const char* face_name, std::vector<uint8_t>& data) {
+		const int existing = nvgFindFont(vg, face_name);
+		if (existing >= 0) {
+			return existing;
+		}
+		if (data.empty()) {
+			return std::nullopt;
+		}
+		// nvgCreateFontMem does NOT copy the data, so the backing buffer must persist.
+		const int handle = nvgCreateFontMem(vg, face_name, data.data(), static_cast<int>(data.size()), 0);
+		if (handle < 0) {
+			spdlog::error("TextRenderer: Could not create font '{}' from memory.", face_name);
+			return std::nullopt;
+		}
+		return handle;
+	}
+
+} // namespace
 
 void TextRenderer::LoadFont(NVGcontext* vg) {
 	if (!vg) {
 		return;
 	}
 
-	// Check if font is already loaded in this context
-	if (nvgFindFont(vg, "sans") >= 0) {
-		return;
-	}
-
-	std::call_once(font_load_flag, []() {
-		// Try to load font
-		const std::vector<std::string> fontPaths = {
+	std::call_once(g_sans_load_flag, []() {
+		constexpr std::array<std::string_view, 8> kSansPaths = {
+			"C:\\Windows\\Fonts\\verdana.ttf",
 			"C:\\Windows\\Fonts\\arial.ttf",
+			"/usr/share/fonts/truetype/msttcorefonts/Verdana.ttf",
 			"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
 			"/usr/share/fonts/TTF/DejaVuSans.ttf",
 			"/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-			"/usr/share/fonts/liberation/LiberationSans-Regular.ttf"
+			"/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+			"/System/Library/Fonts/Supplemental/Verdana.ttf"
 		};
-
-		for (const auto& path : fontPaths) {
-			std::ifstream file(path, std::ios::binary | std::ios::ate);
-			if (file.is_open()) {
-				std::streamsize size = file.tellg();
-				file.seekg(0, std::ios::beg);
-
-				font_data.resize(size);
-				if (file.read(reinterpret_cast<char*>(font_data.data()), size)) {
-					// std::cout << "Loaded font from: " << path << std::endl;
-					break;
-				} else {
-					font_data.clear();
-				}
-			}
-		}
-
-		if (font_data.empty()) {
-			spdlog::error("TextRenderer: Failed to load any font. Text rendering will fail.");
-		}
+		loadFirstAvailableFont(kSansPaths, g_sans_font_data, "sans");
 	});
 
-	if (font_data.empty()) {
-		return;
-	}
+	std::call_once(g_bold_load_flag, []() {
+		constexpr std::array<std::string_view, 8> kBoldPaths = {
+			"C:\\Windows\\Fonts\\verdanab.ttf",
+			"C:\\Windows\\Fonts\\arialbd.ttf",
+			"/usr/share/fonts/truetype/msttcorefonts/Verdana_Bold.ttf",
+			"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+			"/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+			"/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+			"/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+			"/System/Library/Fonts/Supplemental/Verdana Bold.ttf"
+		};
+		loadFirstAvailableFont(kBoldPaths, g_bold_font_data, "creature");
+	});
 
-	// nvgCreateFontMem does NOT copy the data, so font_data must persist
-	int font = nvgCreateFontMem(vg, "sans", font_data.data(), static_cast<int>(font_data.size()), 0);
-	if (font == -1) {
-		spdlog::error("TextRenderer: Could not create font 'sans' from memory.");
+	const std::optional<int> sans_font = ensureFontRegistered(vg, "sans", g_sans_font_data);
+
+	std::vector<uint8_t>& bold_or_fallback = g_bold_font_data.empty() ? g_sans_font_data : g_bold_font_data;
+	const std::optional<int> creature_font = ensureFontRegistered(vg, "creature", bold_or_fallback);
+	const std::optional<int> sans_bold_font = ensureFontRegistered(vg, "sans-bold", bold_or_fallback);
+
+	if (sans_font.has_value()) {
+		if (creature_font.has_value() && *creature_font != *sans_font) {
+			nvgAddFallbackFontId(vg, *creature_font, *sans_font);
+		}
+		if (sans_bold_font.has_value() && *sans_bold_font != *sans_font) {
+			nvgAddFallbackFontId(vg, *sans_bold_font, *sans_font);
+		}
 	}
 }
 

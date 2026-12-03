@@ -20,6 +20,7 @@
 #include "app/main.h"
 #include "app/preferences/overlay_defaults.h"
 #include "app/preferences/preferences_model.h"
+#include "rendering/core/creature_animation.h"
 #include "rendering/indicators/technical_item_registry.h"
 #include "ui/gui_ids.h"
 #include "ui/managers/vsync_policy.h"
@@ -367,6 +368,8 @@ bool Settings::IO(IOMode mode)
 	Bool(HIGHLIGHT_ITEMS, false);
 	Bool(HIGHLIGHT_LOCKED_DOORS, true);
 	Bool(SHOW_CREATURES, true);
+	Bool(SHOW_CREATURE_NAMES, true);
+	Bool(SHOW_CREATURE_TIMERS, true);
 	Bool(SHOW_HOUSES, true);
 	Bool(SHOW_ZONES, true);
 	Bool(SHOW_BLOCKING, false);
@@ -374,6 +377,19 @@ bool Settings::IO(IOMode mode)
 	Bool(SHOW_ONLY_TILEFLAGS, false);
 	Bool(SHOW_ONLY_MODIFIED_TILES, false);
 	Bool(SHOW_PREVIEW, true);
+	// Split from Show Animation: files written before the split have no key yet and
+	// keep the old combined toggle for creatures too.
+	do {
+		const std::string k = toLower("SHOW_CREATURE_ANIMATION");
+		if (mode == DEFAULT) {
+			setInteger(SHOW_CREATURE_ANIMATION, 1);
+		} else if (mode == SAVE) {
+			cur_sec->insert_or_assign(k, getBoolean(SHOW_CREATURE_ANIMATION));
+		} else if (mode == LOAD) {
+			const bool enabled = rme::rendering::animation::CreatureAnimationSettingOnLoad((*cur_sec)[k].value<bool>(), getBoolean(SHOW_PREVIEW));
+			setInteger(SHOW_CREATURE_ANIMATION, enabled ? 1 : 0);
+		}
+	} while (false);
 	Int(UI_TILE_ANIMATION_MODE, 1); // rme::ui::animation::Mode::OnHover
 	Bool(SHOW_AUTOBORDER_PREVIEW, false);
 	Bool(DRAW_ON_FLOOR_BELOW, false);
