@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "rendering/core/creature_animation.h"
+#include "rendering/core/render_frame_context.h"
 #include "util/ui_tile_animation.h"
 
 #include <optional>
@@ -92,4 +93,41 @@ TEST_CASE("Show Creature Animation migrates from the former combined Show Animat
 	// Files written before the split keep what Show Animation said for creatures too.
 	STATIC_CHECK(CreatureAnimationSettingOnLoad(std::nullopt, true));
 	STATIC_CHECK_FALSE(CreatureAnimationSettingOnLoad(std::nullopt, false));
+}
+
+class AtlasManager { };
+class GraphicManager { };
+class ItemDefinitionStore { };
+struct DrawingOptions { };
+struct RenderView { };
+
+TEST_CASE("RenderFrameContext::withView preserves creature_elapsed_ms and frame fields", "[creature_animation]")
+{
+	AtlasManager atlas;
+	GraphicManager gfx;
+	ItemDefinitionStore defs;
+	DrawingOptions options;
+	RenderView main_view;
+	RenderView floor_view;
+
+	const RenderFrameContext ctx {
+		.atlas = atlas,
+		.gfx = gfx,
+		.item_definitions = defs,
+		.options = options,
+		.view = main_view,
+		.elapsed_time = 4200,
+		.current_house_id = 77,
+		.creature_elapsed_ms = 987654,
+	};
+
+	const RenderFrameContext derived = ctx.withView(floor_view);
+	CHECK(&derived.atlas == &atlas);
+	CHECK(&derived.gfx == &gfx);
+	CHECK(&derived.item_definitions == &defs);
+	CHECK(&derived.options == &options);
+	CHECK(&derived.view == &floor_view);
+	CHECK(derived.elapsed_time == 4200);
+	CHECK(derived.current_house_id == 77);
+	CHECK(derived.creature_elapsed_ms == 987654);
 }

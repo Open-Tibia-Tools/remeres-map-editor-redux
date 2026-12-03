@@ -51,6 +51,9 @@ namespace rme::rendering::animation {
 	/// The step of an outfit (Idle sprite and optional mount) after group selection; 0 when still.
 	[[nodiscard]] int OutfitAnimationStepMs(const GameSprite& idle_sprite, const GameSprite* mount_sprite) noexcept;
 
+	/// The animation step in ms of an item-disguised creature (`outfit.lookItem != 0`); 0 when still.
+	[[nodiscard]] int ItemCreatureAnimationStepMs(const GameSprite& item_sprite) noexcept;
+
 } // namespace rme::rendering::animation
 
 #endif

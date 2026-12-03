@@ -63,4 +63,13 @@ namespace rme::rendering::animation {
 		return step;
 	}
 
+	int ItemCreatureAnimationStepMs(const GameSprite& item_sprite) noexcept
+	{
+		if (!item_sprite.isAnimated()) {
+			return 0;
+		}
+		const int step = static_cast<int>(item_sprite.getFrameStepMs());
+		return step > 0 ? step : rme::rendering::ITEM_FRAME_DURATION;
+	}
+
 } // namespace rme::rendering::animation

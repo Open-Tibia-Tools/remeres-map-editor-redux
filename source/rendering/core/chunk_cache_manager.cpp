@@ -482,6 +482,19 @@ void ChunkCacheManager::bakeChunk(CachedChunk& chunk, const Map& map, const Rend
 			if (definition) {
 				GameSprite* ispr = ctx.gfx.getGameSprite(definition.clientId());
 				if (ispr) {
+					const int item_step_ms = std::min(rme::rendering::animation::ItemCreatureAnimationStepMs(*ispr), 65000);
+					if (item_step_ms > 0) {
+						has_animated_creatures = true;
+						if (rme::rendering::animation::DrawCreatureDynamically(
+								ctx.options.show_creature_animation, ctx.view.zoom, item_step_ms
+							)) {
+							chunk.animated_creature_mask.mark(tx, ty);
+							creature_step_ms = static_cast<uint16_t>(
+								rme::rendering::animation::ShortestStepMs(creature_step_ms, item_step_ms)
+							);
+							return;
+						}
+					}
 					const auto [draw_offset_x, draw_offset_y] = ispr->getDrawOffset();
 					const int item_x = screenx - draw_offset_x;
 					const int item_y = screeny - draw_offset_y;

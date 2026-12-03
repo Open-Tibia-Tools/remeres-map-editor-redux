@@ -275,15 +275,7 @@ void MapDrawer::DrawMap(const RenderFrameContext& ctx, const InteractionRenderSt
 		floor_view.end_x = floor_bounds.end_x;
 		floor_view.end_y = floor_bounds.end_y;
 
-		RenderFrameContext floor_ctx {
-			ctx.atlas,
-			ctx.gfx,
-			ctx.item_definitions,
-			ctx.options,
-			floor_view,
-			ctx.elapsed_time,
-			ctx.current_house_id
-		};
+		const RenderFrameContext floor_ctx = ctx.withView(floor_view);
 
 		if (map_z == view.end_z && view.start_z != view.end_z) {
 			shade_drawer.draw(sprite_batch, floor_view, options, ctx.atlas);

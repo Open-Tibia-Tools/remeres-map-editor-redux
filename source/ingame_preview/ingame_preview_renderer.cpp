@@ -123,7 +123,7 @@ namespace IngamePreview {
 			.item_definitions = g_item_definitions,
 			.options = options,
 			.view = view,
-			.elapsed_time = g_gui.gfx.getElapsedTime(),
+			.elapsed_time = options.show_tile_animation ? g_gui.gfx.getElapsedTime() : 0,
 			.current_house_id = 0,
 			.creature_elapsed_ms = rme::rendering::animation::ElapsedMs()
 		};
