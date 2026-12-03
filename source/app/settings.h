@@ -308,6 +308,7 @@ namespace Config {
         MAP_TOOLTIP_TILE_SIZE,
         UI_TILE_ANIMATION_MODE,
         UI_SPRITE_FILTERING,
+        SHOW_DECAY_OVERLAY,
 
         LAST,
     };

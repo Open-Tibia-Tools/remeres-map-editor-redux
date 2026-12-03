@@ -36,6 +36,7 @@
 #include "rendering/drawers/entities/sprite_drawer.h"
 #include "rendering/drawers/map_layer_drawer.h"
 #include "rendering/drawers/overlays/brush_overlay_drawer.h"
+#include "rendering/drawers/overlays/decay_indicator_drawer.h"
 #include "rendering/drawers/overlays/door_indicator_drawer.h"
 #include "rendering/drawers/overlays/grid_drawer.h"
 #include "rendering/drawers/overlays/hook_indicator_drawer.h"
@@ -74,6 +75,7 @@ class MapDrawer {
 	CreatureDrawer creature_drawer;
 	CreatureNameDrawer creature_name_drawer;
 	HookIndicatorDrawer hook_indicator_drawer;
+	DecayIndicatorDrawer decay_indicator_drawer;
 	DoorIndicatorDrawer door_indicator_drawer;
 	LassoOverlayDrawer lasso_overlay_drawer;
 	ItemDrawer item_drawer;
@@ -101,6 +103,7 @@ public:
 	void DrawGrid(const ViewBounds& bounds, const AtlasManager& atlas);
 	void DrawTooltips(NVGcontext* vg);
 	void DrawHookIndicators(NVGcontext* vg);
+	void DrawDecayIndicators(NVGcontext* vg);
 	void DrawDoorIndicators(NVGcontext* vg);
 	void DrawUIOverlays(NVGcontext* vg);
 	void DrawLassoOverlay(NVGcontext* vg, std::span<const LassoScreenPoint> points, std::span<const std::uint8_t> handle_vertices, LassoScreenPoint cursor, const LassoOverlayStyle& style);
@@ -183,6 +186,7 @@ private:
 		bool show_towns = false;
 		bool show_zones = false;
 		bool show_hooks = false;
+		bool show_decay = false;
 		bool highlight_locked_doors = false;
 		uint64_t map_generation = 0;
 		bool valid = false;
@@ -197,6 +201,7 @@ private:
 			bool opt_towns,
 			bool opt_zones,
 			bool opt_hooks,
+			bool opt_decay,
 			bool opt_doors,
 			uint64_t cur_gen
 		) const noexcept {
@@ -208,7 +213,8 @@ private:
 			}
 			if (show_tooltips != opt_tooltips || show_houses != opt_houses ||
 			    show_waypoints != opt_waypoints || show_towns != opt_towns ||
-			    show_zones != opt_zones || show_hooks != opt_hooks || highlight_locked_doors != opt_doors) {
+			    show_zones != opt_zones || show_hooks != opt_hooks || show_decay != opt_decay ||
+			    highlight_locked_doors != opt_doors) {
 				return false;
 			}
 			if (map_generation != cur_gen) {

@@ -203,6 +203,7 @@
 		<item name="Highlight Items" hotkey="V" action="HIGHLIGHT_ITEMS" help="Highlight tiles with items on them."/>
 		<item name="Highlight Locked Doors" hotkey="U" action="HIGHLIGHT_LOCKED_DOORS" help="Highlight doors that require key to open."/>
 		<item name="Show Wall Hooks" hotkey="K" action="SHOW_WALL_HOOKS" help="Show indicators for wall hooks."/>
+		<item name="Show Decay Overlay" hotkey="" action="SHOW_DECAY_OVERLAY" help="Mark tiles holding items that decay with a 'decay' badge."/>
 	</menu>
 	<menu name="Navigate">
 		<item name="Go to Previous Position" hotkey="P" action="GOTO_PREVIOUS_POSITION" help="Go to the previous screen center position."/>

@@ -51,6 +51,7 @@ void DrawingOptions::SetDefault() {
 	show_only_modified = false;
 	show_preview = false;
 	show_hooks = false;
+	show_decay_overlay = false;
 	hide_items_when_zoomed = true;
 	extended_house_shader = true;
 	extended_pathing_shader = true;
@@ -127,6 +128,7 @@ void DrawingOptions::SetIngame() {
 	show_only_modified = false;
 	show_preview = false;
 	show_hooks = false;
+	show_decay_overlay = false;
 	hide_items_when_zoomed = false;
 	extended_house_shader = false;
 	extended_pathing_shader = false;
@@ -207,6 +209,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	const bool new_show_only_modified = settings.getBoolean(Config::SHOW_ONLY_MODIFIED_TILES);
 	const bool new_show_preview = settings.getBoolean(Config::SHOW_PREVIEW);
 	const bool new_show_hooks = settings.getBoolean(Config::SHOW_WALL_HOOKS);
+	const bool new_show_decay_overlay = settings.getBoolean(Config::SHOW_DECAY_OVERLAY);
 	const bool new_hide_items_when_zoomed = settings.getBoolean(Config::HIDE_ITEMS_WHEN_ZOOMED);
 	const bool new_show_towns = settings.getBoolean(Config::SHOW_TOWNS);
 	const bool new_always_show_zones = settings.getBoolean(Config::ALWAYS_SHOW_ZONES);
@@ -311,6 +314,7 @@ void DrawingOptions::Update(const Settings& settings, const BrushManager& brush_
 	}
 	show_preview = new_show_preview;
 	show_hooks = new_show_hooks;
+	show_decay_overlay = new_show_decay_overlay;
 	hide_items_when_zoomed = new_hide_items_when_zoomed;
 	show_towns = new_show_towns;
 	always_show_zones = new_always_show_zones;
