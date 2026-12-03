@@ -3,6 +3,7 @@
 ## 1. Pattern & Key Files
 
 - [`.github/workflows/build.yml`](../../.github/workflows/build.yml): Linux (`ubuntu-26.04`) and Windows (`windows-2025`) builds, `ctest`, Linux `ldd` check, alpha packaging, and `workflow_dispatch` release retry via `run_id`.
+- [`.github/workflows/clang-format.yml`](../../.github/workflows/clang-format.yml): non-blocking advisory PR `git clang-format --diff` check on `ubuntu-26.04` (`clang-format` 21+) covering modified lines in `source/` and `tests/` (excluding `source/ext/` and `source/protobuf/`).
 - [`.github/actions/setup-vcpkg/action.yml`](../../.github/actions/setup-vcpkg/action.yml): composite action caching `vcpkg/` (excluding `downloads`/`buildtrees`/`packages`/`installed`) and pre-bootstrapping with `gh release download` retries + SHA-512 (Linux) / SHA-256 + Authenticode (Windows) checks against HTTP 618.
 - [`.github/workflows/opencode-review.yml`](../../.github/workflows/opencode-review.yml): automated PR reviews via `dceoy/opencode-action` (`runtime: v2`, `review-only: true`).
 - [`.github/workflows/triage.yml`](../../.github/workflows/triage.yml) and [`.github/dependabot.yml`](../../.github/dependabot.yml): issue/PR triage and weekly `github-actions` dependency updates.
