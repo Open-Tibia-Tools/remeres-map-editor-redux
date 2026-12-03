@@ -9,6 +9,7 @@
 #include <array>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,18 +44,19 @@ namespace {
 		spdlog::error("TextRenderer: Failed to load any font for '{}'.", label);
 	}
 
-	int ensureFontRegistered(NVGcontext* vg, const char* face_name, std::vector<uint8_t>& data) {
+	[[nodiscard]] std::optional<int> ensureFontRegistered(NVGcontext* vg, const char* face_name, std::vector<uint8_t>& data) {
 		const int existing = nvgFindFont(vg, face_name);
 		if (existing >= 0) {
 			return existing;
 		}
 		if (data.empty()) {
-			return -1;
+			return std::nullopt;
 		}
 		// nvgCreateFontMem does NOT copy the data, so the backing buffer must persist.
 		const int handle = nvgCreateFontMem(vg, face_name, data.data(), static_cast<int>(data.size()), 0);
-		if (handle == -1) {
+		if (handle < 0) {
 			spdlog::error("TextRenderer: Could not create font '{}' from memory.", face_name);
+			return std::nullopt;
 		}
 		return handle;
 	}
@@ -94,18 +96,18 @@ void TextRenderer::LoadFont(NVGcontext* vg) {
 		loadFirstAvailableFont(kBoldPaths, g_bold_font_data, "creature");
 	});
 
-	const int sans_font = ensureFontRegistered(vg, "sans", g_sans_font_data);
+	const std::optional<int> sans_font = ensureFontRegistered(vg, "sans", g_sans_font_data);
 
 	std::vector<uint8_t>& bold_or_fallback = g_bold_font_data.empty() ? g_sans_font_data : g_bold_font_data;
-	const int creature_font = ensureFontRegistered(vg, "creature", bold_or_fallback);
-	const int sans_bold_font = ensureFontRegistered(vg, "sans-bold", bold_or_fallback);
+	const std::optional<int> creature_font = ensureFontRegistered(vg, "creature", bold_or_fallback);
+	const std::optional<int> sans_bold_font = ensureFontRegistered(vg, "sans-bold", bold_or_fallback);
 
-	if (sans_font >= 0) {
-		if (creature_font >= 0 && creature_font != sans_font) {
-			nvgAddFallbackFontId(vg, creature_font, sans_font);
+	if (sans_font.has_value()) {
+		if (creature_font.has_value() && *creature_font != *sans_font) {
+			nvgAddFallbackFontId(vg, *creature_font, *sans_font);
 		}
-		if (sans_bold_font >= 0 && sans_bold_font != sans_font) {
-			nvgAddFallbackFontId(vg, sans_bold_font, sans_font);
+		if (sans_bold_font.has_value() && *sans_bold_font != *sans_font) {
+			nvgAddFallbackFontId(vg, *sans_bold_font, *sans_font);
 		}
 	}
 }

@@ -24,3 +24,4 @@ creature_name_drawer.draw(vg, view, { options.show_creature_names, options.show_
 ## 4. Invariants & Pitfalls
 - Names and `31x4` green `#00BC00` health bars apply to both monsters and NPCs; respawn timers (`"{}s"`) display only for monsters (`!is_npc && spawntime > 0`) and ignore `show_names` when off.
 - `minNameBarSpacing` (`2 px`) pushes `bar_background.y` downward when measured ascender+descender height grows, preventing text/bar overlap.
+- `CreatureLabelPalette::kGreen` and `kBlack` remain map-overlay constants in `creature_label_layout.h` rather than `Theme` roles because they match OTClient in-game colors regardless of UI Dark/Light theme.
