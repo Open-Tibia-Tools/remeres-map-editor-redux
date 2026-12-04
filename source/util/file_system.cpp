@@ -193,6 +193,10 @@ std::filesystem::path FileSystem::GetSavedClientsFilePath()
     return own;
 }
 
+std::filesystem::path FileSystem::ToStdPath(const wxString& path) {
+	return WxDirToStdPath(path);
+}
+
 std::string FileSystem::PathToUtf8(const std::filesystem::path& path) {
 	const auto u8 = path.u8string();
 	return std::string(u8.begin(), u8.end());

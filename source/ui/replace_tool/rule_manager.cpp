@@ -1,10 +1,10 @@
 #include "app/main.h"
 #include "ui/replace_tool/rule_manager.h"
+#include "app/managers/version_manager.h"
+#include "util/file_system.h"
 #include <fstream>
 #include <nlohmann/json.hpp>
 #include <wx/stdpaths.h>
-#include <wx/dir.h>
-#include <wx/filename.h>
 
 // JSON serialization macros
 void to_json(nlohmann::json& j, const ReplacementTarget& t) {
@@ -83,9 +83,7 @@ RuleManager& RuleManager::Get() {
 	return instance;
 }
 
-RuleManager::RuleManager() {
-	wxFileName::Mkdir(GetRulesDir(), 0777, wxPATH_MKDIR_FULL);
-}
+RuleManager::RuleManager() = default;
 
 // Helper to validate rule set names
 static bool IsValidRuleSetName(const std::string& name) {
@@ -101,9 +99,18 @@ static bool IsValidRuleSetName(const std::string& name) {
 	return true;
 }
 
-std::string RuleManager::GetRulesDir() {
-	wxFileName path(wxStandardPaths::Get().GetUserDataDir(), "replacer_rules");
-	return path.GetFullPath().ToStdString();
+rme::replace_tool::RuleStorage RuleManager::GetStorage() const {
+	using rme::replace_tool::kRulesFolderName;
+
+	std::optional<std::filesystem::path> clientDir;
+	if (g_version.IsVersionLoaded()) {
+		const ClientVersion& client = g_version.GetCurrentVersion();
+		if (client.hasConfiguredClientPath() && client.getClientPath().DirExists()) {
+			clientDir = FileSystem::ToStdPath(client.getClientPath().GetPath(wxPATH_GET_VOLUME)) / kRulesFolderName;
+		}
+	}
+	std::filesystem::path fallbackDir = FileSystem::ToStdPath(wxStandardPaths::Get().GetUserDataDir()) / kRulesFolderName;
+	return rme::replace_tool::RuleStorage(std::move(clientDir), std::move(fallbackDir));
 }
 
 bool RuleManager::SaveRuleSet(const RuleSet& ruleSet) {
@@ -112,8 +119,13 @@ bool RuleManager::SaveRuleSet(const RuleSet& ruleSet) {
 		return false;
 	}
 
-	wxFileName path(GetRulesDir(), ruleSet.name, "json");
-	std::ofstream file(path.GetFullPath().ToStdString());
+	const std::filesystem::path dir = GetStorage().PrepareWritableDir();
+	if (dir.empty()) {
+		wxLogError("No writable folder for replacer rule sets.");
+		return false;
+	}
+
+	std::ofstream file(rme::replace_tool::RuleStorage::PathFor(dir, ruleSet.name));
 	if (!file.is_open()) {
 		return false;
 	}
@@ -130,8 +142,11 @@ RuleSet RuleManager::LoadRuleSet(const std::string& name) {
 		return ruleSet;
 	}
 
-	wxFileName path(GetRulesDir(), name, "json");
-	std::ifstream file(path.GetFullPath().ToStdString());
+	const std::optional<std::filesystem::path> path = GetStorage().Find(name);
+	if (!path) {
+		return ruleSet;
+	}
+	std::ifstream file(*path);
 	if (!file.is_open()) {
 		return ruleSet;
 	}
@@ -154,29 +169,17 @@ bool RuleManager::DeleteRuleSet(const std::string& name) {
 		return false;
 	}
 
-	wxFileName path(GetRulesDir(), name, "json");
-	if (!path.FileExists()) {
-		return false;
+	// Remove every copy, or a legacy copy in the fallback folder would reappear.
+	bool removed = false;
+	for (const std::filesystem::path& path : GetStorage().FindAll(name)) {
+		std::error_code ec;
+		removed = std::filesystem::remove(path, ec) || removed;
 	}
-
-	return wxRemoveFile(path.GetFullPath());
+	return removed;
 }
 
 std::vector<std::string> RuleManager::GetAvailableRuleSets() {
-	std::vector<std::string> results;
-	wxDir dir(GetRulesDir());
-	if (!dir.IsOpened()) {
-		return results;
-	}
-
-	wxString filename;
-	bool cont = dir.GetFirst(&filename, "*.json", wxDIR_FILES);
-	while (cont) {
-		wxFileName fn(filename);
-		results.push_back(fn.GetName().ToStdString());
-		cont = dir.GetNext(&filename);
-	}
-	return results;
+	return GetStorage().ListNames();
 }
 
 std::vector<ReplacementRule> ExpandRuleGroups(const std::vector<RuleGroup>& groups, std::vector<size_t>& ruleRows) {

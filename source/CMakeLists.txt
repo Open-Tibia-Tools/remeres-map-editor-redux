@@ -107,6 +107,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/game/sprites.h
     ${CMAKE_CURRENT_LIST_DIR}/game/town.h
     ${CMAKE_CURRENT_LIST_DIR}/game/preview_preferences.h
+    ${CMAKE_CURRENT_LIST_DIR}/game/preview_preferences_codec.h
     ${CMAKE_CURRENT_LIST_DIR}/game/waypoints.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_types.h
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_fragments.h
@@ -473,6 +474,7 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/replacement_engine.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_list_control.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_manager.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_storage.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/suggestion_filter_mode.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/visual_similarity_service.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/result_window.h
@@ -646,6 +648,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/game/spawn.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/town.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/preview_preferences.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/game/preview_preferences_codec.cpp
     ${CMAKE_CURRENT_LIST_DIR}/game/waypoints.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/asset_bundle_loader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/item_definitions/core/item_definition_recipe.cpp
@@ -939,6 +942,7 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/replacement_engine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_list_control.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_manager.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/rule_storage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/visual_similarity_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_extractor_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/collection_xml_service.cpp

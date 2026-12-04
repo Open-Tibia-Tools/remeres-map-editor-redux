@@ -386,6 +386,13 @@ rme_add_catch2_test(
 )
 target_link_libraries(test_saved_clients_store PRIVATE tomlplusplus::tomlplusplus)
 
+# --- Unit tests for the in-game preview preferences TOML store and preferences.json import ---
+rme_add_catch2_test(test_preview_preferences_codec tests/test_preview_preferences_codec.cpp source/game/preview_preferences_codec.cpp)
+target_link_libraries(test_preview_preferences_codec PRIVATE tomlplusplus::tomlplusplus)
+
+# --- Unit tests for replacer rule set folders (client folder with user data fallback) ---
+rme_add_catch2_test(test_replacer_rule_storage tests/test_replacer_rule_storage.cpp source/ui/replace_tool/rule_storage.cpp)
+
 # --- Unit tests for Preferences model and overlay defaults ---
 rme_add_catch2_test(test_preferences_model tests/test_preferences_model.cpp source/app/preferences/preferences_model.cpp)
 

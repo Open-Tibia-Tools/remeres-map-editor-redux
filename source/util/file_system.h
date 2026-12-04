@@ -27,6 +27,7 @@ public:
     [[nodiscard]] static std::filesystem::path GetSavedClientsFilePath();
     [[nodiscard]] static std::vector<std::filesystem::path> GetLoadWarningsLogPaths();
 	[[nodiscard]] static std::string PathToUtf8(const std::filesystem::path& path);
+	[[nodiscard]] static std::filesystem::path ToStdPath(const wxString& path);
 
 private:
 	static wxString m_dataDirectory;
