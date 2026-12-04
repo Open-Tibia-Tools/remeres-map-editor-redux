@@ -361,6 +361,18 @@ set(rme_H
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_extractor_service.h
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_save_plan.h
     ${CMAKE_CURRENT_LIST_DIR}/io/collection_xml_service.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_xml.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_files.h
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_service.h
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/creator/brush_creator_model.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/brush_creator_window.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/candidate_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/border_editor_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/ground_editor_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/wall_editor_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/doodad_editor_panel.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/chance_item_list.h
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/tileset_target_choice.h
     ${CMAKE_CURRENT_LIST_DIR}/io/collection_tileset_xml.h
     ${CMAKE_CURRENT_LIST_DIR}/palette/managers/collection_palette_sync.h
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_item_grid.h
@@ -942,6 +954,18 @@ set(rme_SRC
     ${CMAKE_CURRENT_LIST_DIR}/ui/replace_tool/visual_similarity_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/editor/operations/collection_extractor_service.cpp
     ${CMAKE_CURRENT_LIST_DIR}/io/collection_xml_service.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_xml.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_files.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/io/brush_creator_service.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/brushes/creator/brush_creator_model.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/brush_creator_window.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/candidate_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/border_editor_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/ground_editor_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/wall_editor_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/doodad_editor_panel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/chance_item_list.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/ui/dialogs/brush_creator/tileset_target_choice.cpp
     ${CMAKE_CURRENT_LIST_DIR}/palette/managers/collection_palette_sync.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_item_grid.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ui/controls/collection_brush_grid.cpp

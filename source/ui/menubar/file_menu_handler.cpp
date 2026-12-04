@@ -4,6 +4,7 @@
 #include "ui/gui.h"
 #include "ui/map/export_minimap_window.h"
 #include "ui/dialogs/missing_items_dialog.h"
+#include "ui/dialogs/brush_creator/brush_creator_window.h"
 
 #include "app/managers/version_manager.h"
 #include "game/creatures.h"
@@ -118,6 +119,12 @@ void FileMenuHandler::OnMissingItemsReport(wxCommandEvent& WXUNUSED(event)) {
 		return;
 	}
 	MissingItemsDialog::Show(g_gui.root, missing, g_version.lastLoadHasOtb());
+}
+
+void FileMenuHandler::OnBrushCreator(wxCommandEvent& WXUNUSED(event)) {
+	auto* window = new BrushCreatorWindow(g_gui.root);
+	window->ShowModal();
+	window->Destroy();
 }
 
 void FileMenuHandler::OnPreferences(wxCommandEvent& WXUNUSED(event))
