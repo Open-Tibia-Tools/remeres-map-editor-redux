@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <format>
 #include <string>
+#include "ui/replace_tool/rule_storage.h"
 #include <vector>
 
 static const uint16_t TRASH_ITEM_ID = 0xFFFF;
@@ -83,7 +84,8 @@ public:
 
 private:
 	RuleManager();
-	std::string GetRulesDir();
+	/** Rule sets live in the loaded client's folder, with the user data folder as fallback. */
+	rme::replace_tool::RuleStorage GetStorage() const;
 };
 
 #endif
