@@ -34,6 +34,7 @@ public:
 
 	void OnReloadDataFiles(wxCommandEvent& event);
 	void OnMissingItemsReport(wxCommandEvent& event);
+	void OnBrushCreator(wxCommandEvent& event);
 	void OnPreferences(wxCommandEvent& event);
     void OnClientConfig(wxCommandEvent& event);
     void OnListExtensions(wxCommandEvent& event);

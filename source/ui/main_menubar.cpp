@@ -291,6 +291,10 @@ void MainMenuBar::OnMissingItemsReport(wxCommandEvent& event) {
 	fileMenuHandler->OnMissingItemsReport(event);
 }
 
+void MainMenuBar::OnBrushCreator(wxCommandEvent& event) {
+	fileMenuHandler->OnBrushCreator(event);
+}
+
 void MainMenuBar::OnListExtensions(wxCommandEvent& event) {
 	fileMenuHandler->OnListExtensions(event);
 }
